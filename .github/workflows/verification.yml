@@ -71,6 +71,9 @@ jobs:
       - name: Check offline browser release updates
         run: node --test test/easy_offline_worker_test.cjs
 
+      - name: Check approved browser media over a local TLS gateway
+        run: python3 tool/benchmark/browser_ai_media_gateway.py --chromium /usr/bin/google-chrome
+
       - name: Compile the browser release
         run: python3 tool/build_web.py
 
