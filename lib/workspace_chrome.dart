@@ -1,14 +1,15 @@
 part of 'main.dart';
 
 class _Surface extends StatelessWidget {
-  const _Surface({required this.child, super.key});
+  const _Surface({required this.child, this.color = paper, super.key});
 
   final Widget child;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: paper,
+      color: color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(color: line.withAlpha(155)),

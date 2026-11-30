@@ -29,7 +29,7 @@ void main() {
     expect(theme.scaffoldBackgroundColor, const Color(0xfffaf9f5));
     expect(
       theme.extension<WorkspaceChrome>()!.background,
-      const Color(0xff171c18),
+      const Color(0xff101210),
     );
   });
 

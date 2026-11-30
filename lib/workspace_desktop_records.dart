@@ -189,15 +189,27 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
   Widget _recordWorkspace({
     required bool mobile,
     required Widget list,
+    Color surfaceColor = paper,
     Widget? details,
-  }) => mobile ? list : _DesktopRecordWorkspace(list: list, details: details);
+  }) => mobile
+      ? list
+      : _DesktopRecordWorkspace(
+          list: list,
+          details: details,
+          surfaceColor: surfaceColor,
+        );
 }
 
 class _DesktopRecordWorkspace extends StatelessWidget {
-  const _DesktopRecordWorkspace({required this.list, this.details});
+  const _DesktopRecordWorkspace({
+    required this.list,
+    required this.surfaceColor,
+    this.details,
+  });
 
   final Widget list;
   final Widget? details;
+  final Color surfaceColor;
 
   @override
   Widget build(BuildContext context) {
@@ -233,7 +245,7 @@ class _DesktopRecordWorkspace extends StatelessWidget {
                     excluding: hiddenList,
                     child: IgnorePointer(
                       ignoring: hiddenList,
-                      child: _Surface(child: list),
+                      child: _Surface(color: surfaceColor, child: list),
                     ),
                   ),
                 ),
@@ -279,6 +291,7 @@ class _DesktopRecordWorkspace extends StatelessWidget {
                   child: open
                       ? _Surface(
                           key: const ValueKey('desktop-record-detail'),
+                          color: surfaceColor,
                           child: details!,
                         )
                       : null,

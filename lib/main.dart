@@ -4729,6 +4729,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           if (_mountedDestinations.contains(_Destination.tasks))
             _recordWorkspace(
               mobile: mobile,
+              surfaceColor: Colors.white,
               list: TasksPage(
                 tasks: tasks,
                 onToggle: _toggleTask,
@@ -4876,13 +4877,23 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                                         onSettings: _openSettings,
                                       ),
                                       const SizedBox(width: 12),
-                                      Expanded(child: _Surface(child: page)),
+                                      Expanded(
+                                        child: _Surface(
+                                          color: switch (_destination) {
+                                            _Destination.calendar ||
+                                            _Destination.tasks => Colors.white,
+                                            _ => paper,
+                                          },
+                                          child: page,
+                                        ),
+                                      ),
                                       if (calendarDetails != null ||
                                           showDayPlan) ...[
                                         const SizedBox(width: 12),
                                         SizedBox(
                                           width: _desktopCalendarContextWidth,
                                           child: _Surface(
+                                            color: Colors.white,
                                             child: calendarDetails != null
                                                 ? _desktopRecordDetails(
                                                     calendarDetails,

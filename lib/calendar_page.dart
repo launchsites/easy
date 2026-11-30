@@ -147,7 +147,7 @@ class _CalendarPageState extends State<CalendarPage> {
   @override
   Widget build(BuildContext context) {
     final mobile = MediaQuery.sizeOf(context).width < 720;
-    final colors = _CalendarColors.of(context);
+    final colors = _CalendarColors.of(context, desktop: !mobile);
 
     return CallbackShortcuts(
       bindings: {
@@ -622,7 +622,7 @@ class _CalendarPageState extends State<CalendarPage> {
     return Container(
       height: ruler.height,
       decoration: BoxDecoration(
-        color: compact
+        color: compact && !colors.whiteCanvas
             ? colors.dayBand(
                 axis.date,
                 selected: DateUtils.isSameDay(axis.date, _date),
@@ -1579,18 +1579,22 @@ Widget _calendarSurface(_CalendarColors colors, Widget child) => Material(
 );
 
 class _CalendarColors {
-  const _CalendarColors(this.scheme, this.categories);
+  const _CalendarColors(this.scheme, this.categories, {required this.desktop});
 
-  factory _CalendarColors.of(BuildContext context) => _CalendarColors(
-    Theme.of(context).colorScheme,
-    WorkspaceCategoryPalette.of(context),
-  );
+  factory _CalendarColors.of(BuildContext context, {required bool desktop}) =>
+      _CalendarColors(
+        Theme.of(context).colorScheme,
+        WorkspaceCategoryPalette.of(context),
+        desktop: desktop,
+      );
 
   final ColorScheme scheme;
   final WorkspaceCategories categories;
+  final bool desktop;
 
   bool get dark => scheme.brightness == Brightness.dark;
-  Color get surface => scheme.surfaceContainerLow;
+  bool get whiteCanvas => desktop && !dark;
+  Color get surface => whiteCanvas ? Colors.white : scheme.surfaceContainerLow;
   Color get ink => scheme.onSurface;
   Color get muted => scheme.onSurfaceVariant;
   Color get line => scheme.outlineVariant;
