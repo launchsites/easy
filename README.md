@@ -13,7 +13,7 @@ Easy brings your calendar, tasks, notes, and activity into one device-first work
 
 ## Run
 
-Download a development review build for Linux x86-64 or Android. [Review builds](docs/ci.md#review-builds)
+Download a development review build for Linux x86-64 or Android, or open Easy in a desktop or phone browser. [Review builds](docs/ci.md#review-builds)
 
 Use Flutter 3.50.1 with the checked-in dependency lockfile.
 
@@ -21,6 +21,15 @@ Use Flutter 3.50.1 with the checked-in dependency lockfile.
 flutter pub get --enforce-lockfile
 flutter run -d linux
 ```
+
+To run the browser release locally, build the versioned site and serve it on loopback. Open it in a browser to use Easy in a tab or install it as an app where supported.
+
+```sh
+python3 tool/build_web.py
+python3 -m http.server 3000 --bind 127.0.0.1 --directory build/web
+```
+
+[Open the local browser build](http://127.0.0.1:3000/)
 
 On Debian-based Linux, the build uses Clang, CMake, Ninja, GTK 3, GStreamer and libsecret development packages. Audio playback uses GStreamer plugins. The microphone adapter uses PulseAudio-compatible tools and FFmpeg.
 
@@ -40,9 +49,9 @@ flutter build linux
 
 ## AI and backups
 
-Easy starts with offline capture. Connect a local loopback model or configure an HTTPS API with your own key and a monthly limit in GBP. Optional foreground estimates can adjust their pace to the remaining budget. Review which fields and images a provider will receive and confirm the suggestions you want to use. [Local model setup](docs/local-ai-setup.md) · [Privacy and threat model](docs/privacy-and-threat-model.md)
+Easy starts with offline capture. The installed app supports a loopback model or an HTTPS API with your own key and a monthly limit in GBP. The browser can use your HTTPS gateway and a token for the current tab. Optional foreground estimates can adjust their pace to the remaining budget. Review the fields, photo derivative, or recording a provider will receive, and confirm the suggestions you want to use. [Model setup](docs/local-ai-setup.md) · [Privacy and threat model](docs/privacy-and-threat-model.md)
 
-Use native version history to review a full restore or recover selected records. Encrypted backups can include original recordings and photos. The device keeps AI spend in a separate ledger across restores. Pair devices to review and exchange selected records through encrypted files. [Recovery validation](docs/storage-validation.md) · [Manual sync](docs/manual-sync.md)
+Use version history to review a full restore or recover selected records. Recently Deleted and draft recovery can retrieve notes after an accidental deletion or a failed save. Encrypted backups can include original recordings and photos. AI spend stays in its own ledger across restores. Pair installations to review and exchange selected records through encrypted files. [Recovery validation](docs/storage-validation.md) · [Manual sync](docs/manual-sync.md)
 
 ## Change the name
 

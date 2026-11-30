@@ -1,12 +1,13 @@
 {
     "name": "Easy",
     "short_name": "Easy",
+    "id": ".",
     "start_url": ".",
+    "scope": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
+    "background_color": "#101210",
+    "theme_color": "#101210",
     "description": "A local workspace for your calendar, tasks and notes.",
-    "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
         {
