@@ -21,10 +21,10 @@ from native_ui_trace import process_rss, send_input
 
 VIEWPORTS = ((390, 844), (320, 568), (719, 860), (760, 860), (1280, 900))
 PAGES = (
-    ("Today", 101, r"\btoday\b"),
-    ("Calendar", 148, r"\b(?:mon|tue|wed|thu|fri|sat|sun)\b"),
-    ("Tasks", 195, r"\b(?:tasks|synthetic task)\b"),
-    ("Notes", 242, r"\b(?:notes|synthetic reading note)\b"),
+    ("Today", 83, r"\btoday\b"),
+    ("Calendar", 126, r"\b(?:mon|tue|wed|thu|fri|sat|sun)\b"),
+    ("Tasks", 169, r"\b(?:tasks|synthetic task)\b"),
+    ("Notes", 212, r"\b(?:notes|synthetic reading note)\b"),
 )
 
 

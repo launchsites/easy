@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
+import 'appearance/appearance.dart' show readableTint;
 import 'categories/category_palette.dart';
 import 'notes/note_model.dart';
 import 'task_model.dart';
@@ -101,13 +102,23 @@ class _TasksPageState extends State<TasksPage> {
   Widget build(BuildContext context) {
     final today = DateUtils.dateOnly(DateTime.now());
     final groups = _tasksFor(today);
-    final labels = Theme.of(context).textTheme.labelLarge;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final labels = theme.textTheme.labelLarge;
+    final desktop = MediaQuery.sizeOf(context).width >= 720;
+    final selectedFilterColor = desktop ? colors.onPrimaryContainer : ink;
+    final idleFilterColor = desktop ? colors.onSurfaceVariant : muted;
+    final selectedFilterSurface = desktop
+        ? colors.primaryContainer
+        : _softSurface;
     return _ListPageLayout(
       title: 'Tasks',
       companion: widget.companion,
+      desktopTasks: desktop,
       scrollKey: const PageStorageKey('tasks-scroll'),
       actions: Wrap(
         spacing: 4,
+        runSpacing: desktop ? 4 : 0,
         children: [
           for (final filter in _TaskFilter.values)
             Semantics(
@@ -115,20 +126,27 @@ class _TasksPageState extends State<TasksPage> {
               child: TextButton(
                 onPressed: () => _setFilter(filter),
                 style: TextButton.styleFrom(
-                  foregroundColor: _filter == filter ? ink : muted,
-                  backgroundColor: _filter == filter ? _softSurface : null,
-                  minimumSize: const Size(48, 42),
+                  foregroundColor: _filter == filter
+                      ? selectedFilterColor
+                      : idleFilterColor,
+                  backgroundColor: _filter == filter
+                      ? selectedFilterSurface
+                      : null,
+                  minimumSize: Size(48, desktop ? 34 : 42),
+                  tapTargetSize: desktop
+                      ? MaterialTapTargetSize.shrinkWrap
+                      : null,
                   padding: EdgeInsets.symmetric(
-                    horizontal: widget.companion ? 8 : 14,
+                    horizontal: widget.companion ? (desktop ? 9 : 8) : 14,
                   ),
-                  side: _filter == filter
+                  side: _filter == filter && !desktop
                       ? const BorderSide(color: line)
                       : BorderSide.none,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(9),
                   ),
                   textStyle: labels?.copyWith(
-                    fontSize: 14,
+                    fontSize: desktop ? 13 : 14,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -146,19 +164,32 @@ class _TasksPageState extends State<TasksPage> {
                 _TaskFilter.open => 'No open tasks',
                 _TaskFilter.completed => 'No completed tasks yet',
               },
+              desktopTasks: desktop,
             ),
           ),
         for (final MapEntry(key: group, value: tasks) in groups.entries) ...[
-          const SliverToBoxAdapter(child: Divider(height: 1, color: line)),
-          const SliverToBoxAdapter(child: SizedBox(height: 12)),
+          if (!desktop || group != groups.keys.first)
+            SliverToBoxAdapter(
+              child: Divider(
+                height: 1,
+                color: desktop ? colors.outlineVariant : line,
+              ),
+            ),
+          SliverToBoxAdapter(child: SizedBox(height: desktop ? 14 : 12)),
           if (!wide)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 5, 0, 6),
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  desktop ? 2 : 0,
+                  desktop ? 0 : 5,
+                  0,
+                  desktop ? 9 : 6,
+                ),
                 child: _GroupLabel(
                   group: group,
                   count: tasks.length,
                   wide: false,
+                  desktop: desktop,
                 ),
               ),
             ),
@@ -173,12 +204,16 @@ class _TasksPageState extends State<TasksPage> {
                 task: task,
                 group: _groupFor(task, today),
                 depth: rowData.depth,
-                indentation: wide
-                    ? rowData.depth * 16.0
-                    : rowData.depth.clamp(0, 4) * 12.0,
+                indentation: switch ((desktop, wide)) {
+                  (true, true) => rowData.depth * 14.0,
+                  (true, false) => rowData.depth.clamp(0, 4) * 8.0,
+                  (false, true) => rowData.depth * 16.0,
+                  (false, false) => rowData.depth.clamp(0, 4) * 12.0,
+                },
                 childCount: rowData.childCount,
                 expanded: expanded,
                 selected: task.id == widget.selectedTaskId,
+                desktop: desktop,
                 onDisclosure: () => _toggleChildren(task.id),
                 onToggle: () => widget.onToggle(task),
                 onTap: () => widget.onTaskTap(task),
@@ -188,14 +223,18 @@ class _TasksPageState extends State<TasksPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 154,
+                    width: desktop ? 124 : 154,
                     child: index == 0
                         ? Padding(
-                            padding: const EdgeInsets.only(top: 14, right: 16),
+                            padding: EdgeInsetsDirectional.only(
+                              top: desktop ? 9 : 14,
+                              end: 16,
+                            ),
                             child: _GroupLabel(
                               group: group,
                               count: tasks.length,
                               wide: true,
+                              desktop: desktop,
                             ),
                           )
                         : null,
@@ -205,7 +244,7 @@ class _TasksPageState extends State<TasksPage> {
               );
             },
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 21)),
+          SliverToBoxAdapter(child: SizedBox(height: desktop ? 17 : 21)),
         ],
       ],
     );
@@ -313,35 +352,55 @@ class _GroupLabel extends StatelessWidget {
     required this.group,
     required this.count,
     required this.wide,
+    required this.desktop,
   });
 
   final _TaskGroup group;
   final int count;
   final bool wide;
+  final bool desktop;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      direction: wide ? Axis.vertical : Axis.horizontal,
-      spacing: wide ? 4 : 8,
+    final colors = Theme.of(context).colorScheme;
+    final title = Semantics(
+      header: true,
+      child: Text(
+        group.label,
+        style: TextStyle(
+          color: switch (group) {
+            _TaskGroup.overdue =>
+              desktop
+                  ? readableTint(
+                      _overdueInk,
+                      surface: colors.surface,
+                      foreground: colors.onSurface,
+                    )
+                  : _overdueInk,
+            _TaskGroup.today when desktop => colors.primary,
+            _ => desktop ? colors.onSurface : ink,
+          },
+          fontSize: desktop && !wide ? 14 : 16,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.25,
+          height: desktop ? 1.22 : null,
+        ),
+      ),
+    );
+    if (!wide) return title;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            group.label,
-            style: TextStyle(
-              color: group == _TaskGroup.overdue ? _overdueInk : ink,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.25,
-            ),
+        title,
+        Text(
+          '$count ${count == 1 ? 'task' : 'tasks'}',
+          style: TextStyle(
+            color: desktop ? colors.onSurfaceVariant : muted,
+            fontSize: 12,
+            height: desktop ? 1.3 : null,
           ),
         ),
-        if (wide)
-          Text(
-            '$count ${count == 1 ? 'task' : 'tasks'}',
-            style: const TextStyle(color: muted, fontSize: 12),
-          ),
       ],
     );
   }
@@ -356,6 +415,7 @@ class _TaskRow extends StatelessWidget {
     required this.childCount,
     required this.expanded,
     required this.selected,
+    required this.desktop,
     required this.onDisclosure,
     required this.onToggle,
     required this.onTap,
@@ -369,12 +429,21 @@ class _TaskRow extends StatelessWidget {
   final int childCount;
   final bool expanded;
   final bool selected;
+  final bool desktop;
   final VoidCallback onDisclosure;
   final VoidCallback onToggle;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final rowSurface = selected
+        ? colors.primaryContainer
+        : Color.lerp(
+            colors.surface,
+            colors.surfaceContainer,
+            task.done ? .3 : .74,
+          )!;
     final localizations = MaterialLocalizations.of(context);
     final dueAt = task.dueAt?.toLocal();
     final date = depth == 0 && group == _TaskGroup.today
@@ -396,12 +465,66 @@ class _TaskRow extends StatelessWidget {
     final category = task.category.trim();
     final estimate = task.estimatedMinutes;
     final priority = task.priority;
-    final showEstimate = estimate != null && estimate > 0;
-    final showSubtasks = childCount > 0 && !expanded;
-    const metadata = TextStyle(color: muted, fontSize: 12, height: 1.25);
-    return Row(
+    final metadata = TextStyle(
+      color: desktop
+          ? readableTint(
+              colors.onSurfaceVariant,
+              surface: rowSurface,
+              foreground: colors.onSurface,
+            )
+          : muted,
+      fontSize: 12,
+      height: 1.25,
+    );
+    final titleColor = switch ((task.done, desktop, selected)) {
+      (true, _, _) => metadata.color,
+      (false, true, true) => colors.onPrimaryContainer,
+      (false, true, false) => colors.onSurface,
+      _ => ink,
+    };
+    final stateColor = desktop ? colors.primary : accent;
+    final radius = BorderRadius.circular(desktop ? 11 : 9);
+    final categoryLabel = category.isEmpty
+        ? null
+        : _CategoryLabel(name: category, surface: desktop ? rowSurface : null);
+    final details = <Widget>[
+      if (!desktop) ?categoryLabel,
+      if (dueLabel.isNotEmpty)
+        Text(
+          dueLabel,
+          style: group == _TaskGroup.overdue
+              ? metadata.copyWith(
+                  color: desktop
+                      ? readableTint(
+                          _overdueInk,
+                          surface: rowSurface,
+                          foreground: colors.onSurface,
+                        )
+                      : _overdueInk,
+                  fontWeight: desktop ? FontWeight.w600 : null,
+                )
+              : metadata,
+        ),
+      if (desktop) ?categoryLabel,
+      if (estimate != null && estimate > 0)
+        Text(
+          '$estimate min',
+          semanticsLabel: 'Estimated $estimate minutes',
+          style: metadata,
+        ),
+      if (priority != null) Text('${priority.label} priority', style: metadata),
+      if (childCount > 0 && !expanded)
+        Text(
+          '$childCount ${childCount == 1 ? 'subtask' : 'subtasks'}',
+          style: metadata,
+        ),
+    ];
+    final row = Row(
+      crossAxisAlignment: desktop
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
       children: [
-        if (indentation > 0) SizedBox(width: indentation),
+        if (!desktop && indentation > 0) SizedBox(width: indentation),
         Tooltip(
           message: task.done
               ? 'Reopen ${task.title}'
@@ -410,9 +533,12 @@ class _TaskRow extends StatelessWidget {
             value: task.done,
             semanticLabel: depth > 0 ? 'Subtask: ${task.title}' : task.title,
             onChanged: (_) => onToggle(),
-            activeColor: accent,
-            checkColor: Colors.white,
-            side: const BorderSide(color: Color(0xFF899083), width: 1.35),
+            activeColor: stateColor,
+            checkColor: desktop ? colors.onPrimary : Colors.white,
+            side: BorderSide(
+              color: desktop ? colors.outline : const Color(0xFF899083),
+              width: 1.35,
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(5),
             ),
@@ -424,17 +550,22 @@ class _TaskRow extends StatelessWidget {
           child: Semantics(
             selected: selected ? true : null,
             child: Material(
-              color: selected ? softAccent : Colors.transparent,
-              borderRadius: BorderRadius.circular(9),
+              color: selected && !desktop ? softAccent : Colors.transparent,
+              borderRadius: radius,
               child: InkWell(
                 onTap: onTap,
-                borderRadius: BorderRadius.circular(9),
-                hoverColor: _softSurface,
-                focusColor: softAccent,
+                borderRadius: radius,
+                hoverColor: desktop ? stateColor.withAlpha(15) : _softSurface,
+                focusColor: desktop ? stateColor.withAlpha(32) : softAccent,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 58),
+                  constraints: BoxConstraints(minHeight: desktop ? 48 : 58),
                   child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(8, 9, 10, 9),
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      desktop ? 2 : 8,
+                      9,
+                      10,
+                      9,
+                    ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -442,51 +573,25 @@ class _TaskRow extends StatelessWidget {
                         Text(
                           task.title,
                           style: TextStyle(
-                            color: task.done ? muted : ink,
-                            fontSize: 16,
-                            height: 1.3,
+                            color: titleColor,
+                            fontSize: desktop ? 15 : 16,
+                            height: desktop ? 1.28 : 1.3,
                             fontWeight: FontWeight.w600,
+                            letterSpacing: desktop ? -.12 : null,
                             decoration: task.done
                                 ? TextDecoration.lineThrough
                                 : null,
                           ),
                         ),
-                        if (dueLabel.isNotEmpty ||
-                            category.isNotEmpty ||
-                            showEstimate ||
-                            priority != null ||
-                            showSubtasks) ...[
+                        if (details.isNotEmpty) ...[
                           const SizedBox(height: 4),
                           Wrap(
-                            spacing: 13,
-                            runSpacing: 5,
-                            children: [
-                              if (category.isNotEmpty)
-                                _CategoryLabel(name: category),
-                              if (dueLabel.isNotEmpty)
-                                Text(
-                                  dueLabel,
-                                  style: group == _TaskGroup.overdue
-                                      ? metadata.copyWith(color: _overdueInk)
-                                      : metadata,
-                                ),
-                              if (showEstimate)
-                                Text(
-                                  '$estimate min',
-                                  semanticsLabel: 'Estimated $estimate minutes',
-                                  style: metadata,
-                                ),
-                              if (priority != null)
-                                Text(
-                                  '${priority.label} priority',
-                                  style: metadata,
-                                ),
-                              if (showSubtasks)
-                                Text(
-                                  '$childCount ${childCount == 1 ? 'subtask' : 'subtasks'}',
-                                  style: metadata,
-                                ),
-                            ],
+                            crossAxisAlignment: desktop
+                                ? WrapCrossAlignment.center
+                                : WrapCrossAlignment.start,
+                            spacing: desktop ? 9 : 13,
+                            runSpacing: desktop ? 4 : 5,
+                            children: details,
                           ),
                         ],
                       ],
@@ -507,37 +612,83 @@ class _TaskRow extends StatelessWidget {
                 expanded
                     ? Icons.expand_more_rounded
                     : Icons.chevron_right_rounded,
-                color: muted,
+                size: desktop ? 20 : null,
+                color: metadata.color,
               ),
             ),
           ),
       ],
     );
+    if (!desktop) return row;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: indentation, bottom: 5),
+      child: Material(
+        color: rowSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: selected
+                ? Color.alphaBlend(
+                    stateColor.withAlpha(54),
+                    colors.outlineVariant,
+                  )
+                : Color.lerp(colors.outlineVariant, rowSurface, .58)!,
+          ),
+        ),
+        child: row,
+      ),
+    );
   }
 }
 
 class _CategoryLabel extends StatelessWidget {
-  const _CategoryLabel({required this.name});
+  const _CategoryLabel({required this.name, this.surface});
 
   final String name;
+  final Color? surface;
 
   @override
   Widget build(BuildContext context) {
+    final color = WorkspaceCategoryPalette.colorFor(context, name);
+    final label = WorkspaceCategoryPalette.labelFor(context, name);
+    if (surface case final surface?) {
+      final colors = Theme.of(context).colorScheme;
+      final wash = Color.alphaBlend(color.withAlpha(30), surface);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: wash,
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: readableTint(
+                color,
+                surface: wash,
+                foreground: colors.onSurface,
+              ),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              height: 1.15,
+            ),
+          ),
+        ),
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 6,
           height: 6,
-          decoration: BoxDecoration(
-            color: WorkspaceCategoryPalette.colorFor(context, name),
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 5),
         Flexible(
           child: Text(
-            WorkspaceCategoryPalette.labelFor(context, name),
+            label,
             style: const TextStyle(color: muted, fontSize: 12, height: 1.25),
           ),
         ),
@@ -1024,15 +1175,23 @@ class _NoteFilterDialogState extends State<_NoteFilterDialog> {
 }
 
 class _EmptyList extends StatelessWidget {
-  const _EmptyList({required this.message});
+  const _EmptyList({required this.message, this.desktopTasks = false});
 
   final String message;
+  final bool desktopTasks;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      child: Text(message, style: const TextStyle(color: muted, fontSize: 15)),
+      padding: EdgeInsets.symmetric(vertical: desktopTasks ? 16 : 24),
+      child: Text(
+        message,
+        style: TextStyle(
+          color: desktopTasks ? colors.onSurfaceVariant : muted,
+          fontSize: desktopTasks ? 14 : 15,
+        ),
+      ),
     );
   }
 }
@@ -1045,6 +1204,7 @@ class _ListPageLayout extends StatelessWidget {
     required this.slivers,
     this.inlineActions = false,
     this.companion = false,
+    this.desktopTasks = false,
   });
 
   final String title;
@@ -1053,15 +1213,16 @@ class _ListPageLayout extends StatelessWidget {
   final List<Widget> Function(bool wide) slivers;
   final bool inlineActions;
   final bool companion;
+  final bool desktopTasks;
 
   @override
   Widget build(BuildContext context) {
     final mobile = MediaQuery.sizeOf(context).width < 720;
     final horizontal = companion
-        ? 17.0
+        ? (desktopTasks ? 18.0 : 17.0)
         : mobile
         ? 28.0
-        : 48.0;
+        : (desktopTasks ? 34.0 : 48.0);
     final bottom = mobile ? 104 + MediaQuery.paddingOf(context).bottom : 44.0;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1077,7 +1238,15 @@ class _ListPageLayout extends StatelessWidget {
             constraints.maxHeight < 355 &&
             availableWidth >= 440 &&
             MediaQuery.textScalerOf(context).scale(14) <= 18;
-        final titleStyle = companion
+        final titleStyle = desktopTasks
+            ? TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: companion ? 23 : 40,
+                letterSpacing: companion ? -.65 : -1.7,
+                fontWeight: FontWeight.w700,
+                height: 1.08,
+              )
+            : companion
             ? workspaceHeadingStyle(false)
                   .copyWith(fontSize: 25, letterSpacing: -.7)
             : workspaceHeadingStyle(mobile);
@@ -1134,13 +1303,13 @@ class _ListPageLayout extends StatelessWidget {
                     ? 20
                     : shortLandscape
                     ? 12
-                    : (mobile ? 25 : 42),
+                    : (mobile ? 25 : (desktopTasks ? 32 : 42)),
                 endInset,
                 companion
-                    ? 16
+                    ? (desktopTasks ? 11 : 16)
                     : shortLandscape
                     ? 13
-                    : (mobile ? 20 : 26),
+                    : (mobile ? 20 : (desktopTasks ? 20 : 26)),
               ),
               sliver: SliverToBoxAdapter(child: head),
             ),

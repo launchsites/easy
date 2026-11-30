@@ -148,7 +148,6 @@ class _CalendarPageState extends State<CalendarPage> {
   Widget build(BuildContext context) {
     final mobile = MediaQuery.sizeOf(context).width < 720;
     final colors = _CalendarColors.of(context);
-    final inset = mobile ? 28.0 : 48.0;
 
     return CallbackShortcuts(
       bindings: {
@@ -162,8 +161,14 @@ class _CalendarPageState extends State<CalendarPage> {
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final showWeek = !mobile && constraints.maxWidth - 2 * inset >= 652;
-          final allDay = showWeek
+          final inset = mobile
+              ? 28.0
+              : (constraints.maxWidth * .035).clamp(24.0, 40.0);
+          // Leave room for seven weekday labels and a separate hour gutter.
+          final week = !mobile && constraints.maxWidth - 2 * inset >= 736
+              ? _weekContaining(_date)
+              : null;
+          final allDay = week != null
               ? const <CalendarEvent>[]
               : _eventsOn(_date).where((event) => event.allDay);
           return Column(
@@ -172,11 +177,16 @@ class _CalendarPageState extends State<CalendarPage> {
               Padding(
                 padding: EdgeInsets.fromLTRB(
                   inset,
-                  mobile ? 8 : 32,
+                  mobile ? 8 : 27,
                   inset,
-                  mobile ? 10 : 22,
+                  mobile ? 10 : 18,
                 ),
-                child: _dateHeading(context, colors, mobile),
+                child: _dateHeading(
+                  context,
+                  colors,
+                  mobile: mobile,
+                  week: week,
+                ),
               ),
               if (allDay.isNotEmpty)
                 Padding(
@@ -189,14 +199,14 @@ class _CalendarPageState extends State<CalendarPage> {
                   ),
                 ),
               Expanded(
-                child: showWeek
+                child: week != null
                     ? SingleChildScrollView(
                         key: const PageStorageKey('calendar-week-schedule'),
                         padding: EdgeInsets.fromLTRB(inset, 0, inset, 32),
                         child: _timeline(
                           context,
                           colors,
-                          _weekContaining(_date),
+                          week,
                           onCreateTimedEvent: widget.onCreateTimedEvent,
                         ),
                       )
@@ -225,53 +235,120 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Widget _dateHeading(
     BuildContext context,
-    _CalendarColors colors,
-    bool mobile,
-  ) {
+    _CalendarColors colors, {
+    required bool mobile,
+    required List<DateTime>? week,
+  }) {
     final localizations = MaterialLocalizations.of(context);
     final spokenDate = localizations.formatFullDate(_date);
-    final displayDate = mobile
+    final spansYears = week != null && week.first.year != week.last.year;
+    final formatEndpoint = spansYears
+        ? localizations.formatShortDate
+        : localizations.formatShortMonthDay;
+    final title = week == null
         ? localizations.formatMediumDate(_date)
-        : spokenDate;
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Semantics(
-        header: true,
-        button: true,
-        label: spokenDate,
-        hint: 'Choose a date',
-        excludeSemantics: true,
+        : '${formatEndpoint(week.first)} – ${formatEndpoint(week.last)}';
+    final titleText = Text(
+      title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: colors.ink,
+        fontSize: mobile ? 25 : 38,
+        height: 1.15,
+        fontWeight: mobile ? FontWeight.w600 : FontWeight.w700,
+        letterSpacing: mobile ? -.75 : -1.55,
+      ),
+    );
+    final heading = Semantics(
+      container: !mobile,
+      header: true,
+      button: true,
+      label: spokenDate,
+      hint: week == null ? 'Choose a date' : '$title. Choose a date.',
+      excludeSemantics: true,
+      onTap: _jumpToDate,
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Previous day'): () => _step(-1),
+        const CustomSemanticsAction(label: 'Next day'): () => _step(1),
+        const CustomSemanticsAction(label: 'Today'): _today,
+      },
+      child: InkWell(
+        key: const ValueKey('calendar-date'),
         onTap: _jumpToDate,
-        customSemanticsActions: {
-          const CustomSemanticsAction(label: 'Previous day'): () => _step(-1),
-          const CustomSemanticsAction(label: 'Next day'): () => _step(1),
-          const CustomSemanticsAction(label: 'Today'): _today,
-        },
-        child: InkWell(
-          key: const ValueKey('calendar-date'),
-          onTap: _jumpToDate,
-          borderRadius: BorderRadius.circular(5),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              widthFactor: 1,
-              child: Text(
-                displayDate,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.ink,
-                  fontSize: mobile ? 25 : 34,
-                  height: 1.15,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: mobile ? -.75 : -1.05,
+        borderRadius: BorderRadius.circular(mobile ? 5 : 8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: mobile
+              ? Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: 1,
+                  child: titleText,
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: titleText),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.expand_more_rounded,
+                      color: colors.muted,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 5),
+                  ],
                 ),
-              ),
-            ),
-          ),
         ),
       ),
+    );
+    if (mobile) {
+      return Align(alignment: AlignmentDirectional.centerStart, child: heading);
+    }
+
+    final ltr = Directionality.of(context) == TextDirection.ltr;
+    final step = week == null ? 1 : 7;
+    final period = week == null ? 'day' : 'week';
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              heading,
+              if (!spansYears)
+                ExcludeSemantics(
+                  child: Text(
+                    localizations.formatYear(_date),
+                    style: TextStyle(color: colors.muted, fontSize: 13),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        for (final (direction, label) in [(-1, 'Previous'), (1, 'Next')]) ...[
+          if (direction > 0) const SizedBox(width: 5),
+          IconButton(
+            tooltip: '$label $period',
+            onPressed: () => _step(direction * step),
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(44),
+              foregroundColor: colors.muted,
+              backgroundColor: colors.controls,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
+              ),
+            ),
+            icon: Icon(
+              (direction < 0) == ltr
+                  ? Icons.chevron_left_rounded
+                  : Icons.chevron_right_rounded,
+              size: 21,
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -363,7 +440,7 @@ class _CalendarPageState extends State<CalendarPage> {
       multiDay ? 57 : _dayHourHeight,
       fullDay: multiDay ? null : axes.single,
     );
-    final hourColumn = multiDay ? 62.0 : 50.0;
+    final hourColumn = multiDay ? 54.0 : 50.0;
     final localizations = MaterialLocalizations.of(context);
     final showAllDay =
         multiDay &&
@@ -384,7 +461,9 @@ class _CalendarPageState extends State<CalendarPage> {
                   children: [
                     SizedBox(width: hourColumn),
                     for (final day in days)
-                      Expanded(child: _weekHeading(localizations, colors, day)),
+                      Expanded(
+                        child: _weekHeading(localizations, colors, day, now),
+                      ),
                   ],
                 ),
               ),
@@ -414,7 +493,7 @@ class _CalendarPageState extends State<CalendarPage> {
                             ))
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 3),
-                                child: _eventChip(colors, event),
+                                child: _eventChip(colors, event, week: true),
                               ),
                           ],
                         ),
@@ -432,7 +511,7 @@ class _CalendarPageState extends State<CalendarPage> {
                       for (final mark in ruler.marks)
                         Positioned(
                           left: 0,
-                          right: multiDay ? 10 : 8,
+                          right: 8,
                           top: ruler.offset(mark.minute) + 5,
                           child: _timelineTick(
                             context,
@@ -469,30 +548,57 @@ class _CalendarPageState extends State<CalendarPage> {
     MaterialLocalizations localizations,
     _CalendarColors colors,
     DateTime day,
+    DateTime now,
   ) {
     final selected = DateUtils.isSameDay(day, _date);
+    final today = DateUtils.isSameDay(day, now);
+    final band = colors.dayBand(day, selected: selected);
     return Semantics(
       selected: selected,
-      child: InkWell(
-        onTap: () => widget.onDateChanged(day),
-        child: Container(
-          alignment: Alignment.center,
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-          decoration: BoxDecoration(
-            color: selected ? colors.accentFill : Colors.transparent,
-            border: Border(left: BorderSide(color: colors.line)),
-          ),
-          child: Text(
-            localizations.formatMediumDate(day),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: selected ? colors.onAccentFill : colors.muted,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              fontSize: 12,
-              height: 1.2,
+      hint: today ? 'Today' : null,
+      child: Ink(
+        decoration: BoxDecoration(
+          color: band,
+          border: BorderDirectional(start: BorderSide(color: colors.gridLine)),
+        ),
+        child: InkWell(
+          onTap: () => widget.onDateChanged(day),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsetsDirectional.fromSTEB(11, 9, 6, 7),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  localizations.formatMediumDate(day),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected || today
+                        ? readableTint(
+                            colors.accent,
+                            surface: band,
+                            foreground: colors.ink,
+                          )
+                        : colors.ink,
+                    fontWeight: selected || today
+                        ? FontWeight.w700
+                        : FontWeight.w600,
+                    fontSize: 12,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Container(
+                  height: 2,
+                  width: 18,
+                  decoration: BoxDecoration(
+                    color: selected ? colors.accent : Colors.transparent,
+                    borderRadius: const BorderRadius.all(Radius.circular(2)),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -511,6 +617,8 @@ class _CalendarPageState extends State<CalendarPage> {
     required ValueChanged<DateTimeRange>? onCreateTimedEvent,
   }) {
     const topInset = 2.0;
+    final rule = compact ? colors.gridLine : colors.line;
+    final tileInset = compact ? 4.0 : 3.0;
     final nowOffset = ruler.offset(axis.position(now));
     final showNow =
         DateUtils.isSameDay(axis.date, now) &&
@@ -519,7 +627,13 @@ class _CalendarPageState extends State<CalendarPage> {
     return Container(
       height: ruler.height,
       decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: colors.line)),
+        color: compact
+            ? colors.dayBand(
+                axis.date,
+                selected: DateUtils.isSameDay(axis.date, _date),
+              )
+            : null,
+        border: BorderDirectional(start: BorderSide(color: rule)),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -532,7 +646,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   left: 0,
                   right: 0,
                   top: ruler.offset(mark.minute),
-                  child: Divider(height: 1, thickness: 1, color: colors.line),
+                  child: Divider(height: 1, thickness: 1, color: rule),
                 ),
               if (onCreateTimedEvent != null)
                 Positioned.fill(
@@ -546,8 +660,8 @@ class _CalendarPageState extends State<CalendarPage> {
                 ),
               for (final placement in placements)
                 Positioned(
-                  left: 3 + placement.lane * width / placement.lanes,
-                  width: math.max(0, width / placement.lanes - 6),
+                  left: tileInset + placement.lane * width / placement.lanes,
+                  width: math.max(0, width / placement.lanes - 2 * tileInset),
                   top: ruler.offset(placement.start) + topInset,
                   height:
                       ruler.offset(placement.end) -
@@ -593,31 +707,59 @@ class _CalendarPageState extends State<CalendarPage> {
     CalendarEvent event, {
     required bool compact,
   }) {
-    final tone = colors.event(event);
     final (time, accessibleTime) = _eventTime(context, event);
-    final radius = BorderRadius.circular(7);
-    final textScaler = MediaQuery.textScalerOf(context);
-    final titleSize = compact ? 11.0 : 13.5;
-    final timeSize = compact ? 10.0 : 11.0;
-    final twoLineHeight =
-        5 + (textScaler.scale(titleSize) + textScaler.scale(timeSize)) * 1.35;
-    return Tooltip(
-      message: '${event.title}, $accessibleTime',
-      child: Material(
-        color: tone.fill,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => widget.onEventTap(event),
+    final tone = colors.event(event, week: compact);
+    final label = '${event.title}, $accessibleTime';
+    final scaler = MediaQuery.textScalerOf(context);
+    final titleSize = compact ? 11.5 : 13.5;
+    final timeSize = compact ? 10.5 : 11.0;
+    final scaledLines = scaler.scale(titleSize) + scaler.scale(timeSize);
+    final twoLineHeight = compact
+        ? 7 + scaledLines * 1.2
+        : 5 + scaledLines * 1.35;
+    final titleStyle = TextStyle(
+      color: tone.ink,
+      fontSize: titleSize,
+      fontWeight: compact ? FontWeight.w700 : FontWeight.w600,
+      height: compact ? 1.16 : null,
+    );
+    final timeStyle = TextStyle(
+      color: compact
+          ? readableTint(
+              colors.muted,
+              surface: tone.fill,
+              foreground: colors.ink,
+            )
+          : tone.ink,
+      fontSize: timeSize,
+      height: compact ? 1.16 : null,
+      fontFeatures: compact ? const [FontFeature.tabularFigures()] : null,
+    );
+    final tile = Material(
+      color: tone.fill,
+      borderRadius: BorderRadius.circular(compact ? 8 : 7),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => widget.onEventTap(event),
+        focusColor: compact ? colors.accent.withValues(alpha: .16) : null,
+        child: ExcludeSemantics(
+          excluding: compact,
           child: Container(
-            padding: EdgeInsets.only(left: compact ? 4 : 8, right: 4),
-            decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: tone.edge, width: 2)),
-            ),
+            padding: compact
+                ? const EdgeInsetsDirectional.fromSTEB(6, 0, 5, 0)
+                : const EdgeInsets.only(left: 8, right: 4),
+            decoration: compact
+                ? null
+                : BoxDecoration(
+                    border: Border(
+                      left: BorderSide(color: tone.edge, width: 2),
+                    ),
+                  ),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final showTime = constraints.maxHeight >= twoLineHeight;
-                return Column(
+                final showMarker = compact && constraints.maxWidth >= 17;
+                final text = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: showTime
                       ? MainAxisAlignment.start
@@ -629,20 +771,44 @@ class _CalendarPageState extends State<CalendarPage> {
                         event.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: tone.ink,
-                          fontSize: titleSize,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: titleStyle,
                       ),
                     ),
                     if (showTime)
                       Text(
-                        time,
+                        compact
+                            ? _fitWeekTime(
+                                context,
+                                time,
+                                timeStyle,
+                                constraints.maxWidth - (showMarker ? 8 : 0),
+                              )
+                            : time,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: tone.ink, fontSize: timeSize),
+                        style: timeStyle,
                       ),
+                  ],
+                );
+                if (!showMarker) return text;
+                return Row(
+                  crossAxisAlignment: showTime
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.only(top: showTime ? 7 : 0),
+                      child: Container(
+                        width: 3,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: tone.edge,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(child: text),
                   ],
                 );
               },
@@ -651,12 +817,21 @@ class _CalendarPageState extends State<CalendarPage> {
         ),
       ),
     );
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: compact,
+      child: compact ? Semantics(label: label, child: tile) : tile,
+    );
   }
 
-  Widget _eventChip(_CalendarColors colors, CalendarEvent event) {
-    final tone = colors.event(event);
+  Widget _eventChip(
+    _CalendarColors colors,
+    CalendarEvent event, {
+    bool week = false,
+  }) {
+    final tone = colors.event(event, week: week);
     final radius = BorderRadius.circular(6);
-    return Material(
+    final tile = Material(
       color: tone.fill,
       borderRadius: radius,
       child: InkWell(
@@ -677,7 +852,31 @@ class _CalendarPageState extends State<CalendarPage> {
         ),
       ),
     );
+    return week
+        ? Tooltip(message: event.title, excludeFromSemantics: true, child: tile)
+        : tile;
   }
+}
+
+String _fitWeekTime(
+  BuildContext context,
+  String time,
+  TextStyle style,
+  double width,
+) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: time,
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final fits = painter.width <= width;
+  painter.dispose();
+  // The start remains useful in narrow lanes. Hover and semantics retain the range.
+  return fits ? time : time.split('–').first;
 }
 
 List<DateTime> _weekContaining(DateTime date) {
@@ -1402,14 +1601,24 @@ class _CalendarColors {
   Color get muted => scheme.onSurfaceVariant;
   Color get line => scheme.outlineVariant;
   Color get accent => scheme.primary;
-  Color get accentFill => scheme.primaryContainer;
-  Color get onAccentFill => readableTint(
-    accent,
-    surface: accentFill,
-    foreground: scheme.onPrimaryContainer,
-  );
+  Color get gridLine => Color.alphaBlend(line.withValues(alpha: .72), surface);
+  Color get controls =>
+      Color.alphaBlend(muted.withValues(alpha: .065), scheme.surface);
 
-  ({Color ink, Color fill, Color edge}) event(CalendarEvent event) {
+  Color dayBand(DateTime day, {required bool selected}) {
+    if (selected) {
+      return Color.alphaBlend(accent.withValues(alpha: .07), surface);
+    }
+    if (day.weekday >= DateTime.saturday) {
+      return Color.alphaBlend(muted.withValues(alpha: .035), surface);
+    }
+    return surface;
+  }
+
+  ({Color ink, Color fill, Color edge}) event(
+    CalendarEvent event, {
+    bool week = false,
+  }) {
     final hue =
         event.color ??
         switch (categories.colorArgbFor(event.category)) {
@@ -1417,10 +1626,16 @@ class _CalendarColors {
           _ => accent,
         };
     final fill = Color.alphaBlend(
-      hue.withValues(alpha: dark ? .24 : .09),
+      hue.withValues(
+        alpha: dark
+            ? .24
+            : week
+            ? .11
+            : .09,
+      ),
       dark ? surface : scheme.surface,
     );
-    final label = Color.lerp(ink, hue, dark ? .36 : .68)!;
+    final label = week ? ink : Color.lerp(ink, hue, dark ? .36 : .68)!;
     return (
       ink: readableTint(label, surface: fill, foreground: ink),
       fill: fill,

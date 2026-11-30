@@ -191,7 +191,52 @@ void main() {
     await tester.tap(headings);
     await tester.pumpAndSettle();
     expect(selected.value, DateTime(2020, 11, 25));
-    expect(find.text('Wednesday, November 25, 2020'), findsOneWidget);
+    expect(find.text('Nov 23 – Nov 29'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Wednesday, November 25, 2020'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Desktop calendar buttons step the displayed week', (
+    tester,
+  ) async {
+    final selected = await _mountCalendar(
+      tester,
+      width: 1110,
+      date: DateTime(2020, 12, 23),
+      events: [],
+    );
+    expect(find.text('Dec 21 – Dec 27'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next week'));
+    await tester.pumpAndSettle();
+
+    expect(selected.value, DateTime(2020, 12, 30));
+    expect(find.text('Dec 28, 2020 – Jan 3, 2021'), findsOneWidget);
+    expect(find.text('Fri, Jan 1'), findsOneWidget);
+    await tester.tap(find.byTooltip('Previous week'));
+    await tester.pumpAndSettle();
+    expect(selected.value, DateTime(2020, 12, 23));
+  });
+
+  testWidgets('Compact week keeps start time and full event semantics', (
+    tester,
+  ) async {
+    final date = DateTime(2020, 11, 23);
+    final event = _event('A studio appointment', date, 9, 0, 55);
+    await _mountCalendar(tester, width: 840, date: date, events: [event]);
+    await tester.pumpAndSettle();
+
+    final fullLabel = '${event.title}, 9:00 AM–9:55 AM';
+    final tile = _card(event.title);
+    expect(tile, findsOneWidget);
+    expect(tester.widget<Tooltip>(tile).message, fullLabel);
+    expect(find.bySemanticsLabel(fullLabel), findsOneWidget);
+    expect(
+      find.descendant(of: tile, matching: find.text('9:00 AM')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Adjacent short events stay separate from overlapping events', (
@@ -464,8 +509,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1:00 AM'), findsOneWidget);
     expect(
-      find.byTooltip('Across the fold, 1:55 AM UTC−04:00 – 1:54 AM UTC−05:00'),
-      findsOneWidget,
+      tester.widget<Tooltip>(_card(across.title)).message,
+      'Across the fold, 1:55 AM UTC−04:00 – 1:54 AM UTC−05:00',
     );
     expect(
       tester.getTopLeft(_card(prior.title)).dy,

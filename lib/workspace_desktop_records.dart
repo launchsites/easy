@@ -202,14 +202,15 @@ class _DesktopRecordWorkspace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final open = details != null;
-    final duration = MediaQuery.disableAnimationsOf(context)
+    final media = MediaQuery.of(context);
+    final duration = media.disableAnimations || media.reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 240);
+        : const Duration(milliseconds: 220);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final split = open && width >= 624;
-        final companionWidth = (width * .29).clamp(248.0, 334.0);
+        final split = open && width >= 678;
+        final companionWidth = (width * .29).clamp(266.0, 328.0);
         final hiddenList = open && !split;
         return ColoredBox(
           color: shell,

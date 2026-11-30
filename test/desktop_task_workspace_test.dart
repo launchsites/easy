@@ -136,6 +136,106 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the narrow Tasks companion keeps details and controls usable', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1120, 820);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final now = DateTime.now();
+    final parent = TaskItem(
+      id: 'parent',
+      title: 'Review every page of the homepage brief',
+      category: 'work',
+      dueAt: DateTime(now.year, now.month, now.day - 1, 12, 30),
+      estimatedMinutes: 45,
+      priority: TaskPriority.high,
+    );
+    const child = TaskItem(
+      id: 'child',
+      parentId: 'parent',
+      title: 'Read comments',
+      category: '',
+    );
+    const completed = TaskItem(
+      id: 'done',
+      title: 'Share the previous brief',
+      category: '',
+      done: true,
+    );
+    TaskItem? toggled;
+    TaskItem? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: easyTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(1.4)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 248,
+              child: TasksPage(
+                companion: true,
+                selectedTaskId: parent.id,
+                tasks: [parent, child, completed],
+                onToggle: (task) => toggled = task,
+                onTaskTap: (task) => opened = task,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final page = tester.getRect(find.byType(TasksPage));
+    final title = find.text(parent.title);
+    for (final label in [
+      title,
+      find.text('Overdue'),
+      find.textContaining('12:30'),
+      find.text('Work'),
+      find.text('High priority'),
+      find.text('45 min'),
+    ]) {
+      expect(label, findsOneWidget);
+      final rect = tester.getRect(label);
+      expect(rect.left, greaterThanOrEqualTo(page.left));
+      expect(rect.right, lessThanOrEqualTo(page.right));
+    }
+    expect(
+      find.ancestor(
+        of: title,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.selected == true,
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip('Complete ${parent.title}'));
+    expect(toggled, same(parent));
+    expect(opened, isNull);
+    await tester.tap(find.byTooltip('Collapse ${parent.title}'));
+    await tester.pumpAndSettle();
+    expect(find.text(child.title), findsNothing);
+    expect(find.text('1 subtask'), findsOneWidget);
+    await tester.tap(title);
+    expect(opened, same(parent));
+
+    final completedFilter = find.widgetWithText(TextButton, 'Completed');
+    await tester.tap(completedFilter);
+    await tester.pumpAndSettle();
+    expect(title, findsNothing);
+    expect(find.text(completed.title).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<SharedPreferencesAsync> _openWorkspace(

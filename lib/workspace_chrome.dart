@@ -9,7 +9,10 @@ class _Surface extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: paper,
-      borderRadius: BorderRadius.circular(19),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: line.withAlpha(155)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: child,
     );
@@ -55,105 +58,113 @@ class _DesktopHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shortcut = Theme.of(context).platform == TargetPlatform.macOS
-        ? '⌘ K'
-        : 'Ctrl K';
+    final chrome = WorkspaceChrome.of(context);
+    final mac = Theme.of(context).platform == TargetPlatform.macOS;
+    final scaler = MediaQuery.textScalerOf(context);
+    final labelHeight = scaler.scale(14) * 1.2;
+    const buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(9)),
+    );
     return SizedBox(
-      height: 70,
+      height: labelHeight > 26 ? labelHeight + 34 : 60,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 25),
-        child: Row(
-          children: [
-            const Expanded(child: _Brand(dark: true)),
-            Expanded(
-              flex: 2,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 370),
-                  child: Material(
-                    color: shellSurface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: Color(0xff343d34)),
-                    ),
-                    child: InkWell(
-                      onTap: onSearch,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 8,
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.search_rounded,
-                              size: 18,
-                              color: sidebarText,
-                            ),
-                            const SizedBox(width: 9),
-                            const Expanded(
-                              child: Text(
-                                'Search workspace',
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: sidebarText,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(5),
-                                border: Border.all(
-                                  color: const Color(0xff3d473c),
-                                ),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 2,
-                                ),
-                                child: Text(
-                                  shortcut,
-                                  style: const TextStyle(
-                                    color: sidebarText,
-                                    fontSize: 10,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: NavigationToolbar(
+          middleSpacing: 16,
+          leading: const Padding(
+            padding: EdgeInsetsDirectional.only(start: 10),
+            child: SizedBox(width: 120, child: _Brand(dark: true)),
+          ),
+          middle: SizedBox(
+            width: 424,
+            child: TextButton(
+              onPressed: onSearch,
+              style: ButtonStyle(
+                shape: const WidgetStatePropertyAll(buttonShape),
+                backgroundColor: WidgetStatePropertyAll(chrome.surface),
+                foregroundColor: WidgetStatePropertyAll(chrome.mutedForeground),
+                overlayColor: WidgetStatePropertyAll(
+                  chrome.foreground.withValues(alpha: .07),
+                ),
+                side: WidgetStateProperty.resolveWith(
+                  (states) => BorderSide(
+                    color: states.contains(WidgetState.focused)
+                        ? chrome.accentForeground
+                        : chrome.outline,
+                  ),
+                ),
+                padding: const WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+                minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Semantics(
+                hint: mac ? 'Command K' : 'Control K',
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    children: [
+                      const Icon(Icons.search_rounded, size: 17),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Search workspace',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
-                    ),
+                      if (constraints.maxWidth >= scaler.scale(180)) ...[
+                        const SizedBox(width: 10),
+                        ExcludeSemantics(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: chrome.background,
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(color: chrome.outline),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                mac ? '⌘ K' : 'Ctrl K',
+                                style: const TextStyle(fontSize: 10),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
             ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: onCapture,
-                  icon: const Icon(Icons.add_rounded, size: 20),
-                  label: const Text('New'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xffe3ebdf),
-                    foregroundColor: const Color(0xff283d31),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 17,
-                      vertical: 11,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
+          ),
+          trailing: Tooltip(
+            message: mac ? 'New (⌘ N)' : 'New (Ctrl N)',
+            excludeFromSemantics: true,
+            child: FilledButton.icon(
+              onPressed: onCapture,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('New'),
+              style: FilledButton.styleFrom(
+                backgroundColor: chrome.accentForeground,
+                foregroundColor: chrome.background,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 8,
                 ),
+                minimumSize: const Size(72, 40),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: buttonShape,
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -298,70 +309,81 @@ class _Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final chrome = WorkspaceChrome.of(context);
     return SizedBox(
-      width: compact ? 54 : 206,
-      child: ListView(
-        padding: EdgeInsets.only(
-          left: compact ? 0 : 2,
-          top: 9,
-          right: compact ? 0 : 8,
-        ),
+      width: compact ? 56 : 192,
+      child: Column(
         children: [
-          for (final item in _Destination.values)
-            _SidebarButton(
-              label: item.label,
-              icon: item.icon,
-              color: sidebarText,
-              selected: item == destination,
-              compact: compact,
-              onTap: () => onNavigate(item),
-            ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              compact ? 4 : 12,
-              19,
-              compact ? 4 : 10,
-              16,
-            ),
-            child: const Divider(color: Color(0xff323b33)),
-          ),
-          if (!compact)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(13, 4, 0, 8),
-              child: Text(
-                'Focus modes',
-                style: TextStyle(
-                  color: Color(0xffa7b0a4),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(1, 2, 1, 6),
+              children: [
+                for (final item in _Destination.values)
+                  _SidebarButton(
+                    label: item.label,
+                    icon: item.icon,
+                    selected: item == destination,
+                    compact: compact,
+                    onTap: () => onNavigate(item),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(9, 8, 9, 12),
+                  child: Divider(color: chrome.outline),
                 ),
-              ),
+                if (!compact)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(11, 0, 4, 6),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Focus modes',
+                        style: TextStyle(
+                          color: chrome.mutedForeground,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                _SidebarButton(
+                  label: 'All spaces',
+                  icon: Icons.grid_view_rounded,
+                  selected: space == null,
+                  compact: compact,
+                  onTap: () => onSpaceChanged(null),
+                ),
+                for (final mode in modes)
+                  _SidebarButton(
+                    label: mode.name,
+                    icon: switch (mode.id) {
+                      'work' => Icons.work_outline_rounded,
+                      'personal' => Icons.person_outline_rounded,
+                      'study' => Icons.school_outlined,
+                      'gym' => Icons.fitness_center_rounded,
+                      'health' => Icons.favorite_border_rounded,
+                      _ => null,
+                    },
+                    tint: Color(mode.color),
+                    selected: space == mode.id,
+                    compact: compact,
+                    onTap: () => onSpaceChanged(mode.id),
+                  ),
+              ],
             ),
-          _SidebarButton(
-            label: 'All spaces',
-            icon: Icons.grid_view_rounded,
-            color: sidebarText,
-            selected: space == null,
-            compact: compact,
-            onTap: () => onSpaceChanged(null),
           ),
-          for (final mode in modes)
-            _SidebarButton(
-              label: mode.name,
-              icon: Icons.circle,
-              color: Color.lerp(Color(mode.color), sidebarText, .43)!,
-              selected: space == mode.id,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 5, 10, 7),
+            child: Divider(color: chrome.outline),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1),
+            child: _SidebarButton(
+              label: 'Settings',
+              icon: Icons.settings_outlined,
+              selected: false,
               compact: compact,
-              onTap: () => onSpaceChanged(mode.id),
+              onTap: onSettings,
             ),
-          const SizedBox(height: 20),
-          _SidebarButton(
-            label: 'Settings',
-            icon: Icons.settings_outlined,
-            color: sidebarText,
-            selected: false,
-            compact: compact,
-            onTap: onSettings,
           ),
         ],
       ),
@@ -373,75 +395,138 @@ class _SidebarButton extends StatelessWidget {
   const _SidebarButton({
     required this.label,
     required this.icon,
-    required this.color,
     required this.selected,
     required this.compact,
     required this.onTap,
+    this.tint,
   });
 
   final String label;
-  final IconData icon;
-  final Color color;
+  final IconData? icon;
   final bool selected;
   final bool compact;
   final VoidCallback onTap;
+  final Color? tint;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: compact ? label : null,
-      selected: selected,
-      button: true,
+    final chrome = WorkspaceChrome.of(context);
+    final foreground = selected ? chrome.onSelection : chrome.mutedForeground;
+    final glyphColor = tint == null
+        ? (selected ? chrome.accentForeground : foreground)
+        : readableTint(
+            tint!,
+            surface: selected ? chrome.selection : chrome.background,
+            foreground: foreground,
+          );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
       child: Tooltip(
-        message: compact ? label : '',
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 3),
-          child: Material(
-            color: selected ? const Color(0xff2a342b) : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(9),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 0 : 12,
-                  vertical: 12,
-                ),
-                child: Row(
-                  mainAxisAlignment: compact
-                      ? MainAxisAlignment.center
-                      : MainAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 20,
-                      child: Icon(
-                        icon,
-                        size: icon == Icons.circle ? 8 : 18,
-                        color: selected && icon != Icons.circle
-                            ? const Color(0xffd0dfd1)
-                            : color,
+        message: label,
+        excludeFromSemantics: true,
+        child: TextButton(
+          onPressed: onTap,
+          style: ButtonStyle(
+            shape: const WidgetStatePropertyAll(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.all(Radius.circular(9)),
+              ),
+            ),
+            backgroundColor: WidgetStatePropertyAll(
+              selected ? chrome.selection : Colors.transparent,
+            ),
+            overlayColor: WidgetStatePropertyAll(
+              chrome.foreground.withValues(alpha: .07),
+            ),
+            foregroundColor: WidgetStatePropertyAll(foreground),
+            side: WidgetStateProperty.resolveWith(
+              (states) => BorderSide(
+                color: states.contains(WidgetState.focused)
+                    ? chrome.accentForeground
+                    : selected
+                    ? chrome.outline
+                    : Colors.transparent,
+              ),
+            ),
+            padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+            minimumSize: const WidgetStatePropertyAll(Size(0, 41)),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Semantics(
+            label: label,
+            selected: selected,
+            excludeSemantics: true,
+            child: Stack(
+              children: [
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 0 : 10,
+                    vertical: 9,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: compact
+                        ? MainAxisAlignment.center
+                        : MainAxisAlignment.start,
+                    children: [
+                      SizedBox.square(
+                        dimension: 22,
+                        child: icon != null
+                            ? Icon(icon, size: 17, color: glyphColor)
+                            : Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    label
+                                        .trim()
+                                        .toUpperCase()
+                                        .characters
+                                        .take(2)
+                                        .string,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      color: glyphColor,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
                       ),
-                    ),
-                    if (!compact) ...[
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            color: selected
-                                ? const Color(0xfff0f5ec)
-                                : sidebarText,
-                            fontSize: 14,
-                            fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w400,
+                      if (!compact) ...[
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
+                if (selected)
+                  PositionedDirectional(
+                    start: 0,
+                    top: 12,
+                    bottom: 12,
+                    child: SizedBox(
+                      width: 2,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: glyphColor,
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -530,6 +615,7 @@ class _RecordDetails extends StatelessWidget {
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
     final taskDeadline = item is TaskItem ? item.dueAt?.toLocal() : null;
+    final taskSurface = centered && item is TaskItem;
     final canEdit =
         (item is! CalendarEvent || !item.isReadOnly) &&
         (item is! TaskItem || !repeatingTask || !item.done);
@@ -580,6 +666,22 @@ class _RecordDetails extends StatelessWidget {
       ],
       _ => <(IconData, String)>[],
     };
+    final edit = canEdit
+        ? FilledButton.tonal(
+            onPressed: onEdit,
+            child: Text(
+              item is CalendarEvent && item.plannedTaskId != null
+                  ? 'Move block'
+                  : 'Edit',
+            ),
+          )
+        : null;
+    final completion = item is TaskItem && onToggleDone != null
+        ? TextButton(
+            onPressed: onToggleDone,
+            child: Text(item.done ? 'Reopen' : 'Mark done'),
+          )
+        : null;
     return Align(
       alignment: AlignmentDirectional.topStart,
       child: ConstrainedBox(
@@ -600,20 +702,28 @@ class _RecordDetails extends StatelessWidget {
                   IconButton(
                     tooltip: 'Close details',
                     onPressed: onClose,
+                    style: IconButton.styleFrom(
+                      backgroundColor: raisedPaper,
+                      foregroundColor: accent,
+                      side: const BorderSide(color: line),
+                    ),
                     icon: const BackButtonIcon(),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                 ],
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        _recordTitle(record),
-                        style: TextStyle(
-                          fontSize: centered ? 36 : 24,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.8,
-                          height: 1.15,
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          _recordTitle(record),
+                          style: TextStyle(
+                            fontSize: centered ? 36 : 24,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: centered ? -1.6 : -.8,
+                            height: 1.15,
+                          ),
                         ),
                       ),
                     ),
@@ -626,22 +736,56 @@ class _RecordDetails extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                for (final (icon, label) in rows)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(
-                      children: [
-                        Icon(icon, color: muted, size: 17),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            label,
-                            style: const TextStyle(color: muted, fontSize: 13),
+                if (taskSurface)
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: [
+                      for (final (icon, label) in rows)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: icon == Icons.check_box_outlined
+                                ? softAccent
+                                : raisedPaper,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: line),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(icon, color: accent, size: 15),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    label,
+                                    style: contentMetadataStyle,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ],
+                    ],
+                  )
+                else
+                  for (final (icon, label) in rows)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        children: [
+                          Icon(icon, color: muted, size: 17),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(label, style: contentMetadataStyle),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
                 if (item is NoteItem &&
                     (item.body.trim().isNotEmpty || item.links.isNotEmpty)) ...[
                   const Divider(),
@@ -665,24 +809,21 @@ class _RecordDetails extends StatelessWidget {
                 if (item is! CalendarEvent ||
                     !item.isReadOnly ||
                     onTrackActivity != null) ...[
-                  const SizedBox(height: 14),
+                  SizedBox(height: taskSurface ? 20 : 14),
+                  if (taskSurface && (edit != null || completion != null)) ...[
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 4,
+                      children: [?edit, ?completion],
+                    ),
+                    const SizedBox(height: 14),
+                    const Divider(),
+                    const SizedBox(height: 4),
+                  ],
                   Wrap(
-                    spacing: 8,
+                    spacing: taskSurface ? 3 : 8,
                     children: [
-                      if (canEdit)
-                        FilledButton.tonal(
-                          onPressed: onEdit,
-                          child: Text(
-                            item is CalendarEvent && item.plannedTaskId != null
-                                ? 'Move block'
-                                : 'Edit',
-                          ),
-                        ),
-                      if (item is TaskItem && onToggleDone != null)
-                        TextButton(
-                          onPressed: onToggleDone,
-                          child: Text(item.done ? 'Reopen' : 'Mark done'),
-                        ),
+                      if (!taskSurface) ...[?edit, ?completion],
                       if (onTrackActivity != null)
                         TextButton(
                           onPressed: onTrackActivity,

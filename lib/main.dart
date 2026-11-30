@@ -14,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'activities/activities.dart';
+import 'appearance/appearance.dart' show WorkspaceChrome, readableTint;
 import 'appearance/system_inset_background.dart';
 import 'automation/automation.dart';
 import 'automation/workspace_automation_events.dart';
@@ -122,6 +123,7 @@ import 'workout_plans_page.dart';
 import 'workspace_data.dart';
 
 part 'workspace_chrome.dart';
+part 'workspace_calendar_context.dart';
 part 'workspace_desktop_records.dart';
 part 'workspace_repeating_tasks.dart';
 part 'workspace_category_views.dart';
@@ -4063,7 +4065,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       });
       return;
     }
-    if (width >= 1000) {
+    if (width >= _desktopCalendarContextAt) {
       setState(() => _inspected = current);
       return;
     }
@@ -4601,7 +4603,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
 
     final width = MediaQuery.sizeOf(context).width;
     final mobile = width < 720;
-    final compact = width < 900;
+    final compact = width < _expandedDesktopRailAt;
     final space = _space;
     final mode = _focus;
     final modes = _availableModes.toList(growable: false);
@@ -4621,6 +4623,13 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         !mobile && selected is NoteItem && _destination == _Destination.notes
         ? selected
         : null;
+    final calendarDetails =
+        width >= _desktopCalendarContextAt && selected is CalendarEvent
+        ? selected
+        : null;
+    final showDayPlan =
+        width >= _desktopCalendarContextAt &&
+        _destination == _Destination.calendar;
     final visibleCalendars =
         _calendarPreferences?.calendarsFor(space) ?? const <CalendarIdentity>{};
     final calendarProblem =
@@ -4764,7 +4773,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           includeRepeats: false,
         ): _createForDestination,
       },
-      if (focusedNote != null || focusedTask != null)
+      if (focusedNote != null || focusedTask != null || calendarDetails != null)
         const SingleActivator(LogicalKeyboardKey.escape): _closeDesktopRecord,
     };
     final workspaceView = _categoryScope(
@@ -4868,15 +4877,25 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                                       ),
                                       const SizedBox(width: 12),
                                       Expanded(child: _Surface(child: page)),
-                                      if (selected is CalendarEvent &&
-                                          width >= 1000) ...[
+                                      if (calendarDetails != null ||
+                                          showDayPlan) ...[
                                         const SizedBox(width: 12),
                                         SizedBox(
-                                          width: width >= 1250 ? 294 : 264,
+                                          width: _desktopCalendarContextWidth,
                                           child: _Surface(
-                                            child: _desktopRecordDetails(
-                                              selected,
-                                            ),
+                                            child: calendarDetails != null
+                                                ? _desktopRecordDetails(
+                                                    calendarDetails,
+                                                  )
+                                                : _CalendarDayTasks(
+                                                    date: _calendarDate,
+                                                    tasks: tasks,
+                                                    onAdd: () => _capture(
+                                                      kind: RecordKind.task,
+                                                    ),
+                                                    onOpen: _openRecord,
+                                                    onToggle: _toggleTask,
+                                                  ),
                                           ),
                                         ),
                                       ],

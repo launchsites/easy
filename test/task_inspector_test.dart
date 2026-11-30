@@ -144,10 +144,12 @@ Future<void> _openTask(WidgetTester tester, Size size) async {
     await tester.tap(find.byTooltip('Navigate'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Tasks').hitTestable().last);
-  } else if (size.width < 900) {
-    await tester.tap(find.byTooltip('Tasks'));
   } else {
-    await tester.tap(find.text('Tasks').first);
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.label == 'Tasks',
+      ),
+    );
   }
   await tester.pumpAndSettle();
 

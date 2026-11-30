@@ -137,7 +137,7 @@ void main() {
     _viewport(tester, const Size(820, 1180));
     await _openWorkspace(tester);
     expect(find.byType(OrbitNavigation), findsNothing);
-    final calendarButton = find.byTooltip('Calendar');
+    final calendarButton = find.bySemanticsLabel('Calendar');
     expect(calendarButton.hitTestable(), findsOneWidget);
     await tester.tap(calendarButton);
     await tester.pumpAndSettle();
