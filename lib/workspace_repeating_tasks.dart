@@ -38,8 +38,36 @@ extension _WorkspaceRepeatingTasks on _WorkspaceState {
     );
   }
 
-  TaskSeriesRow? _repeatingTask(Object? record) =>
-      record is TaskItem ? _taskFeed.row(record.id, _data.tasks, _today) : null;
+  TaskSeriesRow? _repeatingTask(Object? record) => record is TaskItem
+      ? _taskFeed.row(
+          record.id,
+          _data.tasks,
+          _today,
+          taskDay:
+              _destination == _Destination.today ||
+                  _inspectedReturnDestination == _Destination.today
+              ? _today
+              : _calendarDate,
+        )
+      : null;
+
+  Iterable<TaskItem> _calendarDayTasks(FocusMode? mode) {
+    final tasks = _taskFeed.tasksForDay(_data.tasks, _calendarDate);
+    return mode?.categories == null
+        ? tasks
+        : tasks.where((task) => _modeIncludes(mode, task.category));
+  }
+
+  List<TaskItem> _homeDayTasks(FocusMode? mode, List<TaskItem> tasks) {
+    final extra = [
+      for (final task in _taskFeed.additionalRecurringTasksForToday(
+        _data.tasks,
+        _today,
+      ))
+        if (_modeIncludes(mode, task.category)) task,
+    ];
+    return extra.isEmpty ? tasks : [...tasks, ...extra];
+  }
 
   bool _canRepeatTask(Object? record) =>
       record is TaskItem &&

@@ -11,10 +11,11 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 final _list = find.byType(NotesPage);
 final _editor = find.byType(DesktopNoteEditor);
 final _reveal = find.byKey(const ValueKey('desktop-note-reveal'));
+final _listReveal = find.byKey(const ValueKey('desktop-note-list-reveal'));
 final _search = find.descendant(of: _list, matching: find.byType(TextField));
 
 void main() {
-  testWidgets('Notes settles its list immediately and only fades the editor', (
+  testWidgets('Notes keeps its panes still while their content fades', (
     tester,
   ) async {
     await _openNotes(tester);
@@ -39,6 +40,8 @@ void main() {
     expect(tester.getRect(_editor), editorRect);
     expect(_opacity(tester), inExclusiveRange(0, 1));
     await tester.pump(const Duration(milliseconds: 75));
+    expect(_opacity(tester), inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(_opacity(tester), 1);
     final editorState = tester.state<State<DesktopNoteEditor>>(_editor);
 
@@ -55,6 +58,12 @@ void main() {
     expect(tester.getRect(_list), closedList);
     expect(tester.state<State<NotesPage>>(_list), same(listState));
     expect(tester.widget<TextField>(_search).controller!.text, 'log');
+    expect(_opacity(tester, _listReveal), inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.getRect(_list), closedList);
+    expect(_opacity(tester, _listReveal), inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_opacity(tester, _listReveal), 1);
 
     await tester.tap(_row('Project log'));
     await tester.pumpAndSettle();
@@ -93,13 +102,17 @@ void main() {
     await tester.pump(const Duration(milliseconds: 45));
     expect(tester.getRect(_list), openList);
     expect(_opacity(tester), 1);
+    await tester.tap(find.byTooltip('Close details'));
+    await tester.pump();
+    expect(_opacity(tester, _listReveal), 1);
   });
 }
 
 Finder _row(String label) =>
     find.descendant(of: _list, matching: find.text(label));
 
-double _opacity(WidgetTester tester) => tester.widget<Opacity>(_reveal).opacity;
+double _opacity(WidgetTester tester, [Finder? target]) =>
+    tester.widget<FadeTransition>(target ?? _reveal).opacity.value;
 
 Future<void> _openNotes(WidgetTester tester) async {
   tester.view.devicePixelRatio = 1;

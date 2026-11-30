@@ -136,8 +136,18 @@ extension _WorkspaceSearch on _WorkspaceState {
       final preferences = await (_searchPreferences ??=
           _readSearchPreferences());
       if (!mounted || _reviewSaving) return;
+      final reduceMotion =
+          MediaQuery.disableAnimationsOf(context) ||
+          MediaQuery.reduceMotionOf(context);
       final found = await showDialog<SearchDocument>(
         context: context,
+        barrierColor: Theme.of(context).colorScheme.shadow.withAlpha(48),
+        animationStyle: reduceMotion
+            ? AnimationStyle.noAnimation
+            : const AnimationStyle(
+                duration: Duration(milliseconds: 170),
+                reverseDuration: Duration(milliseconds: 120),
+              ),
         builder: (_) => ListenableBuilder(
           listenable: _appleFeed,
           builder: (context, _) => WorkspaceSearchDialog(

@@ -16,7 +16,7 @@ class _CalendarDayTasks extends StatefulWidget {
   });
 
   final DateTime date;
-  final List<TaskItem> tasks;
+  final Iterable<TaskItem> tasks;
   final VoidCallback onAdd;
   final ValueChanged<TaskItem> onOpen;
   final ValueChanged<TaskItem> onToggle;
@@ -26,20 +26,22 @@ class _CalendarDayTasks extends StatefulWidget {
 }
 
 class _CalendarDayTasksState extends State<_CalendarDayTasks> {
-  late List<TaskItem> _tasks = _dueTasks();
+  late List<TaskItem> _tasks = _orderedTasks();
 
-  List<TaskItem> _dueTasks() => [
-    for (final task in widget.tasks)
-      if (!task.done &&
-          DateUtils.isSameDay(task.dueAt?.toLocal() ?? task.date, widget.date))
-        task,
-  ];
+  List<TaskItem> _orderedTasks() {
+    final open = <TaskItem>[];
+    final completed = <TaskItem>[];
+    for (final task in widget.tasks) {
+      (task.done ? completed : open).add(task);
+    }
+    return [...open, ...completed];
+  }
 
   @override
   void didUpdateWidget(covariant _CalendarDayTasks oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.date != oldWidget.date || widget.tasks != oldWidget.tasks) {
-      _tasks = _dueTasks();
+      _tasks = _orderedTasks();
     }
   }
 
@@ -144,7 +146,10 @@ class _DayPlanRow extends StatelessWidget {
         children: [
           Checkbox(
             value: task.done,
-            semanticLabel: 'Complete ${task.title}',
+            semanticLabel: task.done
+                ? 'Reopen ${task.title}'
+                : 'Complete ${task.title}',
+            fillColor: task.done ? const WidgetStatePropertyAll(muted) : null,
             onChanged: (_) => onToggle(),
           ),
           Expanded(
@@ -158,7 +163,13 @@ class _DayPlanRow extends StatelessWidget {
                   children: [
                     Text(
                       task.title,
-                      style: contentTitleStyle.copyWith(fontSize: 14),
+                      style: contentTitleStyle.copyWith(
+                        color: task.done ? muted : ink,
+                        fontSize: 14,
+                        decoration: task.done
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
                     ),
                     if (details.isNotEmpty) ...[
                       const SizedBox(height: 2),

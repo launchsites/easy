@@ -19,12 +19,20 @@ void main() {
     expect(find.text('All spaces'), findsOneWidget);
     expect(find.bySemanticsLabel('All spaces'), findsOneWidget);
     expect(_railControl('Notes'), findsOneWidget);
+    expect(
+      tester.getSize(_railControl('Notes')).height,
+      greaterThanOrEqualTo(48),
+    );
     expect(_railTooltip('Notes'), findsNothing);
     tester.view.physicalSize = const Size(1039, 740);
     await tester.pumpAndSettle();
     expect(find.text('Focus modes'), findsNothing);
     expect(find.text('All spaces'), findsNothing);
     expect(_railTooltip('Notes'), findsOneWidget);
+    expect(
+      tester.getSize(_railControl('Notes')).height,
+      greaterThanOrEqualTo(44),
+    );
 
     final modeIcons = <IconData?>{};
     for (final mode in ['Work', 'Personal', 'Study', 'Gym', 'Health']) {

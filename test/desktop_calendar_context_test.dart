@@ -4,6 +4,9 @@ import 'package:easy/main.dart';
 import 'package:easy/quick_capture.dart';
 import 'package:easy/record_editor.dart';
 import 'package:easy/storage/workspace_store.dart';
+import 'package:easy/tasks/recurring_task.dart';
+import 'package:easy/tasks/task_workspace_feed.dart';
+import 'package:easy/today_page.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,17 +45,25 @@ void main() {
             dueAt: dueAt,
           ),
           TaskItem(
+            id: 'selected-done',
+            title: 'Completed task for selected day',
+            category: 'work',
+            date: day,
+            done: true,
+          ),
+          TaskItem(
             id: 'selected-open',
             title: 'Open task for selected day',
             category: 'work',
             date: day,
           ),
           TaskItem(
-            id: 'selected-done',
-            title: 'Completed task for selected day',
+            id: 'finished-selected',
+            title: 'Finished on selected day',
             category: 'work',
-            date: day,
+            date: today,
             done: true,
+            completedAt: day.add(const Duration(hours: 8)).toUtc(),
           ),
           const TaskItem(
             id: 'undated',
@@ -65,40 +76,79 @@ void main() {
       expect(_addDayTask.hitTestable(), findsOneWidget);
       expect(_dayTask(today, 'today'), findsOneWidget);
       expect(_dayTask(today, 'selected-timed'), findsNothing);
+      expect(_dayTask(today, 'finished-selected'), findsOneWidget);
       await _chooseDay(tester, day);
       expect(_dayTask(day, 'today'), findsNothing);
       expect(_dayTask(day, 'selected-timed'), findsOneWidget);
       expect(_dayTask(day, 'selected-open'), findsOneWidget);
-      expect(_dayTask(day, 'selected-done'), findsNothing);
+      expect(_dayTask(day, 'selected-done'), findsOneWidget);
+      expect(_dayTask(day, 'finished-selected'), findsOneWidget);
+      expect(
+        tester.getTopLeft(_dayTask(day, 'selected-done')).dy,
+        greaterThan(tester.getTopLeft(_dayTask(day, 'selected-open')).dy),
+      );
+      expect(
+        tester.widget<Checkbox>(_checkbox(day, 'selected-done')).value,
+        isTrue,
+      );
       expect(_dayTask(day, 'undated'), findsNothing);
 
       final before = await store.read();
-      final checkbox = find.descendant(
-        of: _dayTask(day, 'selected-timed'),
-        matching: find.byType(Checkbox),
-      );
+      final checkbox = _checkbox(day, 'selected-timed');
       expect(tester.widget<Checkbox>(checkbox).value, isFalse);
       await tester.tap(checkbox);
       await tester.pumpAndSettle();
 
       expect(_week.hitTestable(), findsOneWidget);
       expect(find.byType(TasksPage), findsNothing);
-      expect(_dayTask(day, 'selected-timed'), findsNothing);
+      expect(_dayTask(day, 'selected-timed'), findsOneWidget);
+      expect(tester.widget<Checkbox>(checkbox).value, isTrue);
+      expect(
+        tester.widget<Checkbox>(checkbox).semanticLabel,
+        'Reopen Timed task for selected day',
+      );
       expect(_dayTask(day, 'selected-open'), findsOneWidget);
+      expect(
+        tester.getTopLeft(_dayTask(day, 'selected-timed')).dy,
+        greaterThan(tester.getTopLeft(_dayTask(day, 'selected-open')).dy),
+      );
+      final titleStyle = tester
+          .widget<Text>(find.text('Timed task for selected day'))
+          .style;
+      expect(titleStyle?.decoration, TextDecoration.lineThrough);
+      expect(titleStyle?.color, muted);
       final completed = await store.read();
       expect(completed.revision, before.revision + 1);
       final savedTasks = WorkspaceData.decode(completed.snapshot.workspaceJson)
           .tasks;
       expect(
         savedTasks.where((task) => task.done).map((task) => task.id),
-        unorderedEquals(['selected-timed', 'selected-done']),
+        unorderedEquals([
+          'selected-timed',
+          'selected-done',
+          'finished-selected',
+        ]),
+      );
+      final stamped = savedTasks.singleWhere(
+        (task) => task.id == 'selected-timed',
+      );
+      expect(stamped.completedAt?.isUtc, isTrue);
+      expect(
+        DateUtils.isSameDay(stamped.completedAt?.toLocal(), today),
+        isTrue,
+      );
+      expect(
+        savedTasks
+            .singleWhere((task) => task.id == 'selected-done')
+            .completedAt,
+        isNull,
       );
 
-      final openTask = find.descendant(
-        of: _dayTask(day, 'selected-open'),
+      final completedTask = find.descendant(
+        of: _dayTask(day, 'selected-timed'),
         matching: find.byType(InkWell),
       );
-      await tester.tap(openTask);
+      await tester.tap(completedTask);
       await tester.pumpAndSettle();
       expect(find.byType(TasksPage).hitTestable(), findsOneWidget);
       expect(find.byTooltip('Close details'), findsOneWidget);
@@ -131,6 +181,114 @@ void main() {
           .singleWhere((task) => task.title == 'Packing list');
       expect(added.date, day);
       expect(_dayTask(day, added.id), findsOneWidget);
+
+      await _chooseDay(tester, today);
+      expect(
+        tester.widget<Checkbox>(_checkbox(today, 'selected-timed')).value,
+        isTrue,
+      );
+      await tester.tap(_checkbox(today, 'selected-timed'));
+      await tester.pumpAndSettle();
+      expect(_dayTask(today, 'selected-timed'), findsNothing);
+      final reopened = WorkspaceData.decode(
+        (await store.read()).snapshot.workspaceJson,
+      ).tasks.singleWhere((task) => task.id == 'selected-timed');
+      expect(reopened.done, isFalse);
+      expect(reopened.completedAt, isNull);
+      await _chooseDay(tester, day);
+      expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'A recurring completion outside the task window reopens and restores',
+    (tester) async {
+      final today = DateUtils.dateOnly(DateTime.now());
+      final old = DateUtils.addDaysToDate(today, -45);
+      final completedAt = DateTime(
+        today.year,
+        today.month,
+        today.day,
+        11,
+      ).toUtc();
+      final base = TaskItem(
+        id: 'repeat',
+        title: 'Check the maintenance log',
+        category: 'work',
+        date: old,
+      );
+      final series = RecurringTaskSeries(
+        id: base.id,
+        task: base,
+        startDate: old,
+        rule: InternalRecurrenceRule(
+          frequency: InternalRecurrenceFrequency.daily,
+          count: 1,
+        ),
+      );
+      final first = series
+          .occurrences(
+            windowStart: old,
+            windowEnd: DateUtils.addDaysToDate(old, 1),
+          )
+          .single;
+      final completed = series.complete(first, at: completedAt);
+      final store = await _openCalendar(
+        tester,
+        size: const Size(1440, 900),
+        tasks: [
+          base,
+          TaskItem(
+            id: 'personal',
+            title: 'Personal completion',
+            category: 'personal',
+            done: true,
+            completedAt: completedAt,
+          ),
+        ],
+        sections: {
+          recurringTasksSection: [completed.toJson()],
+        },
+      );
+      expect(tester.widget<Checkbox>(_checkbox(today, first.id)).value, isTrue);
+      expect(_dayTask(today, 'personal'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Work').hitTestable());
+      await tester.pumpAndSettle();
+      expect(_dayTask(today, first.id), findsOneWidget);
+      expect(_dayTask(today, 'personal'), findsNothing);
+
+      await tester.tap(_checkbox(today, first.id));
+      await tester.pumpAndSettle();
+      expect(_dayTask(today, first.id), findsNothing);
+      List<RecurringTaskSeries> storedSeries(WorkspaceRevision revision) =>
+          readTaskSeries(
+            WorkspaceData.decode(revision.snapshot.workspaceJson)
+                .sections[recurringTasksSection],
+          );
+      expect(storedSeries(await store.read()).single.completions, isEmpty);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      final restored = storedSeries(await store.read())
+          .single
+          .completions
+          .single;
+      expect(restored.id, first.id);
+      expect(restored.task.completedAt, completedAt);
+      expect(tester.widget<Checkbox>(_checkbox(today, first.id)).value, isTrue);
+
+      await tester.tap(find.bySemanticsLabel('Today').hitTestable());
+      await tester.pumpAndSettle();
+      final todayRow = find.descendant(
+        of: find.byType(TodayPage),
+        matching: find.text(base.title),
+      );
+      expect(todayRow.hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<Text>(todayRow).style?.decoration,
+        TextDecoration.lineThrough,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -191,11 +349,14 @@ Finder _dayTask(DateTime day, String id) => find.descendant(
   matching: find.byKey(ValueKey(id)),
 );
 
+Finder _checkbox(DateTime day, String id) =>
+    find.descendant(of: _dayTask(day, id), matching: find.byType(Checkbox));
+
 Future<void> _chooseDay(WidgetTester tester, DateTime day) async {
   final localizations = MaterialLocalizations.of(tester.element(_calendar));
   final date = find.descendant(
-    of: _week,
-    matching: find.text(localizations.formatMediumDate(day)),
+    of: _calendar,
+    matching: find.bySemanticsLabel(localizations.formatMediumDate(day)),
   );
   await tester.tap(date);
   await tester.pumpAndSettle();
@@ -206,6 +367,7 @@ Future<WorkspaceStore> _openCalendar(
   WidgetTester tester, {
   required Size size,
   List<TaskItem> tasks = const [],
+  Map<String, Object?> sections = const {},
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -215,7 +377,12 @@ Future<WorkspaceStore> _openCalendar(
   SharedPreferencesAsyncPlatform.instance =
       InMemorySharedPreferencesAsync.empty();
   addTearDown(() => SharedPreferencesAsyncPlatform.instance = platform);
-  final fixture = WorkspaceData(events: [], tasks: tasks, notes: []);
+  final fixture = WorkspaceData(
+    events: [],
+    tasks: tasks,
+    notes: [],
+    sections: sections,
+  );
   late WorkspaceStore store;
   await tester.pumpWidget(
     EasyApp(

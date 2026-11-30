@@ -548,7 +548,8 @@ class _SidebarButton extends StatelessWidget {
           ),
         ),
         padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-        minimumSize: const WidgetStatePropertyAll(Size(0, 41)),
+        minimumSize: WidgetStatePropertyAll(Size(0, compact ? 44 : 48)),
+        visualDensity: VisualDensity.standard,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       child: Semantics(
@@ -557,7 +558,7 @@ class _SidebarButton extends StatelessWidget {
         excludeSemantics: true,
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: compact ? 0 : 10,
+            horizontal: compact ? 0 : 12,
             vertical: 8,
           ),
           child: Row(
@@ -566,11 +567,15 @@ class _SidebarButton extends StatelessWidget {
                 : MainAxisAlignment.start,
             children: [
               SizedBox.square(
-                dimension: 22,
+                dimension: 24,
                 child: Center(
                   child: switch ((glyph, icon)) {
-                    (final glyph?, _) => _chromeIcon(glyph, glyphColor),
-                    (_, final icon?) => Icon(icon, size: 17, color: glyphColor),
+                    (final glyph?, _) => _chromeIcon(
+                      glyph,
+                      glyphColor,
+                      size: 20,
+                    ),
+                    (_, final icon?) => Icon(icon, size: 19, color: glyphColor),
                     _ => FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
@@ -587,14 +592,14 @@ class _SidebarButton extends StatelessWidget {
                 ),
               ),
               if (!compact) ...[
-                const SizedBox(width: 9),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14.5,
                       letterSpacing: -.1,
                       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     ),
@@ -607,7 +612,7 @@ class _SidebarButton extends StatelessWidget {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.only(bottom: 3),
       child: compact
           ? Tooltip(message: label, excludeFromSemantics: true, child: button)
           : button,

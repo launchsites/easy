@@ -4,6 +4,7 @@ import 'package:timezone/timezone.dart' as timezone;
 import '../calendar_sources/internal_recurrence.dart';
 import '../scheduling/planner.dart';
 import '../task_model.dart';
+import 'task_day.dart';
 
 export '../calendar_sources/internal_recurrence.dart'
     show
@@ -224,17 +225,7 @@ class RecurringTaskSeries {
           (!includeSkipped && outcome.status == RecurringTaskStatus.skipped)) {
         continue;
       }
-      include(
-        _project(
-          identity: entry.key,
-          date: outcome.date,
-          details: outcome.details,
-          rule: outcome.rule,
-          status: outcome.status,
-          completedAt: outcome.completedAt,
-          placement: outcome.placement,
-        ),
-      );
+      include(_outcome(entry.key, outcome));
     }
     result.sort((a, b) {
       final dateOrder = a.scheduledDate.compareTo(b.scheduledDate);
@@ -248,17 +239,62 @@ class RecurringTaskSeries {
   /// Recorded completions can outlive the visible repeat window.
   Iterable<RecurringTaskOccurrence> get completions sync* {
     for (final entry in _outcomes.entries) {
+      if (entry.value.status == RecurringTaskStatus.completed) {
+        yield _outcome(entry.key, entry.value);
+      }
+    }
+  }
+
+  /// Find occurrences by their displayed due date or recorded completion.
+  Iterable<RecurringTaskOccurrence> occurrencesForTaskDay(DateTime day) sync* {
+    final civilDay = _day(day);
+    final start = DateTime(day.year, day.month, day.day);
+    final end = DateTime(day.year, day.month, day.day + 1);
+    final firstDueDay = _day(_clock.localAt(start));
+    final lastDueDay = _day(
+      _clock.localAt(end.subtract(const Duration(microseconds: 1))),
+    );
+
+    Iterable<DateTime> sourceDays(_TaskTemplate details) sync* {
+      yield _plus(civilDay, -(details.softDateOffset ?? 0));
+      if (details.due case final due?) {
+        for (
+          var date = firstDueDay;
+          !date.isAfter(lastDueDay);
+          date = _plus(date, 1)
+        ) {
+          yield _plus(date, -due.offset);
+        }
+      }
+    }
+
+    final dates = {
+      for (final details in _templates.values) ...sourceDays(details),
+      for (final details in _edits.values) ...sourceDays(details),
+    };
+    for (final date in dates) {
+      for (final slot in _slots(date, _plus(date, 1))) {
+        if (_outcomes.containsKey(slot.identityDate)) continue;
+        final occurrence = _pending(slot);
+        if (occurrence.task.isOnDay(
+          day,
+          fallbackDueDate: occurrence.scheduledDate,
+        )) {
+          yield occurrence;
+        }
+      }
+    }
+    for (final entry in _outcomes.entries) {
       final outcome = entry.value;
-      if (outcome.status != RecurringTaskStatus.completed) continue;
-      yield _project(
-        identity: entry.key,
-        date: outcome.date,
-        details: outcome.details,
-        rule: outcome.rule,
-        status: outcome.status,
-        completedAt: outcome.completedAt,
-        placement: outcome.placement,
-      );
+      if (outcome.status != RecurringTaskStatus.completed ||
+          (!sameTaskDay(outcome.completedAt?.toLocal(), day) &&
+              !sourceDays(outcome.details).contains(outcome.date))) {
+        continue;
+      }
+      final occurrence = _outcome(entry.key, outcome);
+      if (occurrence.task.isOnDay(day, fallbackDueDate: outcome.date)) {
+        yield occurrence;
+      }
     }
   }
 
@@ -520,6 +556,17 @@ class RecurringTaskSeries {
     placement: _placements[slot.identityDate],
     slot: slot,
   );
+
+  RecurringTaskOccurrence _outcome(DateTime identity, _TaskOutcome outcome) =>
+      _project(
+        identity: identity,
+        date: outcome.date,
+        details: outcome.details,
+        rule: outcome.rule,
+        status: outcome.status,
+        completedAt: outcome.completedAt,
+        placement: outcome.placement,
+      );
 
   RecurringTaskOccurrence _project({
     required DateTime identity,

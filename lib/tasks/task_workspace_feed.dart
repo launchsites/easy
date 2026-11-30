@@ -1,5 +1,6 @@
 import '../task_model.dart';
 import 'recurring_task.dart';
+import 'task_day.dart';
 
 const recurringTasksSection = 'recurringTasks';
 const maximumTaskSeries = 500;
@@ -30,6 +31,8 @@ typedef TaskSeriesRow = ({
   TaskItem task,
 });
 
+typedef _TaskDay = ({Map<String, TaskSeriesRow> rows, List<TaskItem> tasks});
+
 /// Keeps repeat templates durable and projects ordinary task rows only where
 /// needed. An open occurrence from a past date stays available in its review.
 class TaskWorkspaceFeed {
@@ -41,6 +44,8 @@ class TaskWorkspaceFeed {
   (List<TaskItem>, DateTime)? _lastInput;
   List<TaskItem> _lastTasks = const [];
   Map<String, TaskSeriesRow> _lastRows = const {};
+  List<TaskItem>? _daySource;
+  final _days = <DateTime, _TaskDay>{};
 
   Iterable<TaskItem> standalone(List<TaskItem> tasks) =>
       ids.isEmpty ? tasks : tasks.where((task) => !ids.contains(task.id));
@@ -74,15 +79,67 @@ class TaskWorkspaceFeed {
     List<TaskItem> tasks,
     DateTime today, {
     DateTime? sourceDate,
+    DateTime? taskDay,
   }) {
     workspaceTasks(tasks, today);
     if (_lastRows[id] case final current?) return current;
+    if (taskDay != null && series.isNotEmpty) {
+      if (_taskDay(tasks, taskDay).rows[id] case final dayRow?) return dayRow;
+    }
     if (sourceDate == null || tasks.any((task) => task.id == id)) return null;
     final day = _civilDay(sourceDate);
     return _rows(
       day,
       day.add(const Duration(days: 1)),
     ).where((row) => row.task.id == id).firstOrNull;
+  }
+
+  Iterable<TaskItem> additionalRecurringTasksForToday(
+    List<TaskItem> tasks,
+    DateTime today,
+  ) sync* {
+    if (series.isEmpty) return;
+    workspaceTasks(tasks, today);
+    for (final row in _taskDay(tasks, today).rows.values) {
+      if (!_lastRows.containsKey(row.task.id)) yield row.task;
+    }
+  }
+
+  List<TaskItem> tasksForDay(List<TaskItem> tasks, DateTime day) =>
+      _taskDay(tasks, day).tasks;
+
+  _TaskDay _taskDay(List<TaskItem> tasks, DateTime day) {
+    if (!identical(_daySource, tasks)) {
+      _days.clear();
+      _daySource = tasks;
+    }
+    final date = _civilDay(day);
+    if (_days[date] case final cached?) return cached;
+    final standaloneTasks = standalone(tasks);
+    final occupied = {
+      if (series.isNotEmpty)
+        for (final task in standaloneTasks) task.id,
+    };
+    final rows = {
+      for (final value in series)
+        for (final occurrence in value.occurrencesForTaskDay(date))
+          if (occupied.add(occurrence.id))
+            occurrence.id: (
+              series: value,
+              occurrence: occurrence,
+              task: _taskRow(occurrence),
+            ),
+    };
+    // Today and Calendar can be mounted together.
+    if (_days.length == 2) _days.remove(_days.keys.first);
+    return _days[date] = (
+      rows: rows,
+      tasks: List.unmodifiable([
+        for (final task in standaloneTasks)
+          if (task.isOnDay(date)) task,
+        for (final row in rows.values) row.task,
+      ]),
+    );
   }
 
   Iterable<RecurringTaskOccurrence> workspaceOccurrences(

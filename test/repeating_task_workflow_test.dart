@@ -1,6 +1,7 @@
 import 'package:easy/main.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/task_model.dart';
+import 'package:easy/tasks/task_workspace_feed.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,9 +33,10 @@ void main() {
       ],
       notes: [],
     );
+    late WorkspaceStore store;
     final app = EasyApp(
-      openStore: ({required preferences, required readLegacy}) =>
-          openPreferenceWorkspaceStore(
+      openStore: ({required preferences, required readLegacy}) async =>
+          store = await openPreferenceWorkspaceStore(
             preferences: preferences,
             readLegacy: () async => WorkspaceSnapshot(
               workspaceJson: fixture.encode(),
@@ -69,6 +71,18 @@ void main() {
     await tester.tap(find.byType(Checkbox).first);
     await tester.pumpAndSettle();
     expect(find.text('Task completed'), findsOneWidget);
+    final saved = WorkspaceData.decode(
+      (await store.read()).snapshot.workspaceJson,
+    );
+    final occurrence = readTaskSeries(saved.sections[recurringTasksSection])
+        .single
+        .completions
+        .single;
+    expect(occurrence.task.completedAt?.isUtc, isTrue);
+    expect(
+      sameDay(occurrence.task.completedAt!.toLocal(), DateTime.now()),
+      isTrue,
+    );
     expect(
       find.descendant(of: details, matching: find.text('Completed')),
       findsOneWidget,

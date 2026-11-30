@@ -163,7 +163,9 @@ Future<(WorkspaceStore, DateTime)> _openCalendar(WidgetTester tester) async {
   await tester.tap(
     find.descendant(
       of: calendar,
-      matching: find.text(localizations.formatMediumDate(selectedDay)),
+      matching: find.bySemanticsLabel(
+        localizations.formatMediumDate(selectedDay),
+      ),
     ),
   );
   await tester.pumpAndSettle();

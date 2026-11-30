@@ -211,17 +211,54 @@ const _desktopRecordSplitWidth = 678.0;
 double _desktopRecordCompanionWidth(double width) =>
     (width * .29).clamp(266.0, 328.0);
 
-class _DesktopNotesWorkspace extends StatelessWidget {
+class _DesktopNotesWorkspace extends StatefulWidget {
   const _DesktopNotesWorkspace({required this.list, this.details});
 
   final NotesPage list;
   final Widget? details;
 
   @override
-  Widget build(BuildContext context) {
+  State<_DesktopNotesWorkspace> createState() => _DesktopNotesWorkspaceState();
+}
+
+class _DesktopNotesWorkspaceState extends State<_DesktopNotesWorkspace>
+    with SingleTickerProviderStateMixin {
+  late final _transition = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 210),
+    value: 1,
+  );
+  late final _editorOpacity = _transition.drive(
+    CurveTween(curve: Curves.easeOut),
+  );
+  late final _listOpacity = _editorOpacity.drive(Tween(begin: .72, end: 1.0));
+  bool _reduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     final media = MediaQuery.of(context);
-    final reduceMotion = media.disableAnimations || media.reduceMotion;
-    final editor = details;
+    _reduceMotion = media.disableAnimations || media.reduceMotion;
+    if (_reduceMotion) _transition.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(_DesktopNotesWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final changedLayout =
+        (oldWidget.details == null) != (widget.details == null);
+    if (changedLayout && !_reduceMotion) _transition.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _transition.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editor = widget.details;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -242,7 +279,16 @@ class _DesktopNotesWorkspace extends StatelessWidget {
                   offstage: hiddenList,
                   child: ExcludeFocus(
                     excluding: hiddenList,
-                    child: _Surface(child: list),
+                    child: _Surface(
+                      child: FadeTransition(
+                        key: const ValueKey('desktop-note-list-reveal'),
+                        opacity: editor == null
+                            ? _listOpacity
+                            : const AlwaysStoppedAnimation(1.0),
+                        alwaysIncludeSemantics: true,
+                        child: widget.list,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -253,19 +299,11 @@ class _DesktopNotesWorkspace extends StatelessWidget {
                   top: 0,
                   bottom: 0,
                   child: _Surface(
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: reduceMotion ? 1.0 : 0.0, end: 1.0),
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 100),
-                      curve: Curves.easeOut,
+                    child: FadeTransition(
+                      key: const ValueKey('desktop-note-reveal'),
+                      opacity: _editorOpacity,
+                      alwaysIncludeSemantics: true,
                       child: editor,
-                      builder: (context, opacity, child) => Opacity(
-                        key: const ValueKey('desktop-note-reveal'),
-                        opacity: reduceMotion ? 1.0 : opacity,
-                        alwaysIncludeSemantics: true,
-                        child: child,
-                      ),
                     ),
                   ),
                 ),

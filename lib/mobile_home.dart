@@ -6,6 +6,7 @@ import 'appearance/appearance.dart' show readableTint;
 import 'calendar_page.dart';
 import 'categories/category_palette.dart';
 import 'list_pages.dart';
+import 'tasks/task_day.dart';
 import 'ui_theme.dart';
 import 'workspace_data.dart' show spaceName;
 
@@ -73,10 +74,10 @@ class MobileHome extends StatelessWidget {
     final completed = <TaskItem>[];
     final tomorrow = DateUtils.addDaysToDate(day, 1);
     for (final task in tasks) {
-      final taskDay = (task.dueAt ?? task.date)?.toLocal();
+      final taskDay = task.effectiveDueDate;
       final dueToday = DateUtils.isSameDay(taskDay, day);
       if (task.done) {
-        if (dueToday) completed.add(task);
+        if (task.isOnDay(day)) completed.add(task);
       } else if (dueToday ||
           (mode != null && (taskDay == null || taskDay.isBefore(tomorrow)))) {
         result.add(task);

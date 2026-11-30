@@ -189,6 +189,72 @@ void main() {
     expect(find.text('Note to self'), findsNothing);
   });
 
+  testWidgets('home keeps completed rows after its open objectives', (
+    tester,
+  ) async {
+    final day = DateTime(2026, 11, 30);
+    const active = TaskItem(
+      id: 'focus',
+      title: 'Next objective',
+      category: 'work',
+    );
+    final latest = TaskItem(
+      id: 'finished',
+      title: 'Completed without a due date',
+      category: 'work',
+      done: true,
+      completedAt: DateTime(day.year, day.month, day.day, 12).toUtc(),
+    );
+    TaskItem? reopened;
+    TaskItem? opened;
+    await _show(
+      tester,
+      MobileHome(
+        date: day,
+        mode: 'work',
+        modeControl: const Text('Mode'),
+        note: null,
+        events: const [],
+        tasks: [
+          latest,
+          TaskItem(
+            id: 'done elsewhere',
+            title: 'Completed before this day',
+            category: 'work',
+            done: true,
+            completedAt: DateTime(day.year, day.month, day.day - 1, 12).toUtc(),
+          ),
+          active,
+        ],
+        onNoteTap: () {},
+        onCalendarTap: () {},
+        onEventTap: (_) {},
+        onTaskTap: (task) => opened = task,
+        onTaskToggle: (task) => reopened = task,
+      ),
+    );
+    final finished = find.text(latest.title);
+    expect(find.text('Completed before this day'), findsNothing);
+    expect(
+      tester.getTopLeft(finished).dy,
+      greaterThan(tester.getTopLeft(find.text(active.title)).dy),
+    );
+    expect(
+      tester.widget<Text>(finished).style?.decoration,
+      TextDecoration.lineThrough,
+    );
+    await tester.tap(finished);
+    expect(opened, same(latest));
+    final checkbox = find.byWidgetPredicate(
+      (widget) =>
+          widget is Checkbox &&
+          widget.semanticLabel == 'Reopen ${latest.title}',
+    );
+    expect(tester.widget<Checkbox>(checkbox).value, isTrue);
+    await tester.tap(checkbox);
+    expect(reopened, same(latest));
+  });
+
   testWidgets('a busy home day previews three events and can open Calendar', (
     tester,
   ) async {

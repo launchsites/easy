@@ -192,7 +192,7 @@ void main() {
       date: DateTime(2020, 11, 23),
       events: [],
     );
-    final headings = find.text('Wed, Nov 25');
+    final headings = find.bySemanticsLabel('Wed, Nov 25');
     expect(headings, findsOneWidget);
     await tester.tap(headings);
     await tester.pumpAndSettle();
@@ -219,7 +219,7 @@ void main() {
 
     expect(selected.value, DateTime(2020, 12, 30));
     expect(find.text('Dec 28, 2020 – Jan 3, 2021'), findsOneWidget);
-    expect(find.text('Fri, Jan 1'), findsOneWidget);
+    expect(find.bySemanticsLabel('Fri, Jan 1'), findsOneWidget);
     await tester.tap(find.byTooltip('Previous week'));
     await tester.pumpAndSettle();
     expect(selected.value, DateTime(2020, 12, 23));
@@ -244,6 +244,65 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  for (final (width, height, scale) in [
+    (840.0, 844.0, 1.0),
+    (1039.0, 290.0, 2.0),
+  ]) {
+    testWidgets(
+      'Week headings stay visible in $width×$height at $scale scale',
+      (tester) async {
+        final date = DateTime(2020, 11, 23);
+        await _mountCalendar(
+          tester,
+          width: width,
+          height: height,
+          textScale: scale,
+          date: date,
+          events: [_event('Late meeting', date, 22, 0, 45)],
+        );
+        final monday = find.bySemanticsLabel('Mon, Nov 23');
+        final headerTop = tester.getTopLeft(monday).dy;
+        final week = find.byKey(const PageStorageKey('calendar-week-schedule'));
+        final scrollable = find.descendant(
+          of: week,
+          matching: find.byType(Scrollable),
+        );
+        final position = tester.state<ScrollableState>(scrollable).position;
+        expect(position.maxScrollExtent, greaterThan(100));
+        position.jumpTo(100);
+        await tester.pumpAndSettle();
+
+        expect(tester.getTopLeft(monday).dy, headerTop);
+        expect(monday.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Very short weekly events have room and do not overlap neighbors',
+    (tester) async {
+      final date = DateTime(2020, 11, 23);
+      final first = _event('Huddle', date, 9, 0, 5);
+      final second = _event('Check in', date, 9, 5, 5);
+      CalendarEvent? opened;
+      await _mountCalendar(
+        tester,
+        width: 840,
+        date: date,
+        events: [first, second],
+        onEventTap: (event) => opened = event,
+      );
+      final before = tester.getRect(_card(first.title));
+      final after = tester.getRect(_card(second.title));
+      expect(before.height, greaterThanOrEqualTo(28));
+      expect(before.bottom, lessThan(after.top));
+      await tester.tap(_card(second.title));
+      expect(opened, same(second));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('Adjacent short events stay separate from overlapping events', (
     tester,
@@ -605,13 +664,14 @@ Future<void> _wheel(WidgetTester tester, double distance) async {
 Future<ValueNotifier<DateTime>> _mountCalendar(
   WidgetTester tester, {
   required double width,
+  double height = 844,
   required DateTime date,
   required List<CalendarEvent> events,
   double textScale = 1,
   bool use24Hour = false,
   ValueChanged<CalendarEvent>? onEventTap,
 }) async {
-  tester.view.physicalSize = Size(width, 844);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);

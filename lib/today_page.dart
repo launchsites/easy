@@ -4,6 +4,7 @@ import 'appearance/appearance.dart' show readableTint;
 import 'calendar_page.dart';
 import 'categories/category_palette.dart';
 import 'list_pages.dart';
+import 'tasks/task_day.dart';
 import 'workspace_data.dart';
 
 class TodayPage extends StatelessWidget {
@@ -58,8 +59,7 @@ class TodayPage extends StatelessWidget {
     final completedTasks = <TaskItem>[];
     if (showTasks) {
       for (final task in tasks) {
-        final dueDay = (task.dueAt ?? task.date)?.toLocal();
-        if (dueDay != null && sameDay(dueDay, date)) {
+        if (task.isOnDay(date)) {
           (task.done ? completedTasks : openTasks).add(task);
         }
       }
@@ -428,7 +428,7 @@ class _TodayTask extends StatelessWidget {
               child: Checkbox(
                 value: task.done,
                 semanticLabel: task.done
-                    ? 'Mark ${task.title} incomplete'
+                    ? 'Reopen ${task.title}'
                     : 'Complete ${task.title}',
                 onChanged: (_) => onToggle(),
               ),

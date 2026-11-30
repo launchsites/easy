@@ -164,6 +164,7 @@ class _CalendarPageState extends State<CalendarPage> {
           final inset = mobile
               ? 28.0
               : (constraints.maxWidth * .035).clamp(24.0, 40.0);
+          final shortDesktop = !mobile && constraints.maxHeight < 390;
           // Leave room for seven weekday labels and a separate hour gutter.
           final week = !mobile && constraints.maxWidth - 2 * inset >= 736
               ? _weekContaining(_date)
@@ -177,14 +178,15 @@ class _CalendarPageState extends State<CalendarPage> {
               Padding(
                 padding: EdgeInsets.fromLTRB(
                   inset,
-                  mobile ? 8 : 27,
+                  mobile ? 8 : (shortDesktop ? 12 : 24),
                   inset,
-                  mobile ? 10 : 18,
+                  mobile ? 10 : (shortDesktop ? 8 : 15),
                 ),
                 child: _dateHeading(
                   context,
                   colors,
                   mobile: mobile,
+                  shortDesktop: shortDesktop,
                   week: week,
                 ),
               ),
@@ -200,9 +202,8 @@ class _CalendarPageState extends State<CalendarPage> {
                 ),
               Expanded(
                 child: week != null
-                    ? SingleChildScrollView(
-                        key: const PageStorageKey('calendar-week-schedule'),
-                        padding: EdgeInsets.fromLTRB(inset, 0, inset, 32),
+                    ? Padding(
+                        padding: EdgeInsets.symmetric(horizontal: inset),
                         child: _timeline(
                           context,
                           colors,
@@ -237,6 +238,7 @@ class _CalendarPageState extends State<CalendarPage> {
     BuildContext context,
     _CalendarColors colors, {
     required bool mobile,
+    required bool shortDesktop,
     required List<DateTime>? week,
   }) {
     final localizations = MaterialLocalizations.of(context);
@@ -250,11 +252,11 @@ class _CalendarPageState extends State<CalendarPage> {
         : '${formatEndpoint(week.first)} – ${formatEndpoint(week.last)}';
     final titleText = Text(
       title,
-      maxLines: 2,
+      maxLines: shortDesktop ? 1 : 2,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         color: colors.ink,
-        fontSize: mobile ? 25 : 38,
+        fontSize: mobile ? 25 : (shortDesktop ? 30 : 38),
         height: 1.15,
         fontWeight: mobile ? FontWeight.w600 : FontWeight.w700,
         letterSpacing: mobile ? -.75 : -1.55,
@@ -316,7 +318,7 @@ class _CalendarPageState extends State<CalendarPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               heading,
-              if (!spansYears)
+              if (!spansYears && !shortDesktop)
                 ExcludeSemantics(
                   child: Text(
                     localizations.formatYear(_date),
@@ -326,28 +328,36 @@ class _CalendarPageState extends State<CalendarPage> {
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        for (final (direction, label) in [(-1, 'Previous'), (1, 'Next')]) ...[
-          if (direction > 0) const SizedBox(width: 5),
-          IconButton(
-            tooltip: '$label $period',
-            onPressed: () => _step(direction * step),
-            style: IconButton.styleFrom(
-              minimumSize: const Size.square(44),
-              foregroundColor: colors.muted,
-              backgroundColor: colors.controls,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
-              ),
-            ),
-            icon: Icon(
-              (direction < 0) == ltr
-                  ? Icons.chevron_left_rounded
-                  : Icons.chevron_right_rounded,
-              size: 21,
-            ),
+        const SizedBox(width: 12),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: colors.gridLine),
+            borderRadius: BorderRadius.circular(12),
           ),
-        ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (direction, label) in [(-1, 'Previous'), (1, 'Next')])
+                IconButton(
+                  tooltip: '$label $period',
+                  onPressed: () => _step(direction * step),
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size.square(44),
+                    foregroundColor: colors.ink,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: Icon(
+                    (direction < 0) == ltr
+                        ? Icons.chevron_left_rounded
+                        : Icons.chevron_right_rounded,
+                    size: 21,
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -441,100 +451,128 @@ class _CalendarPageState extends State<CalendarPage> {
       fullDay: multiDay ? null : axes.single,
     );
     final hourColumn = multiDay ? 54.0 : 50.0;
-    final localizations = MaterialLocalizations.of(context);
-    final showAllDay =
-        multiDay &&
-        daysEvents.any((events) => events.any((event) => event.allDay));
     final now = DateTime.now();
+    final hours = Row(
+      children: [
+        SizedBox(
+          width: hourColumn,
+          height: ruler.height,
+          child: Stack(
+            children: [
+              for (final mark in ruler.marks)
+                PositionedDirectional(
+                  start: 0,
+                  end: multiDay ? 12 : 8,
+                  top: ruler.offset(mark.minute) + 5,
+                  child: _timelineTick(context, colors, mark),
+                ),
+            ],
+          ),
+        ),
+        for (var i = 0; i < days.length; i++)
+          Expanded(
+            child: _timelineColumn(
+              context,
+              colors,
+              axis: axes[i],
+              placements: placements[i],
+              ruler: ruler,
+              now: now,
+              compact: multiDay,
+              onCreateTimedEvent: onCreateTimedEvent,
+            ),
+          ),
+      ],
+    );
+    if (!multiDay) {
+      return KeyedSubtree(
+        key: timelineKey,
+        child: _calendarSurface(colors, hours),
+      );
+    }
 
-    return KeyedSubtree(
-      key: timelineKey,
-      child: _calendarSurface(
-        colors,
-        Column(
+    final allDay = [
+      for (final events in daysEvents)
+        [
+          for (final event in events)
+            if (event.allDay) event,
+        ],
+    ];
+    final localizations = MaterialLocalizations.of(context);
+    final header = DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.gridLine)),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (multiDay)
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(width: hourColumn),
-                    for (final day in days)
-                      Expanded(
-                        child: _weekHeading(localizations, colors, day, now),
-                      ),
-                  ],
-                ),
-              ),
-            if (showAllDay)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: hourColumn,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 8, top: 10),
-                      child: Text(
-                        'All day',
-                        style: TextStyle(color: colors.muted, fontSize: 11),
-                      ),
-                    ),
-                  ),
-                  for (final events in daysEvents)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(3, 0, 3, 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final event in events.where(
-                              (event) => event.allDay,
-                            ))
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 3),
-                                child: _eventChip(colors, event, week: true),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            Row(
-              children: [
-                SizedBox(
-                  width: hourColumn,
-                  height: ruler.height,
-                  child: Stack(
-                    children: [
-                      for (final mark in ruler.marks)
-                        Positioned(
-                          left: 0,
-                          right: 8,
-                          top: ruler.offset(mark.minute) + 5,
-                          child: _timelineTick(context, colors, mark),
-                        ),
-                    ],
-                  ),
-                ),
-                for (var i = 0; i < days.length; i++)
-                  Expanded(
-                    child: _timelineColumn(
-                      context,
-                      colors,
-                      axis: axes[i],
-                      placements: placements[i],
-                      ruler: ruler,
-                      now: now,
-                      compact: multiDay,
-                      onCreateTimedEvent: onCreateTimedEvent,
-                    ),
-                  ),
-              ],
-            ),
+            SizedBox(width: hourColumn),
+            for (final day in days)
+              Expanded(child: _weekHeading(localizations, colors, day, now)),
           ],
         ),
+      ),
+    );
+    final allDayRow = allDay.any((events) => events.isNotEmpty)
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: hourColumn,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 11),
+                  child: Text(
+                    'All day',
+                    style: TextStyle(color: colors.muted, fontSize: 11),
+                  ),
+                ),
+              ),
+              for (final events in allDay)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(3, 5, 3, 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final event in events)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 3),
+                            child: _eventChip(colors, event, week: true),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          )
+        : null;
+    final scaler = MediaQuery.textScalerOf(context);
+    final headerHeight =
+        17 + scaler.scale(11) * 2.4 + math.max(32, scaler.scale(20) * 1.1);
+    return Material(
+      color: colors.surface,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Preserve a visible strip of hours beneath the pinned headings.
+          final pinHeader = constraints.maxHeight >= headerHeight + 48;
+          final scroll = SingleChildScrollView(
+            key: const PageStorageKey('calendar-week-schedule'),
+            padding: const EdgeInsets.only(bottom: 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [if (!pinHeader) header, ?allDayRow, hours],
+            ),
+          );
+          if (!pinHeader) return scroll;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              Expanded(child: scroll),
+            ],
+          );
+        },
       ),
     );
   }
@@ -547,54 +585,79 @@ class _CalendarPageState extends State<CalendarPage> {
   ) {
     final selected = DateUtils.isSameDay(day, _date);
     final today = DateUtils.isSameDay(day, now);
-    final band = colors.dayBand(day, selected: selected);
+    final label = localizations.formatMediumDate(day);
+    final dayWithoutDate = label.replaceFirst(
+      localizations.formatShortMonthDay(day),
+      '',
+    );
+    final weekday = dayWithoutDate.replaceAll(_dayLabelSeparator, '');
+    final split = dayWithoutDate != label && weekday.isNotEmpty;
+    void select() => widget.onDateChanged(day);
+
     return Semantics(
+      label: label,
       selected: selected,
+      button: true,
       hint: today ? 'Today' : null,
-      child: Ink(
-        decoration: BoxDecoration(
-          color: band,
-          border: BorderDirectional(start: BorderSide(color: colors.gridLine)),
-        ),
-        child: InkWell(
-          onTap: () => widget.onDateChanged(day),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsetsDirectional.fromSTEB(11, 9, 6, 7),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  localizations.formatMediumDate(day),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: selected || today
-                        ? readableTint(
-                            colors.accent,
-                            surface: band,
-                            foreground: colors.ink,
-                          )
-                        : colors.ink,
-                    fontWeight: selected || today
-                        ? FontWeight.w700
-                        : FontWeight.w600,
-                    fontSize: 12,
-                    height: 1.2,
-                  ),
+      excludeSemantics: true,
+      onTap: select,
+      child: InkWell(
+        onTap: select,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 5, 4, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                split ? weekday : label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected || today ? colors.accent : colors.muted,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 11,
+                  height: 1.2,
                 ),
-                const SizedBox(height: 5),
+              ),
+              if (split) ...[
+                const SizedBox(height: 4),
                 Container(
-                  height: 2,
-                  width: 18,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
                   decoration: BoxDecoration(
-                    color: selected ? colors.accent : Colors.transparent,
-                    borderRadius: const BorderRadius.all(Radius.circular(2)),
+                    color: selected ? colors.accent : null,
+                    border: today && !selected
+                        ? Border.all(color: colors.accent)
+                        : null,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Text(
+                      localizations.formatDecimal(day.day),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: selected ? colors.scheme.onPrimary : colors.ink,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        fontSize: 20,
+                        height: 1.1,
+                      ),
+                    ),
                   ),
                 ),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -622,13 +685,9 @@ class _CalendarPageState extends State<CalendarPage> {
     return Container(
       height: ruler.height,
       decoration: BoxDecoration(
-        color: compact && !colors.whiteCanvas
-            ? colors.dayBand(
-                axis.date,
-                selected: DateUtils.isSameDay(axis.date, _date),
-              )
-            : null,
-        border: BorderDirectional(start: BorderSide(color: rule)),
+        border: BorderDirectional(
+          start: BorderSide(color: compact ? colors.columnLine : rule),
+        ),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -706,8 +765,8 @@ class _CalendarPageState extends State<CalendarPage> {
     final tone = colors.event(event, week: compact);
     final label = '${event.title}, $accessibleTime';
     final scaler = MediaQuery.textScalerOf(context);
-    final titleSize = compact ? 11.5 : 13.5;
-    final timeSize = compact ? 10.5 : 11.0;
+    final titleSize = compact ? 12.0 : 13.5;
+    const timeSize = 11.0;
     final scaledLines = scaler.scale(titleSize) + scaler.scale(timeSize);
     final twoLineHeight = compact
         ? 7 + scaledLines * 1.2
@@ -715,7 +774,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final titleStyle = TextStyle(
       color: tone.ink,
       fontSize: titleSize,
-      fontWeight: compact ? FontWeight.w700 : FontWeight.w600,
+      fontWeight: FontWeight.w600,
       height: compact ? 1.16 : null,
     );
     final timeStyle = TextStyle(
@@ -741,15 +800,15 @@ class _CalendarPageState extends State<CalendarPage> {
           excluding: compact,
           child: Container(
             padding: compact
-                ? const EdgeInsetsDirectional.fromSTEB(6, 0, 5, 0)
+                ? const EdgeInsetsDirectional.fromSTEB(7, 0, 5, 0)
                 : const EdgeInsets.only(left: 8, right: 4),
-            decoration: compact
-                ? null
-                : BoxDecoration(
-                    border: Border(
-                      left: BorderSide(color: tone.edge, width: 2),
-                    ),
-                  ),
+            decoration: BoxDecoration(
+              border: compact
+                  ? BorderDirectional(
+                      start: BorderSide(color: tone.edge, width: 2),
+                    )
+                  : Border(left: BorderSide(color: tone.edge, width: 2)),
+            ),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final showTime = constraints.maxHeight >= twoLineHeight;
@@ -757,8 +816,7 @@ class _CalendarPageState extends State<CalendarPage> {
                     compact &&
                     constraints.maxHeight >=
                         7 + (scaledLines + scaler.scale(titleSize)) * 1.2;
-                final showMarker = compact && constraints.maxWidth >= 17;
-                final text = Column(
+                return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: showTime
                       ? MainAxisAlignment.start
@@ -780,34 +838,13 @@ class _CalendarPageState extends State<CalendarPage> {
                                 context,
                                 time,
                                 timeStyle,
-                                constraints.maxWidth - (showMarker ? 8 : 0),
+                                constraints.maxWidth,
                               )
                             : time,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: timeStyle,
                       ),
-                  ],
-                );
-                if (!showMarker) return text;
-                return Row(
-                  crossAxisAlignment: showTime
-                      ? CrossAxisAlignment.start
-                      : CrossAxisAlignment.center,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(top: showTime ? 7 : 0),
-                      child: Container(
-                        width: 3,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: tone.edge,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Expanded(child: text),
                   ],
                 );
               },
@@ -877,6 +914,8 @@ String _fitWeekTime(
   // The start remains useful in narrow lanes. Hover and semantics retain the range.
   return fits ? time : time.split('–').first;
 }
+
+final _dayLabelSeparator = RegExp(r'^[,\s]+|[,\s]+$');
 
 List<DateTime> _weekContaining(DateTime date) {
   final monday = DateUtils.addDaysToDate(date, 1 - date.weekday);
@@ -1515,13 +1554,14 @@ class _TimelineRuler {
       eventStartsByEnd.putIfAbsent(event.end, () => []).add(event.start);
     }
     _minutes = minutes.toList()..sort();
+    final minimumEventHeight = fullDay == null ? 32.0 : 26.0;
     var previous = _minutes.first;
     for (final minute in _minutes) {
       var position =
           (_offsets[previous] ?? 0) + (minute - previous) * hourHeight / 60;
       for (final start in eventStartsByEnd[minute] ?? const <int>[]) {
         // Expand short events at the same anchors as the time labels and now marker.
-        position = math.max(position, _offsets[start]! + 26);
+        position = math.max(position, _offsets[start]! + minimumEventHeight);
       }
       _offsets[minute] = position;
       previous = minute;
@@ -1599,19 +1639,10 @@ class _CalendarColors {
   Color get muted => scheme.onSurfaceVariant;
   Color get line => scheme.outlineVariant;
   Color get accent => scheme.primary;
-  Color get gridLine => Color.alphaBlend(line.withValues(alpha: .72), surface);
-  Color get controls =>
-      Color.alphaBlend(muted.withValues(alpha: .065), scheme.surface);
-
-  Color dayBand(DateTime day, {required bool selected}) {
-    if (selected) {
-      return Color.alphaBlend(accent.withValues(alpha: .07), surface);
-    }
-    if (day.weekday >= DateTime.saturday) {
-      return Color.alphaBlend(muted.withValues(alpha: .035), surface);
-    }
-    return surface;
-  }
+  Color get gridLine =>
+      Color.alphaBlend(ink.withValues(alpha: dark ? .15 : .085), surface);
+  Color get columnLine =>
+      Color.alphaBlend(gridLine.withValues(alpha: .68), surface);
 
   ({Color ink, Color fill, Color edge}) event(
     CalendarEvent event, {
@@ -1628,10 +1659,10 @@ class _CalendarColors {
         alpha: dark
             ? .24
             : week
-            ? .11
+            ? .12
             : .09,
       ),
-      dark ? surface : scheme.surface,
+      dark || week ? surface : scheme.surface,
     );
     final label = week ? ink : Color.lerp(ink, hue, dark ? .36 : .68)!;
     return (

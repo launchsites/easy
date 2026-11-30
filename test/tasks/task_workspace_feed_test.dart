@@ -97,6 +97,64 @@ void main() {
     expect(shifted.dueAt?.toUtc(), DateTime.utc(2026, 3, 30, 14));
     expect(shifted.date, DateTime(2026, 3, 30));
   });
+
+  test('selected day matches a shifted deadline and an older completion', () {
+    final dueDay = DateTime(first.year, first.month, first.day + 3);
+    final completionDay = DateTime(2027, 2, 1);
+    final template = TaskItem(
+      id: repeating.id,
+      title: repeating.title,
+      category: repeating.category,
+      date: first,
+      dueAt: DateTime(dueDay.year, dueDay.month, dueDay.day, 13).toUtc(),
+    );
+    final encoded = RecurringTaskSeries(
+      id: repeating.id,
+      task: template,
+      startDate: first,
+      rule: InternalRecurrenceRule(
+        frequency: InternalRecurrenceFrequency.daily,
+        count: 1,
+      ),
+    );
+    final base = encoded
+        .occurrences(
+          windowStart: first,
+          windowEnd: DateTime(first.year, first.month, first.day + 1),
+        )
+        .single;
+    final pending = TaskWorkspaceFeed([encoded]);
+    expect(pending.tasksForDay(originals, first), isEmpty);
+    final due = pending.tasksForDay(originals, dueDay);
+    expect(due.single.id, base.id);
+    expect(pending.tasksForDay(originals, dueDay), same(due));
+
+    final recorded = encoded.complete(
+      base,
+      at: DateTime(
+        completionDay.year,
+        completionDay.month,
+        completionDay.day,
+        7,
+      ).toUtc(),
+    );
+    final feed = TaskWorkspaceFeed(readTaskSeries([recorded.toJson()]));
+    expect(feed.workspaceTasks(originals, completionDay), [plain]);
+    expect(feed.tasksForDay(originals, dueDay).single.id, base.id);
+    final history = feed.tasksForDay(originals, completionDay);
+    expect(history.single.id, base.id);
+    expect(history.single.done, isTrue);
+    expect(
+      feed.row(base.id, originals, completionDay, taskDay: completionDay)?.task,
+      same(history.single),
+    );
+    final collision = TaskItem(
+      id: base.id,
+      title: 'Standalone record',
+      category: 'work',
+    );
+    expect(feed.tasksForDay([...originals, collision], completionDay), isEmpty);
+  });
 }
 
 Matcher sameTask(TaskItem task) => isA<TaskItem>()

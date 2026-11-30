@@ -2570,9 +2570,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     _data = data;
     if (taskSeriesChanged) _readTaskFeed();
     if (_inspected case final TaskItem selected) {
-      _inspected = _workspaceTasks
-          .where((task) => task.id == selected.id)
-          .firstOrNull;
+      _inspected =
+          _workspaceTasks.where((task) => task.id == selected.id).firstOrNull ??
+          _repeatingTask(selected)?.task;
       if (_inspected == null) _clearRecordSelection();
     } else if (_inspected case final NoteItem selected) {
       _inspected =
@@ -4612,6 +4612,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     final notes = _notesInMode(mode);
     final showSchedule = mode?.sections.contains(FocusSection.schedule) ?? true;
     final showTasks = mode?.sections.contains(FocusSection.tasks) ?? true;
+    final homeTasks = _destination == _Destination.today && showTasks
+        ? _homeDayTasks(mode, tasks)
+        : tasks;
     final focusedContent = _focusedContent(context, mode);
     final fitsNow = _todayFitsNowTaskId;
     final selected = _inspected;
@@ -4679,7 +4682,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
               onWhatFitsNow: canReviewObjectives ? _openTaskObjectives : null,
               fitsNowTaskId: fitsNow,
               events: events,
-              tasks: tasks,
+              tasks: homeTasks,
               onNoteTap: () => _openHomeNote(todayNote),
               onEventTap: _openRecord,
               onTaskTap: _openRecord,
@@ -4699,7 +4702,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
               onWhatFitsNow: canReviewObjectives ? _openTaskObjectives : null,
               fitsNowTaskId: fitsNow,
               events: events,
-              tasks: tasks,
+              tasks: homeTasks,
               onEventTap: _openRecord,
               onTaskTap: _openRecord,
               onTaskToggle: _toggleTask,
@@ -4900,7 +4903,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                                                   )
                                                 : _CalendarDayTasks(
                                                     date: _calendarDate,
-                                                    tasks: tasks,
+                                                    tasks: _calendarDayTasks(
+                                                      mode,
+                                                    ),
                                                     onAdd: () => _capture(
                                                       kind: RecordKind.task,
                                                     ),
