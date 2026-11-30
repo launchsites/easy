@@ -3,6 +3,7 @@ import 'package:easy/main.dart';
 import 'package:easy/notes/desktop_note_editor.dart';
 import 'package:easy/notes/note_drafts.dart';
 import 'package:easy/notes/note_recovery_dialog.dart';
+import 'package:easy/quick_capture.dart';
 import 'package:easy/record_editor.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/workspace_data.dart';
@@ -147,6 +148,124 @@ void main() {
     expect((await fixture.journal.read()).drafts, isEmpty);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'phone checkpoints only Note capture and recovers it after reload',
+    (tester) async {
+      final fixture = await _Fixture.open(tester, size: const Size(320, 568));
+      final capture = find.byType(QuickCapture);
+      final input = find.descendant(
+        of: capture,
+        matching: find.byType(TextField),
+      );
+      Finder kind(String label) => find.descendant(
+        of: capture,
+        matching: find.widgetWithText(TextButton, label),
+      );
+      Future<void> openCapture() async {
+        await tester.tap(find.byTooltip('Add item').hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      await openCapture();
+      await tester.tap(kind('Task'));
+      await tester.pumpAndSettle();
+      await tester.enterText(input, 'Phone capture');
+      await tester.pump();
+      expect((await fixture.journal.read()).drafts, isEmpty);
+      await tester.tap(kind('Note'));
+      await tester.pumpAndSettle();
+      final first = (await fixture.journal.read()).drafts.single;
+      expect(first.note.title, 'Phone capture');
+      expect(first.note.body, isEmpty);
+      await tester.tap(kind('Task'));
+      await tester.pumpAndSettle();
+      expect((await fixture.journal.read()).drafts, isEmpty);
+      await tester.tap(kind('Note'));
+      await tester.pumpAndSettle();
+      await tester.enterText(input, 'Phone capture\n$_body');
+      await tester.pump();
+      expect(
+        (await fixture.journal.read()).drafts.single.note.id,
+        first.note.id,
+      );
+
+      await fixture.restart();
+      expect((await fixture.data()).notes, hasLength(1));
+      await fixture.recovery();
+      await tester.tap(fixture.recoveryText('Recover').hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        (await fixture.data()).notes
+            .singleWhere((note) => note.id == first.note.id)
+            .body,
+        _body,
+      );
+      expect((await fixture.journal.read()).drafts, isEmpty);
+
+      await tester.tap(find.byTooltip('Close note recovery').hitTestable());
+      await tester.pumpAndSettle();
+      await openCapture();
+      await tester.enterText(input, 'Durable pocket note\nA second body.');
+      await tester.pump();
+      final second = (await fixture.journal.read()).drafts.single;
+      await tester.tap(find.byTooltip('Add note').hitTestable());
+      await tester.pumpAndSettle();
+      expect(capture, findsNothing);
+      expect(
+        (await fixture.data()).notes
+            .singleWhere((note) => note.id == second.note.id)
+            .body,
+        'A second body.',
+      );
+      expect((await fixture.journal.read()).drafts, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('phone quick note stays open when the local draft write fails', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.open(tester, size: const Size(320, 568));
+    final capture = find.byType(QuickCapture);
+    final input = find.descendant(
+      of: capture,
+      matching: find.byType(TextField),
+    );
+    await tester.tap(find.byTooltip('Add item').hitTestable());
+    await tester.pumpAndSettle();
+    fixture.platform.rejectDraftWrites = true;
+    await tester.enterText(
+      input,
+      'Phone note with unavailable draft storage\n$_body',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(of: capture, matching: find.byTooltip('Close'))
+          .hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    expect(capture, findsOneWidget);
+    expect(fixture.bodyText(input), contains(_body));
+    expect(
+      find.textContaining('The draft could not be updated'),
+      findsOneWidget,
+    );
+    expect((await fixture.data()).notes, hasLength(1));
+
+    await tester.tap(find.byTooltip('Add note').hitTestable());
+    await tester.pumpAndSettle();
+    expect(capture, findsNothing);
+    expect(
+      (await fixture.data()).notes
+          .singleWhere((note) => note.id != _original.id)
+          .body,
+      _body,
+    );
+    expect((await fixture.journal.read()).drafts, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 final class _Fixture {
@@ -252,6 +371,7 @@ final class _RejectingPreferences extends InMemorySharedPreferencesAsync {
   _RejectingPreferences() : super.empty();
 
   bool rejectNextWrite = false;
+  bool rejectDraftWrites = false;
 
   @override
   Future<bool> setString(
@@ -259,6 +379,9 @@ final class _RejectingPreferences extends InMemorySharedPreferencesAsync {
     String value,
     SharedPreferencesOptions options,
   ) async {
+    if (rejectDraftWrites && key.startsWith('easy.note-draft.v1.')) {
+      throw StateError('Synthetic draft storage failure');
+    }
     if (key == _key && rejectNextWrite) {
       rejectNextWrite = false;
       throw StateError('Synthetic workspace write failure');

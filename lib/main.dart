@@ -126,6 +126,7 @@ import 'workout_plans_page.dart';
 import 'workspace_data.dart';
 
 part 'workspace_chrome.dart';
+part 'workspace_capture_submission.dart';
 part 'workspace_calendar_context.dart';
 part 'workspace_desktop_records.dart';
 part 'workspace_note_recovery.dart';
@@ -3220,12 +3221,17 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     return latest;
   }
 
-  Future<Object?> _showEditor(Widget editor) {
+  Future<Object?> _showEditor(
+    Widget editor, {
+    bool allowImplicitDismissal = true,
+  }) {
     final content = _categoryScope(editor);
     if (MediaQuery.sizeOf(context).width < 720) {
       return showModalBottomSheet<Object>(
         context: context,
         isScrollControlled: true,
+        isDismissible: allowImplicitDismissal,
+        enableDrag: allowImplicitDismissal,
         useSafeArea: true,
         backgroundColor: paper,
         builder: (_) => content,
@@ -3233,6 +3239,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
     return showDialog<Object>(
       context: context,
+      barrierDismissible: allowImplicitDismissal,
       builder: (_) => Dialog(
         backgroundColor: paper,
         clipBehavior: Clip.antiAlias,
@@ -3253,26 +3260,31 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         };
     final calendar = _calendarPreferences?.defaultWriteCalendar;
     final defaults = _captureDefaults;
-    final result = await _showEditor(
-      QuickCapture(
-        date: destination == _Destination.calendar ? _calendarDate : _today,
-        kind: captureKind,
-        initialTaskDate: destination == _Destination.calendar
-            ? _calendarDate
-            : defaults.dateFor(_today),
-        initialTaskCategory: _defaultTaskCategory(defaults),
-        initialCategory:
-            captureKind == RecordKind.event &&
-                calendar?.accountId == _localCalendarAccount
-            ? (calendar!.calendarId == 'general' ? '' : calendar.calendarId)
-            : _preferredFocusCategory,
-        categories: _categories(),
-        noteToSelf: noteToSelf,
-        allowReview: !noteToSelf,
-        allowVoice:
-            !noteToSelf &&
-            platformVoiceRecordingAvailable &&
-            _allows(EasyFeature.captureMedia),
+    final result = await _withQuickCaptureNoteDraft(
+      (checkpoint) => _showEditor(
+        QuickCapture(
+          date: destination == _Destination.calendar ? _calendarDate : _today,
+          kind: captureKind,
+          initialTaskDate: destination == _Destination.calendar
+              ? _calendarDate
+              : defaults.dateFor(_today),
+          initialTaskCategory: _defaultTaskCategory(defaults),
+          initialCategory:
+              captureKind == RecordKind.event &&
+                  calendar?.accountId == _localCalendarAccount
+              ? (calendar!.calendarId == 'general' ? '' : calendar.calendarId)
+              : _preferredFocusCategory,
+          categories: _categories(),
+          onSave: _saveQuickCapture,
+          onNoteDraftChanged: checkpoint,
+          noteToSelf: noteToSelf,
+          allowReview: !noteToSelf,
+          allowVoice:
+              !noteToSelf &&
+              platformVoiceRecordingAvailable &&
+              _allows(EasyFeature.captureMedia),
+        ),
+        allowImplicitDismissal: false,
       ),
     );
     if (result == null || !mounted) return;
@@ -3284,7 +3296,6 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       await _openVoiceCapture(initialText: request.text);
       return;
     }
-    _saveRecord(result);
     if (result is CalendarEvent && destination == _Destination.calendar) {
       _changeDate(result.start);
     }

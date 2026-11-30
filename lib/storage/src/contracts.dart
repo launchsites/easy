@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 /// A logical snapshot of the persisted workspace documents.
@@ -32,8 +33,52 @@ sealed class WorkspaceMutation {
   factory WorkspaceMutation.workoutPlans(List<String> json) = SetWorkoutPlans;
   const factory WorkspaceMutation.replace(WorkspaceSnapshot snapshot) =
       ReplaceWorkspace;
+  factory WorkspaceMutation.addRecord(
+    WorkspaceRecordCollection collection,
+    Map<String, Object?> record,
+  ) = AddWorkspaceRecord;
 
   WorkspaceSnapshot apply(WorkspaceSnapshot current);
+}
+
+enum WorkspaceRecordCollection { events, tasks, notes }
+
+/// Inserts one independently captured record into the current snapshot inside
+/// the storage transaction. An occupied identity is always a conflict.
+final class AddWorkspaceRecord extends WorkspaceMutation {
+  AddWorkspaceRecord(this.collection, Map<String, Object?> record)
+    : id = _identity(record),
+      json = jsonEncode(record);
+
+  final WorkspaceRecordCollection collection;
+  final String id;
+  final String json;
+
+  static String _identity(Map<String, Object?> record) {
+    final id = record['id'];
+    if (id is! String || id.isEmpty) {
+      throw ArgumentError('A captured record needs an identity.');
+    }
+    return id;
+  }
+
+  @override
+  WorkspaceSnapshot apply(WorkspaceSnapshot current) {
+    final workspace = jsonDecode(current.workspaceJson) as Map<String, Object?>;
+    final key = collection.name;
+    final records = workspace[key] as List;
+    if (records.any((record) => (record as Map)['id'] == id)) {
+      throw const WorkspaceStoreException(
+        'A record already has this capture identity.',
+      );
+    }
+    return SetWorkspace(
+      jsonEncode({
+        ...workspace,
+        key: [...records, jsonDecode(json)],
+      }),
+    ).apply(current);
+  }
 }
 
 final class SetWorkspace extends WorkspaceMutation {

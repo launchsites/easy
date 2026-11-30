@@ -154,6 +154,7 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
 
   void _open(SearchDocument document) {
     _applyPreferences(_preferences.opened(document.key));
+    _inputFocus.unfocus();
     Navigator.pop(context, document);
   }
 
@@ -388,26 +389,31 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
           ),
           SizedBox(width: compact ? 11 : 14),
           Expanded(
-            child: TextField(
-              controller: _input,
-              focusNode: _inputFocus,
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              onChanged: _changed,
-              onSubmitted: (_) => _activate(index),
-              style: TextStyle(
-                color: colors.onSurface,
-                fontSize: compact ? 17 : 20,
-                fontWeight: FontWeight.w500,
-                letterSpacing: -.3,
-              ),
-              decoration: InputDecoration(
-                hintText: 'Search workspace',
-                hintStyle: TextStyle(color: colors.onSurfaceVariant),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  vertical: compact ? 13 : 16,
+            child: Semantics(
+              label: 'Search workspace',
+              child: TextField(
+                controller: _input,
+                focusNode: _inputFocus,
+                autofocus: true,
+                // Web autofill keeps an offscreen input attached after a search.
+                autofillHints: null,
+                textInputAction: TextInputAction.search,
+                onChanged: _changed,
+                onSubmitted: (_) => _activate(index),
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: compact ? 17 : 20,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: -.3,
+                ),
+                decoration: InputDecoration(
+                  hint: const ExcludeSemantics(child: Text('Search workspace')),
+                  hintStyle: TextStyle(color: colors.onSurfaceVariant),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(
+                    vertical: compact ? 13 : 16,
+                  ),
                 ),
               ),
             ),

@@ -478,24 +478,28 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextField(
-                    controller: _title,
-                    focusNode: _titleFocus,
-                    onChanged: (_) => _edited(),
-                    onSubmitted: (_) => _bodyFocus.requestFocus(),
-                    textInputAction: TextInputAction.next,
-                    cursorHeight: textScaler.scale(titleSize),
-                    style: const TextStyle(
-                      color: ink,
-                      fontSize: titleSize,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -1.05,
-                      height: 1.25,
-                    ),
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      hintText: 'Untitled',
-                      contentPadding: EdgeInsets.symmetric(vertical: 6),
+                  Semantics(
+                    label: 'Note title',
+                    child: TextField(
+                      controller: _title,
+                      focusNode: _titleFocus,
+                      autofillHints: null,
+                      onChanged: (_) => _edited(),
+                      onSubmitted: (_) => _bodyFocus.requestFocus(),
+                      textInputAction: TextInputAction.next,
+                      cursorHeight: textScaler.scale(titleSize),
+                      style: const TextStyle(
+                        color: ink,
+                        fontSize: titleSize,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -1.05,
+                        height: 1.25,
+                      ),
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        hint: ExcludeSemantics(child: Text('Untitled')),
+                        contentPadding: EdgeInsets.symmetric(vertical: 6),
+                      ),
                     ),
                   ),
                   Wrap(
@@ -566,26 +570,32 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
                               onOpenLink: widget.onOpenLink,
                             ),
                           )
-                        : TextField(
-                            controller: _body,
-                            focusNode: _bodyFocus,
-                            onChanged: (_) => _edited(),
-                            expands: true,
-                            minLines: null,
-                            maxLines: null,
-                            textAlignVertical: TextAlignVertical.top,
-                            cursorHeight: textScaler.scale(bodySize),
-                            style: const TextStyle(
-                              color: ink,
-                              fontSize: bodySize,
-                              height: 1.7,
-                            ),
-                            decoration: const InputDecoration(
-                              border: InputBorder.none,
-                              contentPadding: EdgeInsets.symmetric(
-                                vertical: 15,
+                        : Semantics(
+                            label: 'Note body',
+                            child: TextField(
+                              controller: _body,
+                              focusNode: _bodyFocus,
+                              autofillHints: null,
+                              onChanged: (_) => _edited(),
+                              expands: true,
+                              minLines: null,
+                              maxLines: null,
+                              textAlignVertical: TextAlignVertical.top,
+                              cursorHeight: textScaler.scale(bodySize),
+                              style: const TextStyle(
+                                color: ink,
+                                fontSize: bodySize,
+                                height: 1.7,
                               ),
-                              hintText: 'Write a note…',
+                              decoration: const InputDecoration(
+                                border: InputBorder.none,
+                                contentPadding: EdgeInsets.symmetric(
+                                  vertical: 15,
+                                ),
+                                hint: ExcludeSemantics(
+                                  child: Text('Write a note…'),
+                                ),
+                              ),
                             ),
                           ),
                   ),

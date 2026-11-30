@@ -253,14 +253,44 @@ final class NoteDraftWriter {
   Future<bool> acknowledge(NoteDraft? draft) async {
     if (draft == null) return true;
     try {
-      return await store.remove(draft);
+      return await _removeVersion(draft);
     } catch (_) {
       return false;
     } finally {
-      if (identical(_current, draft)) {
-        _current = null;
-        _persisted = false;
-      }
+      _clearIfCurrent(draft);
     }
+  }
+
+  /// An explicit discard also clears a retained earlier checkpoint when the
+  /// latest write failed. If removal fails the draft remains available to retry.
+  Future<bool> discard() async {
+    final draft = _current;
+    if (draft == null) return true;
+    try {
+      final removed = await _removeVersion(draft);
+      if (removed) _clearIfCurrent(draft);
+      return removed;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _removeVersion(NoteDraft draft) async {
+    if (await store.remove(draft)) return true;
+    if (!identical(_current, draft)) return false;
+    final stored = (await store.read()).drafts
+        .where((value) => value.id == draft.id)
+        .firstOrNull;
+    if (stored == null) return true;
+    if (stored.version >= draft.version || !identical(_current, draft)) {
+      return false;
+    }
+    return store.remove(stored);
+  }
+
+  void _clearIfCurrent(NoteDraft draft) {
+    if (!identical(_current, draft)) return;
+    _current = null;
+    _persisted = false;
   }
 }

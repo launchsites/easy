@@ -141,6 +141,8 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final media = MediaQuery.of(context);
+    final tabHeight = media.textScaler.scale(46).clamp(46.0, 84.0);
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       clipBehavior: Clip.antiAlias,
@@ -149,6 +151,9 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
         height: 490,
         child: DefaultTabController(
           length: 2,
+          animationDuration: media.disableAnimations || media.reduceMotion
+              ? Duration.zero
+              : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -173,10 +178,17 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
                   ],
                 ),
               ),
-              const TabBar(
+              TabBar(
                 tabs: [
-                  Tab(text: 'Drafts'),
-                  Tab(text: 'Recently Deleted'),
+                  for (final label in ['Drafts', 'Recently Deleted'])
+                    Tab(
+                      height: tabHeight,
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                      ),
+                    ),
                 ],
               ),
               if (_working) const LinearProgressIndicator(minHeight: 2),

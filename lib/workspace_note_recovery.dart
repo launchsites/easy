@@ -2,8 +2,12 @@ part of 'main.dart';
 
 extension _WorkspaceNoteRecovery on _WorkspaceState {
   Future<void> _openNoteRecovery() async {
+    final media = MediaQuery.of(context);
     await showDialog<void>(
       context: context,
+      animationStyle: media.disableAnimations || media.reduceMotion
+          ? AnimationStyle.noAnimation
+          : null,
       builder: (_) => NoteRecoveryDialog(
         read: _noteRecoverySnapshot,
         recoverDraft: _recoverNoteDraft,
@@ -17,6 +21,33 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
   Iterable<NoteDraft> get _inMemoryNoteDrafts sync* {
     yield* _desktopNoteEdits?.pendingRecovery ?? const [];
     if (_activeNoteDraft?.current case final draft?) yield draft;
+  }
+
+  Future<T> _withQuickCaptureNoteDraft<T>(
+    Future<T> Function(Future<bool> Function(NoteItem?) checkpoint) open,
+  ) async {
+    NoteDraftWriter? writer;
+    try {
+      return await open((note) {
+        if (note == null) return writer?.discard() ?? Future.value(true);
+        final active = writer ??= NoteDraftWriter(
+          _noteDraftStore,
+          NoteDraftKind.complete,
+        );
+        _activeNoteDraft ??= active;
+        return active.checkpoint(note, base: null);
+      });
+    } finally {
+      if (writer case final active?) {
+        try {
+          if (!await active.ensurePersisted() && mounted) {
+            _inform('The latest draft could not be written to this device.');
+          }
+        } finally {
+          if (identical(_activeNoteDraft, active)) _activeNoteDraft = null;
+        }
+      }
+    }
   }
 
   Future<void> _editWorkspaceNote(

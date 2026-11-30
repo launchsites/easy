@@ -18,6 +18,7 @@ export 'src/contracts.dart'
         WorkspaceHistorySelectionPreview,
         WorkspaceHistoryStore,
         WorkspaceMutation,
+        WorkspaceRecordCollection,
         WorkspaceRecordCounts,
         WorkspaceRevision,
         WorkspaceRevisionConflict,

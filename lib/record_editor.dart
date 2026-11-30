@@ -1167,6 +1167,7 @@ class _RecordEditorState extends State<RecordEditor> {
       TextFormField(
         key: const ValueKey('note-markdown-source'),
         controller: _body,
+        autofillHints: null,
         onChanged: (_) => _checkpointNote(),
         decoration: _decoration('Note'),
         minLines: 4,
@@ -1295,6 +1296,7 @@ class _RecordEditorState extends State<RecordEditor> {
             else ...[
               TextFormField(
                 controller: _title,
+                autofillHints: _kind == RecordKind.note ? null : const [],
                 onChanged: (_) => _checkpointNote(),
                 focusNode: _titleFocus,
                 autofocus: !_editing,

@@ -38,6 +38,11 @@ WorkspaceSnapshot snapshotFromFields(Map<String, dynamic> fields) {
 String mutationFingerprint(WorkspaceMutation mutation) => digestText(
   jsonEncode(switch (mutation) {
     SetWorkspace(:final json) => ['workspace', json],
+    AddWorkspaceRecord(:final collection, :final json) => [
+      'add-record',
+      collection.name,
+      json,
+    ],
     SetGymSessions(:final json) => ['gymSessions', json],
     SetWorkoutPlans(:final json) => ['workoutPlans', json],
     ReplaceWorkspace(:final snapshot) => ['replace', snapshotFields(snapshot)],

@@ -75,6 +75,62 @@ void main() {
     return store;
   }
 
+  for (final usePreferences in [false, true]) {
+    test(
+      'independent captures append to the current snapshot (preferences: $usePreferences)',
+      () async {
+        final first = await open(usePreferences: usePreferences);
+        final second = await open(usePreferences: usePreferences);
+        final before = await first.read();
+        const task = {
+          'id': 'capture-a',
+          'title': 'First window',
+          'category': 'work',
+          'done': false,
+        };
+        final a = WorkspaceMutation.addRecord(
+          WorkspaceRecordCollection.tasks,
+          task,
+        );
+        final b = WorkspaceMutation.addRecord(WorkspaceRecordCollection.tasks, {
+          ...task,
+          'id': 'capture-b',
+          'title': 'Second window',
+        });
+        await Future.wait([
+          first.save(a, operationId: 'capture-a'),
+          second.save(b, operationId: 'capture-b'),
+        ]);
+        final saved = await first.read();
+        expect(saved.revision, before.revision + 2);
+        final raw = jsonDecode(saved.snapshot.workspaceJson) as Map;
+        expect(
+          (raw['tasks'] as List).map((task) => task['title']),
+          unorderedEquals(['First window', 'Second window']),
+        );
+        expect(
+          raw['notes'],
+          (jsonDecode(before.snapshot.workspaceJson) as Map)['notes'],
+        );
+        expect(saved.snapshot.gymSessionJson, before.snapshot.gymSessionJson);
+        expect(saved.snapshot.workoutPlanJson, before.snapshot.workoutPlanJson);
+
+        expect(
+          (await second.save(a, operationId: 'capture-a')).revision,
+          saved.revision,
+        );
+        await expectLater(
+          first.save(a, operationId: 'another-attempt'),
+          throwsA(isA<WorkspaceStoreException>()),
+        );
+        expect(
+          (await first.read()).snapshot.workspaceJson,
+          saved.snapshot.workspaceJson,
+        );
+      },
+    );
+  }
+
   test(
     'migration preserves all legacy documents and future fields once',
     () async {

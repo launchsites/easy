@@ -6,6 +6,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('desktop note title and body fields report distinct names', (
+    tester,
+  ) async {
+    final host = _Host([_note('one', body: 'Editable body')]);
+    addTearDown(host.dispose);
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(host.widget());
+      final title = tester.getSemantics(_title).getSemanticsData();
+      final body = tester.getSemantics(_body).getSemanticsData();
+      expect(title.label, 'Note title');
+      expect(body.label, 'Note body');
+      expect(title.flagsCollection.isTextField, isTrue);
+      expect(body.flagsCollection.isTextField, isTrue);
+      expect(title.value, 'Note one');
+      expect(body.value, 'Editable body');
+    } finally {
+      semantics.dispose();
+    }
+  });
   testWidgets('desktop carets follow text size and retain body line spacing', (
     tester,
   ) async {

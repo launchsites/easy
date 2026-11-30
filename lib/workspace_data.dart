@@ -322,60 +322,50 @@ class WorkspaceData {
     ...sections,
     if (captures.isNotEmpty)
       'captures': captures.map((entry) => entry.toJson()).toList(),
-    'events': [
-      for (final event in events)
-        {
-          'id': event.id,
-          'title': event.title,
-          'start': _writeEventTime(event.start, event.allDay),
-          'end': _writeEventTime(event.end, event.allDay),
-          'category': event.category,
-          'allDay': event.allDay,
-          'location': event.location,
-          if (event.savedPlaceId != null) 'savedPlaceId': event.savedPlaceId,
-          if (event.description != null) 'description': event.description,
-          if (event.plannedTaskId != null) 'plannedTaskId': event.plannedTaskId,
-          if (event.initialPlannedStart != null)
-            'initialPlannedStart': event.initialPlannedStart!
-                .toUtc()
-                .toIso8601String(),
-          if (event.initialPlannedEnd != null)
-            'initialPlannedEnd': event.initialPlannedEnd!
-                .toUtc()
-                .toIso8601String(),
-        },
-    ],
-    'tasks': [
-      for (final task in tasks)
-        {
-          'id': task.id,
-          'title': task.title,
-          'category': task.category,
-          'date': task.date?.toIso8601String(),
-          'done': task.done,
-          if (task.estimatedMinutes != null)
-            'estimatedMinutes': task.estimatedMinutes,
-          if (task.priority != null) 'priority': task.priority!.name,
-          if (task.parentId != null) 'parentId': task.parentId,
-          if (task.notes != null) 'notes': task.notes,
-          if (task.earliestStart != null)
-            'earliestStart': task.earliestStart!.toIso8601String(),
-          if (task.dueAt != null)
-            'dueAt': task.dueAt!.toUtc().toIso8601String(),
-          if (task.completedAt != null)
-            'completedAt': task.completedAt!.toUtc().toIso8601String(),
-          if (task.schedulingHold case final hold?)
-            'schedulingHold': hold.toJson(),
-          if (task.prerequisiteIds.isNotEmpty)
-            'prerequisiteIds': task.prerequisiteIds,
-          if (task.allowSplit) 'allowSplit': true,
-          if (task.minimumChunkMinutes != 15)
-            'minimumChunkMinutes': task.minimumChunkMinutes,
-        },
-    ],
+    'events': [for (final event in events) workspaceEventJson(event)],
+    'tasks': [for (final task in tasks) workspaceTaskJson(task)],
     'notes': [for (final note in notes) note.toJson()],
   });
 }
+
+Map<String, Object?> workspaceEventJson(CalendarEvent event) => {
+  'id': event.id,
+  'title': event.title,
+  'start': _writeEventTime(event.start, event.allDay),
+  'end': _writeEventTime(event.end, event.allDay),
+  'category': event.category,
+  'allDay': event.allDay,
+  'location': event.location,
+  if (event.savedPlaceId != null) 'savedPlaceId': event.savedPlaceId,
+  if (event.description != null) 'description': event.description,
+  if (event.plannedTaskId != null) 'plannedTaskId': event.plannedTaskId,
+  if (event.initialPlannedStart != null)
+    'initialPlannedStart': event.initialPlannedStart!.toUtc().toIso8601String(),
+  if (event.initialPlannedEnd != null)
+    'initialPlannedEnd': event.initialPlannedEnd!.toUtc().toIso8601String(),
+};
+
+Map<String, Object?> workspaceTaskJson(TaskItem task) => {
+  'id': task.id,
+  'title': task.title,
+  'category': task.category,
+  'date': task.date?.toIso8601String(),
+  'done': task.done,
+  if (task.estimatedMinutes != null) 'estimatedMinutes': task.estimatedMinutes,
+  if (task.priority != null) 'priority': task.priority!.name,
+  if (task.parentId != null) 'parentId': task.parentId,
+  if (task.notes != null) 'notes': task.notes,
+  if (task.earliestStart != null)
+    'earliestStart': task.earliestStart!.toIso8601String(),
+  if (task.dueAt != null) 'dueAt': task.dueAt!.toUtc().toIso8601String(),
+  if (task.completedAt != null)
+    'completedAt': task.completedAt!.toUtc().toIso8601String(),
+  if (task.schedulingHold case final hold?) 'schedulingHold': hold.toJson(),
+  if (task.prerequisiteIds.isNotEmpty) 'prerequisiteIds': task.prerequisiteIds,
+  if (task.allowSplit) 'allowSplit': true,
+  if (task.minimumChunkMinutes != 15)
+    'minimumChunkMinutes': task.minimumChunkMinutes,
+};
 
 DateTime _readEventTime(String value, bool allDay) {
   final time = DateTime.parse(value);

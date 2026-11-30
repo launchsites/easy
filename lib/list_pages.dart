@@ -915,6 +915,7 @@ class _NotesPageState extends State<NotesPage> {
                 child: TextField(
                   controller: _search,
                   focusNode: _searchFocus,
+                  autofillHints: null,
                   onChanged: (_) => setState(_refreshMatches),
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(

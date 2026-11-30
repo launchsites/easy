@@ -63,6 +63,39 @@ void main() {
   });
 
   testWidgets(
+    'a failed event save keeps its final answer and retries the same record',
+    (tester) async {
+      final attempts = <CalendarEvent>[];
+      final capture = await _setup(
+        tester,
+        RecordKind.event,
+        onSave: (record) async {
+          attempts.add(record as CalendarEvent);
+          return attempts.length == 1 ? 'Save rejected' : null;
+        },
+      );
+      await tester.enterText(_field, 'Mobility check');
+      await _submit(tester);
+      await tester.enterText(_field, '17:30');
+      await _submit(tester);
+      await tester.enterText(_field, '18:15');
+      await _submit(tester);
+      expect(find.text('Save rejected'), findsOneWidget);
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+        '18:15',
+      );
+      expect(capture.result, isNull);
+      await _submit(tester);
+      expect(attempts, hasLength(2));
+      expect(attempts.last, same(attempts.first));
+      final result = capture.result as CalendarEvent;
+      expect(result.start, DateTime(2026, 11, 23, 17, 30));
+      expect(result.end, DateTime(2026, 11, 23, 18, 15));
+    },
+  );
+
+  testWidgets(
     'Note to self preserves multiline text and mode under keyboard shortcut',
     (tester) async {
       final capture = await _setup(
@@ -84,6 +117,45 @@ void main() {
       expect(result.noteToSelf, true);
     },
   );
+
+  testWidgets('switching away from a note can retry a failed draft cleanup', (
+    tester,
+  ) async {
+    NoteItem? stored;
+    var allowCleanup = false;
+    await _setup(
+      tester,
+      RecordKind.note,
+      onNoteDraftChanged: (draft) async {
+        if (draft == null && !allowCleanup) return false;
+        stored = draft;
+        return true;
+      },
+    );
+    await tester.enterText(_field, 'Keep this during cleanup');
+    await tester.pumpAndSettle();
+    expect(stored?.title, 'Keep this during cleanup');
+    await tester.tap(find.text('Task'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('The draft could not be updated. Your text is still here.'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+      stored?.title,
+    );
+
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    allowCleanup = true;
+    await tester.tap(find.text('Discard capture'));
+    await tester.pumpAndSettle();
+    expect(stored, isNull);
+    expect(find.byType(QuickCapture), findsNothing);
+  });
 
   for (final (size, scale, keyboardInset) in [
     (const Size(320, 568), 1.0, 0.0),
@@ -166,6 +238,8 @@ Future<_CaptureResult> _setup(
   Size size = const Size(390, 844),
   double textScale = 1,
   bool includeTools = false,
+  Future<String?> Function(Object)? onSave,
+  Future<bool> Function(NoteItem?)? onNoteDraftChanged,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -193,6 +267,8 @@ Future<_CaptureResult> _setup(
                     noteToSelf: noteToSelf,
                     allowVoice: includeTools,
                     allowReview: includeTools,
+                    onSave: onSave,
+                    onNoteDraftChanged: onNoteDraftChanged,
                   ),
                 );
               },

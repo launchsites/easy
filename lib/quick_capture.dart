@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +28,8 @@ class QuickCapture extends StatefulWidget {
     this.allowReview = false,
     this.allowVoice = false,
     this.categories = const {},
+    this.onSave,
+    this.onNoteDraftChanged,
     super.key,
   });
 
@@ -36,6 +42,12 @@ class QuickCapture extends StatefulWidget {
   final bool allowReview;
   final bool allowVoice;
   final Map<String, String> categories;
+
+  /// Returns a visible error while keeping the capture open, or null when saved.
+  final Future<String?> Function(Object record)? onSave;
+
+  /// Checkpoints a draft with the same identity as the eventual captured note.
+  final Future<bool> Function(NoteItem? draft)? onNoteDraftChanged;
 
   @override
   State<QuickCapture> createState() => _QuickCaptureState();
@@ -53,12 +65,19 @@ class _QuickCaptureState extends State<QuickCapture> {
   final _text = TextEditingController();
   final _focus = FocusNode();
   final _openedAt = DateTime.now();
+  late final _recordId = _newCaptureId();
   late RecordKind _kind = widget.noteToSelf ? RecordKind.note : widget.kind;
   _CaptureStep _step = _CaptureStep.text;
   _EventDraft? _event;
   String? _error;
   String _eventText = '';
   bool _finished = false;
+  bool _saving = false;
+  bool _closing = false;
+  bool _confirmDiscard = false;
+  String? _saveError;
+  Object? _pendingRecord;
+  Future<bool>? _noteCheckpoint;
   String? _selectedCategory;
   bool _categoryChosen = false;
 
@@ -98,19 +117,73 @@ class _QuickCaptureState extends State<QuickCapture> {
   }
 
   void _changeKind(RecordKind kind) {
-    if (_kind == kind) return;
+    if (_kind == kind || _busy) return;
+    final leavingNote = _kind == RecordKind.note;
     setState(() {
       if (_step != _CaptureStep.text) _restoreEventText();
       _kind = kind;
-      _error = null;
+      _clearSubmission();
     });
+    _checkpointNote(leavingNote: leavingNote);
     _focus.requestFocus();
+  }
+
+  bool get _busy => _saving || _closing;
+
+  bool get _hasNoteDraft =>
+      widget.onNoteDraftChanged != null &&
+      _kind == RecordKind.note &&
+      _text.text.trim().isNotEmpty;
+
+  void _clearSubmission() {
+    _pendingRecord = null;
+    _saveError = null;
+    _error = null;
+  }
+
+  NoteItem _note(String input) {
+    final split = input.indexOf('\n');
+    return NoteItem(
+      id: _recordId,
+      title: split < 0 ? input : input.substring(0, split).trim(),
+      body: split < 0 ? '' : input.substring(split + 1).trim(),
+      updated: DateTime.now(),
+      category: _noteCategory,
+      noteToSelf: widget.noteToSelf,
+    );
+  }
+
+  Future<bool> _writeNoteDraft(NoteItem? note) async {
+    try {
+      return await widget.onNoteDraftChanged?.call(note) ?? true;
+    } on Object {
+      return false;
+    }
+  }
+
+  void _checkpointNote({bool leavingNote = false}) {
+    if (widget.onNoteDraftChanged == null ||
+        (_kind != RecordKind.note && !leavingNote)) {
+      return;
+    }
+    final text = _text.text.trim();
+    _noteCheckpoint = _writeNoteDraft(
+      _kind == RecordKind.note && text.isNotEmpty ? _note(text) : null,
+    );
+  }
+
+  void _textChanged(String _) {
+    setState(() {
+      _clearSubmission();
+      if (_step == _CaptureStep.text) _event = null;
+    });
+    _checkpointNote();
   }
 
   void _restoreEventText() {
     _step = _CaptureStep.text;
     _event = null;
-    _error = null;
+    _clearSubmission();
     _text.value = TextEditingValue(
       text: _eventText,
       selection: TextSelection.collapsed(offset: _eventText.length),
@@ -126,14 +199,123 @@ class _QuickCaptureState extends State<QuickCapture> {
     _focus.requestFocus();
   }
 
-  void _finish(Object record) {
-    if (_finished) return;
+  void _pop([Object? result]) {
     _finished = true;
-    Navigator.of(context).pop(record);
+    Navigator.of(context).pop(result);
+  }
+
+  void _finish(Object record) {
+    if (_finished || _busy) return;
+    final save = widget.onSave;
+    if (save == null ||
+        record is CaptureReviewRequest ||
+        record is VoiceCaptureRequest) {
+      _pop(record);
+    } else {
+      unawaited(_save(record, save));
+    }
+  }
+
+  Future<void> _save(
+    Object record,
+    Future<String?> Function(Object) save,
+  ) async {
+    setState(() {
+      _saving = true;
+      _pendingRecord = record;
+      _saveError = null;
+    });
+    String? failure;
+    try {
+      failure = await save(record);
+    } on Object {
+      failure = 'The capture could not be saved. Your text is still here.';
+    }
+    if (!mounted) return;
+    if (failure != null) {
+      setState(() {
+        _saveError = failure;
+        _saving = false;
+        _confirmDiscard = true;
+      });
+      _focus.requestFocus();
+      return;
+    }
+    if (record is NoteItem) await _writeNoteDraft(null);
+    if (mounted) _pop(record);
+  }
+
+  Future<void> _requestClose() async {
+    if (_finished || _busy) return;
+    if (!_confirmDiscard && _noteCheckpoint == null) {
+      _pop();
+      return;
+    }
+    setState(() => _closing = true);
+    if (!_confirmDiscard) {
+      var saved = await _noteCheckpoint ?? true;
+      if (!saved && mounted) {
+        saved = await _writeNoteDraft(
+          _hasNoteDraft ? _note(_text.text.trim()) : null,
+        );
+      }
+      if (!mounted) return;
+      if (saved) {
+        _pop();
+      } else {
+        setState(() {
+          _closing = false;
+          _confirmDiscard = true;
+          _saveError =
+              'The draft could not be updated. Your text is still here.';
+        });
+      }
+      return;
+    }
+    final discarded = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        scrollable: true,
+        title: const Text('Discard this capture?'),
+        content: const Text(
+          'These changes have not been added to your workspace.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep editing'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Discard capture'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (discarded == true) {
+      final cleared = _noteCheckpoint == null || await _writeNoteDraft(null);
+      if (!mounted) return;
+      if (cleared) {
+        _pop();
+      } else {
+        setState(() {
+          _closing = false;
+          _saveError = 'The saved draft could not be cleared. Try again.';
+        });
+      }
+    } else {
+      setState(() => _closing = false);
+      _focus.requestFocus();
+    }
   }
 
   void _submit() {
-    if (_finished) return;
+    if (_finished || _busy) return;
+    if (_pendingRecord case final pending?) {
+      _finish(pending);
+      return;
+    }
     final input = _text.text.trim();
     if (_step != _CaptureStep.text) {
       _submitEventAnswer(input);
@@ -143,8 +325,6 @@ class _QuickCaptureState extends State<QuickCapture> {
       _setError('Enter a ${_kind.name}.');
       return;
     }
-    final now = DateTime.now();
-    final id = now.microsecondsSinceEpoch.toString();
     switch (_kind) {
       case RecordKind.task:
         final task = _parseTask(input);
@@ -158,7 +338,7 @@ class _QuickCaptureState extends State<QuickCapture> {
         }
         _finish(
           TaskItem(
-            id: id,
+            id: _recordId,
             title: task.title,
             category: _category,
             date: task.dueDate ?? widget.initialTaskDate,
@@ -181,17 +361,7 @@ class _QuickCaptureState extends State<QuickCapture> {
         _event = _EventDraft(parsed);
         _advanceEvent();
       case RecordKind.note:
-        final breakAt = input.indexOf('\n');
-        _finish(
-          NoteItem(
-            id: id,
-            title: breakAt < 0 ? input : input.substring(0, breakAt).trim(),
-            body: breakAt < 0 ? '' : input.substring(breakAt + 1).trim(),
-            updated: now,
-            category: _noteCategory,
-            noteToSelf: widget.noteToSelf,
-          ),
-        );
+        _finish(_note(input));
     }
   }
 
@@ -240,11 +410,13 @@ class _QuickCaptureState extends State<QuickCapture> {
   }
 
   void _useAllDay() {
+    if (_busy) return;
     _event!.allDay = true;
     _advanceEvent();
   }
 
   void _useHour() {
+    if (_busy) return;
     final event = _event!;
     event.end = event.start!.add(const Duration(hours: 1));
     _advanceEvent();
@@ -262,7 +434,7 @@ class _QuickCaptureState extends State<QuickCapture> {
     }
     _finish(
       CalendarEvent(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        id: _recordId,
         title: event.title,
         start: event.allDay ? event.date : event.start!,
         end: event.allDay ? DateUtils.addDaysToDate(event.date, 1) : event.end!,
@@ -330,7 +502,7 @@ class _QuickCaptureState extends State<QuickCapture> {
           Semantics(
             selected: _kind == option.key,
             child: TextButton(
-              onPressed: () => _changeKind(option.key),
+              onPressed: _busy ? null : () => _changeKind(option.key),
               style: TextButton.styleFrom(
                 foregroundColor: _kind == option.key ? accent : muted,
                 backgroundColor: _kind == option.key ? softAccent : null,
@@ -363,7 +535,7 @@ class _QuickCaptureState extends State<QuickCapture> {
     Widget button(VoidCallback onPressed) => Tooltip(
       message: 'Choose category',
       child: TextButton.icon(
-        onPressed: onPressed,
+        onPressed: _busy ? null : onPressed,
         icon: const Icon(Icons.expand_more_rounded, size: 16),
         iconAlignment: IconAlignment.end,
         label: Text(label, overflow: TextOverflow.ellipsis),
@@ -411,10 +583,13 @@ class _QuickCaptureState extends State<QuickCapture> {
   }
 
   void _chooseCategory(String? category) {
+    if (_busy) return;
     setState(() {
       _categoryChosen = true;
       _selectedCategory = category?.isEmpty == true ? null : category;
+      _clearSubmission();
     });
+    _checkpointNote();
     _focus.requestFocus();
   }
 
@@ -425,6 +600,7 @@ class _QuickCaptureState extends State<QuickCapture> {
       controller: _text,
       focusNode: _focus,
       autofocus: true,
+      readOnly: _busy,
       maxLines: multiline ? 4 : 1,
       minLines: 1,
       textInputAction: multiline
@@ -437,7 +613,7 @@ class _QuickCaptureState extends State<QuickCapture> {
       autocorrect: _step == _CaptureStep.text,
       onEditingComplete: () {},
       onFieldSubmitted: multiline ? null : (_) => _submit(),
-      onChanged: (_) => setState(() => _error = null),
+      onChanged: _textChanged,
       style: const TextStyle(color: ink, fontSize: 16),
       decoration: InputDecoration(
         labelText: _label,
@@ -460,22 +636,29 @@ class _QuickCaptureState extends State<QuickCapture> {
         ),
         suffixIcon: Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(4, 5, 5, 5),
-          child: IconButton.filled(
-            tooltip: action,
-            style: IconButton.styleFrom(
-              backgroundColor: accent,
-              foregroundColor: Colors.white,
-              minimumSize: const Size.square(44),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(9),
+          child: Semantics(
+            label: action,
+            button: true,
+            enabled: !_busy,
+            excludeSemantics: true,
+            onTap: _busy ? null : _submit,
+            child: IconButton.filled(
+              tooltip: action,
+              style: IconButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.square(44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
               ),
-            ),
-            onPressed: _submit,
-            icon: Icon(
-              action == 'Next'
-                  ? Icons.arrow_forward_rounded
-                  : Icons.arrow_upward_rounded,
-              size: 20,
+              onPressed: _busy ? null : _submit,
+              icon: Icon(
+                action == 'Next'
+                    ? Icons.arrow_forward_rounded
+                    : Icons.arrow_upward_rounded,
+                size: 20,
+              ),
             ),
           ),
         ),
@@ -487,11 +670,11 @@ class _QuickCaptureState extends State<QuickCapture> {
     return switch (_step) {
       _CaptureStep.text => null,
       _CaptureStep.start => TextButton(
-        onPressed: _useAllDay,
+        onPressed: _busy ? null : _useAllDay,
         child: const Text('All day'),
       ),
       _CaptureStep.end => TextButton(
-        onPressed: _useHour,
+        onPressed: _busy ? null : _useHour,
         child: const Text('Use 1 hour'),
       ),
     };
@@ -524,7 +707,7 @@ class _QuickCaptureState extends State<QuickCapture> {
     final parsedTitle = event?.title ?? task?.title;
     final showTitle =
         parsedTitle != null && parsedTitle.isNotEmpty && parsedTitle != input;
-    final action =
+    final submitAction =
         _kind == RecordKind.event &&
             switch (_step) {
               _CaptureStep.text =>
@@ -537,6 +720,9 @@ class _QuickCaptureState extends State<QuickCapture> {
             }
         ? 'Next'
         : 'Add ${_kind.name}';
+    final action = _pendingRecord != null && _saveError != null
+        ? 'Retry saving capture'
+        : submitAction;
     final stepShortcut = _stepShortcut();
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
@@ -544,23 +730,27 @@ class _QuickCaptureState extends State<QuickCapture> {
         if (widget.allowVoice && _step == _CaptureStep.text)
           IconButton(
             tooltip: 'Record voice',
-            onPressed: () => _finish(VoiceCaptureRequest(_text.text)),
+            onPressed: _busy
+                ? null
+                : () => _finish(VoiceCaptureRequest(_text.text)),
             icon: const Icon(Icons.mic_none_rounded, color: muted),
           ),
         if (widget.allowReview && _step == _CaptureStep.text)
           IconButton(
             tooltip: 'Open capture review',
-            onPressed: () => _finish(CaptureReviewRequest(_text.text)),
+            onPressed: _busy
+                ? null
+                : () => _finish(CaptureReviewRequest(_text.text)),
             icon: const Icon(Icons.playlist_add_rounded, color: muted),
           ),
         IconButton(
           tooltip: 'Close',
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _busy ? null : _requestClose,
           icon: const Icon(Icons.close_rounded, color: muted, size: 19),
         ),
       ],
     );
-    return AnimatedPadding(
+    final content = AnimatedPadding(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 160),
@@ -582,6 +772,8 @@ class _QuickCaptureState extends State<QuickCapture> {
               constraints: const BoxConstraints(maxWidth: 525),
               child: CallbackShortcuts(
                 bindings: {
+                  const SingleActivator(LogicalKeyboardKey.escape):
+                      _requestClose,
                   const SingleActivator(
                     LogicalKeyboardKey.enter,
                     control: true,
@@ -626,6 +818,13 @@ class _QuickCaptureState extends State<QuickCapture> {
                         ),
                       const SizedBox(height: 9),
                       _bar(action),
+                      if (_saving) ...[
+                        const SizedBox(height: 7),
+                        const LinearProgressIndicator(
+                          semanticsLabel: 'Saving capture',
+                          minHeight: 2,
+                        ),
+                      ],
                       if (input.isNotEmpty || event != null) ...[
                         const SizedBox(height: 9),
                         if (showTitle)
@@ -651,7 +850,7 @@ class _QuickCaptureState extends State<QuickCapture> {
                           ],
                         ),
                       ],
-                      if (_error case final error?) ...[
+                      if ((_saveError ?? _error) case final error?) ...[
                         const SizedBox(height: 8),
                         Semantics(
                           liveRegion: true,
@@ -669,10 +868,12 @@ class _QuickCaptureState extends State<QuickCapture> {
                           alignment: WrapAlignment.spaceBetween,
                           children: [
                             TextButton(
-                              onPressed: () {
-                                setState(_restoreEventText);
-                                _focus.requestFocus();
-                              },
+                              onPressed: _busy
+                                  ? null
+                                  : () {
+                                      setState(_restoreEventText);
+                                      _focus.requestFocus();
+                                    },
                               child: const Text('Edit event text'),
                             ),
                             stepShortcut,
@@ -687,7 +888,20 @@ class _QuickCaptureState extends State<QuickCapture> {
         ),
       ),
     );
+    return PopScope<Object?>(
+      canPop: !_busy && !_confirmDiscard && _noteCheckpoint == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_busy) unawaited(_requestClose());
+      },
+      child: content,
+    );
   }
+}
+
+String _newCaptureId() {
+  final random = Random.secure();
+  final bytes = List.generate(18, (_) => random.nextInt(256));
+  return 'capture-${base64UrlEncode(bytes)}';
 }
 
 class _EventDraft {
