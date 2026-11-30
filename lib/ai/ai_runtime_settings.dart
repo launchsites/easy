@@ -12,12 +12,9 @@ enum AiRuntimeHost {
   browser;
 
   bool get supportsLocal => this == native;
-  bool get supportsMedia => this == native;
 
   bool permits(AiRuntimeSettings settings) =>
-      (supportsLocal || settings.route != AiRoute.local) &&
-      (supportsMedia ||
-          (!settings.allowMealVision && !settings.allowCloudTranscription));
+      supportsLocal || settings.route != AiRoute.local;
 }
 
 abstract interface class AiWritableCredentialVault

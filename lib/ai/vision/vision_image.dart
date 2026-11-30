@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import '../../storage/src/attachment_contracts.dart' show AttachmentLimits;
 import 'vision_image_stub.dart'
+    if (dart.library.js_interop) 'vision_image_web.dart'
     if (dart.library.ui) 'vision_image_flutter.dart'
     as platform;
 
@@ -17,6 +18,7 @@ final class AiVisionImage {
   static const mimeType = 'image/png';
   static const maxEdge = 640;
   static const maxBytes = 384 * 1024;
+  static const maxSourcePixels = 50000000;
 
   final Uint8List bytes;
   final int width;

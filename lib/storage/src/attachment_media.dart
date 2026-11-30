@@ -3,17 +3,28 @@ import 'dart:typed_data';
 
 import 'attachment_contracts.dart';
 
-AttachmentFormat inspectAttachmentBytes(Uint8List bytes) =>
-    inspectAttachmentContent(
-      bytes.length,
-      (offset, count) => Uint8List.sublistView(bytes, offset, offset + count),
-    );
+const _defaultPhotoPixels = 64 * 1024 * 1024;
+
+final class AttachmentPhotoTooLarge extends FormatException {
+  const AttachmentPhotoTooLarge()
+    : super('The image dimensions are outside the supported range.');
+}
+
+AttachmentFormat inspectAttachmentBytes(
+  Uint8List bytes, {
+  int maxPhotoPixels = _defaultPhotoPixels,
+}) => inspectAttachmentContent(
+  bytes.length,
+  (offset, count) => Uint8List.sublistView(bytes, offset, offset + count),
+  maxPhotoPixels: maxPhotoPixels,
+);
 
 AttachmentFormat inspectAttachmentContent(
   int length,
-  Uint8List Function(int offset, int count) read,
-) {
-  final probe = _Probe(read, length);
+  Uint8List Function(int offset, int count) read, {
+  int maxPhotoPixels = _defaultPhotoPixels,
+}) {
+  final probe = _Probe(read, length, maxPhotoPixels);
   final first = probe.read(0, min(length, 12));
   if (_matches(first, const [0xff, 0xd8, 0xff])) {
     _checkJpeg(probe);
@@ -70,10 +81,11 @@ void checkAttachmentType(
 }
 
 class _Probe {
-  _Probe(this.readRange, this.length);
+  _Probe(this.readRange, this.length, this.maxPhotoPixels);
 
   final Uint8List Function(int offset, int count) readRange;
   final int length;
+  final int maxPhotoPixels;
   int _remainingBoxes = 4096;
 
   Uint8List read(int offset, int count) {
@@ -85,6 +97,17 @@ class _Probe {
       throw const FormatException('The media file ended unexpectedly.');
     }
     return result;
+  }
+
+  void checkImageDimensions(int width, int height) {
+    if (width <= 0 || height <= 0) {
+      throw const FormatException(
+        'The image dimensions are outside the supported range.',
+      );
+    }
+    if (width > maxPhotoPixels ~/ height) {
+      throw const AttachmentPhotoTooLarge();
+    }
   }
 
   Iterable<_Box> boxes(int start, int end) sync* {
@@ -153,7 +176,7 @@ void _checkJpeg(_Probe probe) {
       if (size < 8) break;
       final height = header[offset + 3] * 256 + header[offset + 4];
       final width = header[offset + 5] * 256 + header[offset + 6];
-      _checkImageDimensions(width, height);
+      probe.checkImageDimensions(width, height);
       return;
     }
     offset += size;
@@ -174,16 +197,7 @@ void _checkPng(_Probe probe) {
       ])) {
     throw const FormatException('Invalid PNG container.');
   }
-  _checkImageDimensions(data.getUint32(8), data.getUint32(12));
-}
-
-void _checkImageDimensions(int width, int height) {
-  const pixelLimit = 64 * 1024 * 1024;
-  if (width <= 0 || height <= 0 || width > pixelLimit ~/ height) {
-    throw const FormatException(
-      'The image dimensions are outside the supported range.',
-    );
-  }
+  probe.checkImageDimensions(data.getUint32(8), data.getUint32(12));
 }
 
 void _checkWave(_Probe probe, Uint8List first) {
@@ -291,7 +305,7 @@ void _checkHeic(_Probe probe, List<_Box> top) {
           final dimensions = ByteData.sublistView(
             probe.read(image.payload + 4, 8),
           );
-          _checkImageDimensions(
+          probe.checkImageDimensions(
             dimensions.getUint32(0),
             dimensions.getUint32(4),
           );

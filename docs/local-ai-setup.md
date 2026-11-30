@@ -66,11 +66,13 @@ In **AI assistance**, select **API** and configure an OpenAI-compatible HTTPS ba
 
 After saving a recording, select **Transcribe with API** and review the endpoint, model, audio duration and charge allowance. The resulting text stays in the recording draft until you review and add any tasks, notes or events. A configured local transcriber remains available from the same draft. Both use the saved recording, so you can play it first or type a transcript yourself. Only the chosen recording's WAV and model request fields go to the API. The test fixtures exercised these checks with a mock provider.
 
-## Browser text gateway
+## Browser gateway
 
 The browser starts in **Offline** mode. For text capture, task breakdown and duration estimates, enter the base URL of an HTTPS gateway you control in **AI assistance**. Easy appends `/chat/completions`. The gateway needs a compatible chat JSON contract and should allow the app's exact origin to make `POST` requests with `Authorization` and `Content-Type` headers. Set the model name, GBP rates, and monthly limit for that gateway. Use a short-lived token your gateway issued. Keep the upstream provider's private key and authoritative billing limits on your gateway.
 
-Easy keeps the token in memory for the current tab and discards it when the tab reloads, the gateway changes or you switch to Offline. The gateway settings and GBP ledger persist in the browser on that origin. Browser requests omit cookies and referrer, skip the browser cache, and stop at redirects. Review still shows the gateway, model, fields and quote before an interactive request. Automatic foreground estimates require separate approval and pause until the tab has a token. Local inference and provider photo and voice analysis are available through the installed app.
+Easy keeps the token in memory for the current tab and discards it when the tab reloads, the gateway changes or you switch to Offline. The gateway settings and GBP ledger persist in the browser on that origin. Browser requests omit cookies and referrer, skip the browser cache, and stop at redirects. Review still shows the gateway, model, fields and quote before an interactive request. Automatic foreground estimates require separate approval and pause until the tab has a token. Use the installed app for Local models.
+
+If the browser can open Easy's attachment storage, you can enable **Meal photo suggestions** and **Cloud transcription** for the same gateway. The configured chat model must accept image input for photo review. The audio model uses `/audio/transcriptions` and shares the session token. Easy prepares the photo's first frame as a bounded PNG and shows that derivative before any upload. Cloud transcription sends one chosen saved WAV after confirmation. The browser cancels an in-progress request when the app leaves the foreground and preserves its allowance accounting. Originals stay in browser storage. Browser image decoding depends on the browser's supported photo formats. [Chromium TLS fixture](../tool/benchmark/browser_ai_media_gateway.py)
 
 ## Suggest subtasks
 

@@ -141,11 +141,15 @@ class AiRuntime extends ChangeNotifier {
     required this._read,
     required this._compareAndSwap,
     AiRuntimeHost host = AiRuntimeHost.native,
+    bool? mediaAttachmentsAvailable,
     AiWritableCredentialVault? vault,
     http.Client? transport,
     DateTime Function()? clock,
     this._foreground = true,
   }) : host = kIsWeb ? AiRuntimeHost.browser : host,
+       supportsMedia =
+           mediaAttachmentsAvailable ??
+           (!kIsWeb && host == AiRuntimeHost.native),
        _vault = kIsWeb || host == AiRuntimeHost.browser
            ? AiSessionCredentialVault()
            : vault ?? AiSessionCredentialVault(),
@@ -156,6 +160,7 @@ class AiRuntime extends ChangeNotifier {
   final AiRuntimeRead _read;
   final AiRuntimeCompareAndSwap _compareAndSwap;
   final AiRuntimeHost host;
+  final bool supportsMedia;
   final AiWritableCredentialVault _vault;
   final http.Client _transport;
   final bool _ownsTransport;
@@ -189,14 +194,12 @@ class AiRuntime extends ChangeNotifier {
   bool get storageReady => _storageReady;
   bool get persistentVault => _vault.persistent;
   bool get canRunMealVision =>
-      host.supportsMedia &&
+      supportsMedia &&
       _storageReady &&
       _settings.allowMealVision &&
       _settings.provider != null;
   bool get canTranscribeVoiceInCloud =>
-      host.supportsMedia &&
-      _storageReady &&
-      _settings.cloudVoiceProvider != null;
+      supportsMedia && _storageReady && _settings.cloudVoiceProvider != null;
   List<AiPendingEstimate> get pendingEstimates => _enrichment.pending;
 
   bool get automaticEstimateOpportunity {
@@ -356,6 +359,10 @@ class AiRuntime extends ChangeNotifier {
     final reference = next.apiCredentialReference;
     if (!next.valid ||
         !host.permits(next) ||
+        (!supportsMedia &&
+            ((next.allowMealVision && !_settings.allowMealVision) ||
+                (next.allowCloudTranscription &&
+                    !_settings.allowCloudTranscription))) ||
         (host == AiRuntimeHost.browser &&
             apiKey != null &&
             next.route != AiRoute.api) ||
@@ -591,7 +598,14 @@ class AiRuntime extends ChangeNotifier {
     required AiVisionImage image,
     required AiRevisionLookup currentRevision,
     required Future<bool> Function(MealVisionTransmission preview) authorize,
-  }) {
+  }) async {
+    if (!supportsMedia) {
+      return AiRuntimeOutcome._(
+        status: AiRunStatus.blocked,
+        source: settings.route,
+        message: 'This device cannot open saved photos for analysis.',
+      );
+    }
     final random = Random.secure();
     final requestId = base64Url
         .encode(List.generate(16, (_) => random.nextInt(256)))
@@ -610,7 +624,7 @@ class AiRuntime extends ChangeNotifier {
       work: AiWorkKind.interactive,
       fallback: () => null,
       payload: (_) => {'requestId': requestId},
-      routeBlock: (settings) => host.supportsMedia && settings.allowMealVision
+      routeBlock: (settings) => settings.allowMealVision
           ? null
           : 'Enable meal photo suggestions in AI settings.',
       execute: (config, claim, settings, _) => _provider.mealVision(
@@ -632,11 +646,11 @@ class AiRuntime extends ChangeNotifier {
     required AiRevisionLookup currentRevision,
     required Future<bool> Function(AiVoiceTranscriptionPreview) authorize,
   }) async {
-    if (!host.supportsMedia) {
+    if (!supportsMedia) {
       return AiRuntimeOutcome._(
         status: AiRunStatus.blocked,
         source: settings.route,
-        message: 'Cloud transcription is available in the installed app.',
+        message: 'This device cannot open saved recordings for transcription.',
       );
     }
     final recording = AiVoiceRecording.tryRead(wave);

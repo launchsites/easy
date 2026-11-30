@@ -17,7 +17,7 @@ Future<({Uint8List bytes, int width, int height})> encodeVisionPixels(
     if (width < 1 || height < 1) {
       throw const AiVisionImageException(AiVisionImageFailure.invalidImage);
     }
-    if (height > 50000000 ~/ width) {
+    if (height > AiVisionImage.maxSourcePixels ~/ width) {
       throw const AiVisionImageException(AiVisionImageFailure.sourceTooLarge);
     }
     final originalEdge = math.max(width, height);

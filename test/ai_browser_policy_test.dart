@@ -11,6 +11,31 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   test(
+    'browser media availability gates jobs without erasing saved settings',
+    () async {
+      final account = _State();
+      final active = account.open(media: true);
+      final options = _gateway(photo: true, voice: true);
+      expect(
+        await active.saveSettings(options, apiKey: _token),
+        AiSettingsSaveStatus.saved,
+      );
+      expect(active.canRunMealVision, isTrue);
+      expect(active.canTranscribeVoiceInCloud, isTrue);
+
+      final inactive = account.open();
+      expect(await inactive.load(), isTrue);
+      expect(inactive.settings.route, AiRoute.api);
+      expect(inactive.settings.allowMealVision, isTrue);
+      expect(inactive.settings.allowCloudTranscription, isTrue);
+      expect(inactive.canRunMealVision, isFalse);
+      expect(inactive.canTranscribeVoiceInCloud, isFalse);
+      expect(await inactive.hasApiKey(), isFalse);
+      expect(account.posts, 0);
+    },
+  );
+
+  test(
     'two approved browser tabs cannot spend the same one-call allowance',
     () async {
       final account = _State();
@@ -184,11 +209,16 @@ void main() {
     expect(url.decoration!.hintText, isNull);
     expect(token.controller!.text, isEmpty);
     expect(token.obscureText, isTrue);
+    expect(token.autofillHints, isNull);
+    expect(token.keyboardType, TextInputType.visiblePassword);
+    await tester.enterText(find.byWidget(token), _token);
     await tester.drag(find.byType(ListView), const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(find.text('Meal photo suggestions'), findsNothing);
     expect(find.text('Cloud transcription'), findsNothing);
     expect(find.text('Suggest durations'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    expect(token.controller!.text, isEmpty);
   });
 }
 
@@ -233,9 +263,10 @@ class _State {
   int vaultWrites = 0;
   int posts = 0;
 
-  AiRuntime open() {
+  AiRuntime open({bool media = false}) {
     final runtime = AiRuntime(
       host: AiRuntimeHost.browser,
+      mediaAttachmentsAvailable: media,
       read: () async => stored,
       compareAndSwap: (expected, value) async {
         if ((stored?.revision ?? 0) != expected) return null;

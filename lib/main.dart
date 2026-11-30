@@ -1273,6 +1273,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       final runtime = AiRuntime(
         host: kIsWeb ? AiRuntimeHost.browser : AiRuntimeHost.native,
+        mediaAttachmentsAvailable: platformMediaAttachmentsAvailable,
         read: state.read,
         compareAndSwap: state.compareAndSwap,
         vault: vault,

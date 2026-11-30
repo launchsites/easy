@@ -198,6 +198,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   @override
   void dispose() {
     _runtime.removeListener(_changed);
+    _apiKey.clear();
     for (final field in [
       _apiUrl,
       _apiModel,
@@ -280,7 +281,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
     final prior = _runtime.settings;
     final paid = _route == AiRoute.api;
     final local = _route == AiRoute.local;
-    final media = _runtime.host.supportsMedia;
+    final media = _runtime.supportsMedia;
     final browser = _runtime.host == AiRuntimeHost.browser;
     final cap = parsePoundsMicros(_cap.text);
     final inputRate = paid
@@ -322,11 +323,13 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       );
       return;
     }
-    final cloudVoice = paid && media && _cloudTranscription;
-    final voiceCost = cloudVoice
+    final cloudVoice =
+        paid && (media ? _cloudTranscription : prior.allowCloudTranscription);
+    final voiceCost = cloudVoice && media
         ? parsePoundsMicros(_voiceCost.text)
         : prior.cloudTranscriptionMaxMicros;
     if (cloudVoice &&
+        media &&
         (_voiceModel.text.trim().isEmpty ||
             voiceCost == null ||
             voiceCost <= 0)) {
@@ -355,7 +358,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       allowEstimates: _estimates,
       automaticEstimates: _automatic,
       adaptiveEstimatePacing: _automatic && _adaptive,
-      allowMealVision: media && _mealVision,
+      allowMealVision: media ? _mealVision : paid && prior.allowMealVision,
       imageInputTokenCeiling: imageCeiling,
       allowCloudTranscription: cloudVoice,
       cloudTranscriptionModel: paid
@@ -369,6 +372,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       _error = null;
     });
     final key = paid && _apiKey.text.isNotEmpty ? _apiKey.text : null;
+    _apiKey.clear();
     final status = await _runtime.saveSettings(
       next,
       apiKey: key,
@@ -376,7 +380,6 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
           mounted && await showAiAutomaticDialog(context, preview),
     );
     if (!mounted) return;
-    _apiKey.clear();
     final hasKey = await _runtime.hasApiKey();
     if (!mounted) return;
     setState(() {
@@ -499,7 +502,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
     final api = _route == AiRoute.api;
     final local = _route == AiRoute.local;
     final browser = _runtime.host == AiRuntimeHost.browser;
-    final media = _runtime.host.supportsMedia;
+    final media = _runtime.supportsMedia;
     final existingKey =
         _hasKey && _apiUrl.text.trim() == _runtime.settings.apiBaseUrl;
     return ListView(
@@ -583,6 +586,8 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
           const SizedBox(height: 10),
           TextField(
             controller: _apiKey,
+            autofillHints: null,
+            keyboardType: TextInputType.visiblePassword,
             obscureText: true,
             autocorrect: false,
             enableSuggestions: false,
