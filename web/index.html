@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -18,19 +18,8 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="A local workspace for your calendar, tasks and notes.">
-
-  <!--
-    Uncomment the tag below to lay the app out underneath the parts of the
-    screen that the device obstructs, such as a display cutout, the rounded
-    corners of the screen, or a home indicator.
-
-    Without it, the browser keeps the app clear of them, and `SafeArea` and
-    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
-    screen, and it is up to the app to keep its own content out of the way,
-    which is what `SafeArea` is for.
-  -->
-  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -43,16 +32,113 @@
 
   <title>Easy</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    .easy-startup {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      align-content: safe center;
+      justify-items: center;
+      overflow: auto;
+      padding: 1rem;
+      background: #171c18;
+      color: #242922;
+      font: 1rem/1.5 system-ui, sans-serif;
+      text-align: center;
+    }
+
+    .easy-startup:not([hidden]) {
+      display: grid;
+    }
+
+    .easy-startup-panel {
+      box-sizing: border-box;
+      width: min(100%, 22rem);
+      margin: 0;
+      padding: 1.75rem 1rem;
+      border-radius: 1rem;
+      background: #faf9f5;
+    }
+
+    .easy-startup-brand {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 700;
+    }
+
+    #easy-startup-status {
+      margin: 0.25rem 0 0;
+      color: #686d63;
+    }
+
+    #easy-startup-retry {
+      min-height: 44px;
+      margin-top: 1rem;
+      padding: 0 1.25rem;
+      border: 0;
+      border-radius: 0.6875rem;
+      background: #426651;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    #easy-startup-retry:focus-visible {
+      outline: 2px solid #426651;
+      outline-offset: 3px;
+    }
+
+    @media (max-width: 719px) {
+      .easy-startup {
+        background: #faf9f5;
+      }
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <div class="easy-startup" id="easy-startup" hidden>
+    <div class="easy-startup-panel">
+      <p class="easy-startup-brand" id="easy-startup-brand"></p>
+      <p id="easy-startup-status" role="status">Opening your workspace…</p>
+      <button id="easy-startup-retry" type="button" hidden>Retry</button>
+    </div>
+  </div>
+  <noscript>
+    <div class="easy-startup">
+      <p class="easy-startup-panel">Enable JavaScript to open your workspace.</p>
+    </div>
+  </noscript>
+  <script>
+    (() => {
+      const startup = document.getElementById('easy-startup');
+      const status = document.getElementById('easy-startup-status');
+      const retry = document.getElementById('easy-startup-retry');
+      const offerRetry = (message) => {
+        status.textContent = message;
+        retry.hidden = false;
+      };
+      const wait = window.setTimeout(() => {
+        offerRetry('Your workspace is taking longer to open.');
+      }, 20000);
+      const onBootstrapError = (event) => {
+        if (event.target.id !== 'easy-startup-bootstrap') return;
+        window.clearTimeout(wait);
+        window.removeEventListener('error', onBootstrapError, true);
+        offerRetry('Your workspace could not start.');
+      };
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
-  <script src="flutter_bootstrap.js" async></script>
+      window.addEventListener('error', onBootstrapError, true);
+      window.addEventListener('flutter-first-frame', () => {
+        window.clearTimeout(wait);
+        window.removeEventListener('error', onBootstrapError, true);
+        startup.remove();
+      }, { once: true });
+      retry.addEventListener('click', () => window.location.reload());
+
+      document.getElementById('easy-startup-brand').textContent = document.title;
+      startup.hidden = false;
+    })();
+  </script>
+  <script id="easy-startup-bootstrap" src="flutter_bootstrap.js" async></script>
 </body>
 </html>
