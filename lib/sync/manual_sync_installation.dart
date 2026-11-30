@@ -15,7 +15,7 @@ typedef _SavedSyncInstallation = ({
   bool legacyPreference,
 });
 
-/// One open route owns a native journal. The installation marker stores
+/// One open route owns a local journal. The installation marker stores
 /// its opaque workspace ID and setup phase. Keys stay in the credential vault.
 final class ManualSyncInstallation {
   ManualSyncInstallation({

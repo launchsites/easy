@@ -1180,13 +1180,12 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                     subtitle: 'Export or preview a workspace backup',
                     onTap: _openBackups,
                   ),
-                  if (!kIsWeb)
-                    SettingsItem(
-                      icon: Icons.devices_other_outlined,
-                      title: 'Manual sync',
-                      subtitle: 'Pair devices and exchange encrypted files',
-                      onTap: _openManualSync,
-                    ),
+                  SettingsItem(
+                    icon: Icons.devices_other_outlined,
+                    title: 'Manual sync',
+                    subtitle: 'Pair devices and exchange encrypted files',
+                    onTap: _openManualSync,
+                  ),
                   if (features.allows(EasyFeature.ai))
                     SettingsItem(
                       icon: Icons.auto_awesome_outlined,

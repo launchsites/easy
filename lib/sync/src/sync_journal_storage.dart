@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 const syncLedgerMaximumRows = 120000;
@@ -9,15 +10,18 @@ typedef SyncLedgerHead = ({int revision, int bytes, Uint8List auth});
 typedef SyncLedgerEntry = ({int revision, Uint8List encrypted});
 
 abstract interface class SyncLedger {
-  SyncLedgerHead? readHead();
-  void initialize(SyncLedgerHead head);
-  List<SyncLedgerEntry> readPage({required int after, required int through});
-  void append({
+  FutureOr<SyncLedgerHead?> readHead();
+  FutureOr<void> initialize(SyncLedgerHead head);
+  FutureOr<List<SyncLedgerEntry>> readPage({
+    required int after,
+    required int through,
+  });
+  FutureOr<void> append({
     required int expectedRevision,
     required SyncLedgerHead head,
     required Uint8List encrypted,
   });
-  void holdRevision(int expectedRevision);
-  void releaseRevision();
-  void close();
+  FutureOr<void> holdRevision(int expectedRevision);
+  FutureOr<void> releaseRevision();
+  FutureOr<void> close();
 }

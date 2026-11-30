@@ -14,6 +14,8 @@ The invitation secret is 32 random bytes. The two ephemeral X25519 keys are boun
 
 On Linux, a passphrase unlocks the local sync vault for the current session. Apple and Android builds use their system credential service. The vault stores the installation identity, journal encryption keys and pair keys. The Linux vault wraps its credential format in the Argon2id and AES-GCM backup envelope. Its writes use a file lock, flushed ciphertext staging, and an atomic rename. Reopening requires the existing vault and journal.
 
+On the web, a passphrase unlocks sync within the current browser profile. Browser sync stores its encrypted vault and journal in that site's IndexedDB. Web Crypto derives a non-extractable AES-GCM session key with PBKDF2-SHA256 at 600,000 iterations. Easy uses the passphrase locally during unlock and holds the session key in memory while sync settings are open. Browser sync requires a secure origin and Web Locks. A fresh browser profile has its own paired device identity. Clearing site data removes the browser's sync keys.
+
 The native installation marker records the workspace ID and setup phase. First enablement takes a profile lock after any passphrase prompt and reads the marker again before creating credentials or a journal. A successful reopen of an older preference marker migrates it to the native marker file.
 
 A journal approval binds the peer's public fingerprint to an immutable key ID. A competing approval can leave its own candidate in protected storage while the committed key remains attached to the active grant. Revocation removes journal permission before cleaning up the vault entry. If vault cleanup fails, the caller can retry while the earlier permission stays revoked. Copies already exported remain with their recipients.
@@ -32,6 +34,10 @@ Each direction uses one bounded bundle file and one bounded progress file, with 
 
 The exchange writes encrypted bundles and progress receipts. It stages each file inside the chosen folder, flushes its contents and publishes it with a same-filesystem rename. Use a filesystem with atomic rename semantics. The journal validates the contents before review, including after a failed or partial external copy. On mobile, transfer a bundle through the manual file controls.
 
+## Exchange in a browser
+
+Use **Settings → Manual sync** to protect this browser's keys, pair a device and open or download encrypted change files. Browser and native pairing use the same tokens and bundle format. As with native transfer, saving a reviewed bundle updates the journal, and applying selected records updates the workspace separately. Concurrent tabs can review the same revision. If another tab saves first, reopen the review before applying it.
+
 ## Validation
 
 ```sh
@@ -39,9 +45,13 @@ flutter test test/sync_pairing_test.dart test/manual_sync_workspace_test.dart \
   test/manual_sync_page_test.dart test/manual_sync_installation_test.dart \
   test/sync_password_vault_test.dart test/sync_password_vault_prompt_test.dart \
   test/sync_journal_test.dart test/workspace_sync_test.dart test/sync_folder_exchange_test.dart
+
+flutter test --platform chrome test/manual_sync_browser_test.dart
 ```
 
 The tests exercise the code exchange, stale and competing approvals, locked-vault recovery, revoke-before-cleanup, ciphertext transfer and directional progress between synthetic native stores, and passphrase file reopening and corruption checks. They also cover phase-by-phase selection, linked records and protected deletions, retry after intervening edits, exact recovery in SQLite and the preference store, and release of the SQLite journal lock after a failed workspace commit. The paired-device and staging widgets run at 320 pixels with 135% text scaling. The system vault adapter is exercised through the plugin's test backend. Platform keychains and in-person token scanning need separate real-device validation.
+
+The Chromium tests exercise pairing and verified transfer between two password-protected browser profiles, stale journal and workspace revisions across independent IndexedDB connections, recovery after a failed projection, passphrase rejection, durable reopening and replay, and rejection of a modified saved journal entry. [Browser sync tests](../test/manual_sync_browser_test.dart)
 
 A native test stages 54 synthetic notes carrying about 1.2 MB of text. The first encrypted file reaches the byte limit before the record-count limit. The receiver rejects a modified file, saves the valid bundle, and both journal owners reopen from their original credentials. An authenticated progress code fetches the next file. The final workspace matches every source note and retains the first page as its recovery point. The test completed in about 13 seconds on the shared Linux host with affinity limited to one logical CPU, excluding Flutter test startup. [Transport test](../test/manual_sync_workspace_test.dart)
 

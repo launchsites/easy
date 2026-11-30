@@ -3,9 +3,11 @@ part of 'main.dart';
 extension _WorkspaceManualSyncActions on _WorkspaceState {
   Future<void> _openManualSync() async {
     final store = _store;
-    if (kIsWeb || store == null || _manualSyncOpen) return;
+    if (store == null || _manualSyncOpen) return;
     _manualSyncOpen = true;
-    final installation = defaultTargetPlatform == TargetPlatform.linux
+    final protectedByPassphrase =
+        kIsWeb || defaultTargetPlatform == TargetPlatform.linux;
+    final installation = protectedByPassphrase
         ? ManualSyncInstallation.withPassphrase(
             preferences: _legacyPreferences,
             unlock: (forSetup) async {
@@ -31,12 +33,17 @@ extension _WorkspaceManualSyncActions on _WorkspaceState {
                   (await Clipboard.getData(Clipboard.kTextPlain))?.text,
               pickBundle: () => _pickFileBytes(SyncEnvelopeCodec.maximumBytes),
               saveBundle: _saveSyncBundle,
-              pickSharedFolder: switch (defaultTargetPlatform) {
-                TargetPlatform.linux ||
-                TargetPlatform.macOS ||
-                TargetPlatform.windows => () => getDirectoryPath(
-                  confirmButtonText: 'Choose exchange folder',
-                ),
+              pickSharedFolder: switch ((kIsWeb, defaultTargetPlatform)) {
+                (true, _) => null,
+                (
+                  false,
+                  TargetPlatform.linux ||
+                      TargetPlatform.macOS ||
+                      TargetPlatform.windows,
+                ) =>
+                  () => getDirectoryPath(
+                    confirmButtonText: 'Choose exchange folder',
+                  ),
                 _ => null,
               },
             ),

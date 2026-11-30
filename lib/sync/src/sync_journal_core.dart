@@ -36,9 +36,9 @@ final class SyncJournalCore implements SyncJournal {
       SyncTrust(workspaceId, approved: [local]),
     );
     try {
-      if (ledger.readHead() == null) {
+      if (await ledger.readHead() == null) {
         if (!createIfMissing) throw _corrupt;
-        ledger.initialize(await core._sealHead(0, 0, Uint8List(32)));
+        await ledger.initialize(await core._sealHead(0, 0, Uint8List(32)));
       }
       await core._refresh();
       return core;
@@ -197,7 +197,7 @@ final class SyncJournalCore implements SyncJournal {
     await _refresh();
     _expect(expectedRevision);
     final lease = syncHex(syncRandomBytes(16));
-    _ledger.holdRevision(expectedRevision);
+    await _ledger.holdRevision(expectedRevision);
     return _projectionLease = lease;
   }
 
@@ -208,7 +208,7 @@ final class SyncJournalCore implements SyncJournal {
         'The workspace review lease has expired.',
       );
     }
-    _ledger.releaseRevision();
+    await _ledger.releaseRevision();
     _projectionLease = null;
   }
 
@@ -430,7 +430,7 @@ final class SyncJournalCore implements SyncJournal {
     }
     if (!_healthy) throw _corrupt;
     try {
-      final head = _ledger.readHead();
+      final head = await _ledger.readHead();
       if (head == null ||
           head.revision < _revision ||
           head.revision > syncLedgerMaximumRows ||
@@ -444,7 +444,10 @@ final class SyncJournalCore implements SyncJournal {
         _headContext(head.revision, head.bytes),
       );
       while (_revision < head.revision) {
-        final rows = _ledger.readPage(after: _revision, through: head.revision);
+        final rows = await _ledger.readPage(
+          after: _revision,
+          through: head.revision,
+        );
         if (rows.isEmpty) throw _corrupt;
         for (final row in rows) {
           if (row.revision != _revision + 1 ||
@@ -548,7 +551,7 @@ final class SyncJournalCore implements SyncJournal {
       _bytes + encrypted.length,
       _digest(encrypted),
     );
-    _ledger.append(
+    await _ledger.append(
       expectedRevision: _revision,
       head: head,
       encrypted: encrypted,
@@ -612,7 +615,7 @@ final class SyncJournalCore implements SyncJournal {
     if (_closed) return;
     _closed = true;
     _key.destroy();
-    _ledger.close();
+    await _ledger.close();
   }
 }
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../ui_theme.dart';
@@ -104,12 +105,12 @@ class _SyncPasswordPromptState extends State<_SyncPasswordPrompt> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            widget.forSetup
-                ? 'Keep this passphrase somewhere safe. You’ll need it to reopen the saved sync vault.'
-                : 'Enter the passphrase used to protect your saved sync keys.',
-            style: contentMetadataStyle,
-          ),
+          Text(switch ((widget.forSetup, kIsWeb)) {
+            (true, true) => 'Keep this passphrase somewhere safe. You’ll need it to reopen sync in this browser. Clearing this site’s data removes its saved sync keys.',
+            (true, false) => 'Keep this passphrase somewhere safe. You’ll need it to reopen the saved sync vault.',
+            (false, _) =>
+              'Enter the passphrase used to protect your saved sync keys.',
+          }, style: contentMetadataStyle),
           const SizedBox(height: 14),
           TextField(
             autofocus: true,
