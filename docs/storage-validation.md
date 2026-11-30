@@ -18,6 +18,8 @@ Browser version history keeps up to 16 prior automatic points and 16 named check
 
 `flutter test --platform chrome test/storage_browser_test.dart` checks concurrent database connections, one-time migration, retained operation IDs and recovery backups, named history, selected note restoration, and transaction rollback in Chromium. [Browser storage tests](../test/storage_browser_test.dart)
 
+Build with `flutter build web --release --no-web-resources-cdn --web-content-hash` to support opening Easy offline after its first online visit. The browser needs a secure origin and time to finish verifying the release files. Only app assets enter the offline cache. Workspace records are stored separately in IndexedDB. Updates become the offline version after all their expected files pass integrity checks. If a download fails, the previous offline version is preserved. [Offline worker tests](../test/easy_offline_worker_test.cjs)
+
 ## Native workspace scale
 
 The scale workload ran on the Linux x86-64 development host on 24 November 2026. The host exposed five logical CPUs and a 16 GiB cgroup memory limit while the app build and other tests were being developed. The fixture held 100,000 tasks, 30,000 events, 50,000 gym sessions, 3,000 notes, and 10,000 opaque meal metadata records. Attachment payload count was zero. The test checked exact workspace JSON after logical export and preview, plus persisted SQLite reopen.
