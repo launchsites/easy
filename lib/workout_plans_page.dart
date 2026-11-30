@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'gym_mode_ui.dart';
+import 'gym_rest_timer.dart';
 import 'ui_theme.dart';
 import 'workout_metrics_ui.dart';
 import 'workout_plan.dart';
@@ -547,6 +548,9 @@ class _WorkoutExerciseEditorState extends State<_WorkoutExerciseEditor> {
   late String _km = _decimalText(widget.exercise?.distanceKm ?? 0);
   late String _incline = _decimalText(widget.exercise?.inclinePercent ?? 0);
   late String _minutes = (widget.exercise?.minutes ?? 0).toString();
+  late Duration _restAfter = Duration(
+    seconds: widget.exercise?.restAfterSeconds ?? 0,
+  );
   late List<WorkoutMetric> _metrics = [...?widget.exercise?.metrics];
   late final List<_SetDraft> _sets = [
     for (final set in widget.exercise?.sets ?? const <WorkoutSet>[])
@@ -606,6 +610,15 @@ class _WorkoutExerciseEditorState extends State<_WorkoutExerciseEditor> {
     });
   }
 
+  Future<void> _editRest() async {
+    final rest = await chooseWorkoutRestPreset(context, current: _restAfter);
+    if (!mounted || rest == null || rest == _restAfter) return;
+    setState(() {
+      _restAfter = rest;
+      _dirty = true;
+    });
+  }
+
   void _markDirty() {
     if (!_dirty) setState(() => _dirty = true);
   }
@@ -626,6 +639,7 @@ class _WorkoutExerciseEditorState extends State<_WorkoutExerciseEditor> {
       distanceKm: cardio ? _parseDecimal(_km) ?? 0 : 0,
       inclinePercent: cardio ? _parseDecimal(_incline) ?? 0 : 0,
       minutes: cardio ? int.tryParse(_minutes.trim()) ?? 0 : 0,
+      restAfterSeconds: _restAfter.inSeconds,
       sets: cardio
           ? const []
           : [for (final draft in _sets) draft.toSet(_weightUnit)],
@@ -695,6 +709,16 @@ class _WorkoutExerciseEditorState extends State<_WorkoutExerciseEditor> {
                 }
               });
             },
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: _editRest,
+              icon: const Icon(Icons.timer_outlined, size: 18),
+              label: Text(
+                'Rest after logging · ${workoutRestLabel(_restAfter)}',
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           if (_kind == WorkoutExerciseKind.cardio)

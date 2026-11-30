@@ -232,12 +232,19 @@ class WorkoutExercise {
     this.distanceKm = 0,
     this.inclinePercent = 0,
     this.minutes = 0,
+    this.restAfterSeconds = 0,
     List<WorkoutSet> sets = const [],
     List<WorkoutMetric> metrics = const [],
   }) : sets = List.unmodifiable(sets),
        metrics = _freezeMetrics(metrics) {
     _requireNonnegative(distanceKm, 'distanceKm');
     _requireNonnegative(minutes, 'minutes');
+    RangeError.checkValueInInterval(
+      restAfterSeconds,
+      0,
+      maximumRestSeconds,
+      'restAfterSeconds',
+    );
     if (!inclinePercent.isFinite) {
       throw ArgumentError.value(
         inclinePercent,
@@ -261,6 +268,10 @@ class WorkoutExercise {
           'inclinePercent',
         ).toDouble(),
         minutes: _readInt(json['minutes'] ?? 0, 'minutes'),
+        restAfterSeconds: _readInt(
+          json['restAfterSeconds'] ?? 0,
+          'restAfterSeconds',
+        ),
         sets: _readList(json, 'sets')
             .map((value) => WorkoutSet.fromJson(_readObject(value, 'sets')))
             .toList(),
@@ -273,8 +284,11 @@ class WorkoutExercise {
   final double distanceKm;
   final double inclinePercent;
   final int minutes;
+  final int restAfterSeconds;
   final List<WorkoutSet> sets;
   final List<WorkoutMetric> metrics;
+
+  static const maximumRestSeconds = 30 * Duration.secondsPerMinute;
 
   WorkoutExercise copyWith({
     String? id,
@@ -283,6 +297,7 @@ class WorkoutExercise {
     double? distanceKm,
     double? inclinePercent,
     int? minutes,
+    int? restAfterSeconds,
     List<WorkoutSet>? sets,
     List<WorkoutMetric>? metrics,
   }) => WorkoutExercise(
@@ -292,6 +307,7 @@ class WorkoutExercise {
     distanceKm: distanceKm ?? this.distanceKm,
     inclinePercent: inclinePercent ?? this.inclinePercent,
     minutes: minutes ?? this.minutes,
+    restAfterSeconds: restAfterSeconds ?? this.restAfterSeconds,
     sets: sets ?? this.sets,
     metrics: metrics ?? this.metrics,
   );
@@ -303,6 +319,7 @@ class WorkoutExercise {
     'distanceKm': distanceKm,
     'inclinePercent': inclinePercent,
     'minutes': minutes,
+    if (restAfterSeconds != 0) 'restAfterSeconds': restAfterSeconds,
     'sets': sets.map((set) => set.toJson()).toList(),
     if (metrics.isNotEmpty)
       'metrics': metrics.map((item) => item.toJson()).toList(),

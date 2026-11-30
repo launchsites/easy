@@ -2,6 +2,21 @@ import 'package:easy/workout_plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('exercise rest is optional, bounded, and survives serialization', () {
+    final original = WorkoutExercise(
+      id: 'bench',
+      name: 'Bench press',
+      kind: WorkoutExerciseKind.strength,
+    );
+    expect(original.toJson().containsKey('restAfterSeconds'), false);
+    expect(WorkoutExercise.fromJson(original.toJson()).restAfterSeconds, 0);
+    final configured = original.copyWith(restAfterSeconds: 90);
+    expect(WorkoutExercise.fromJson(configured.toJson()).restAfterSeconds, 90);
+    expect(configured.copyWith(restAfterSeconds: 0).restAfterSeconds, 0);
+    expect(() => original.copyWith(restAfterSeconds: -1), throwsRangeError);
+    expect(() => original.copyWith(restAfterSeconds: 1801), throwsRangeError);
+  });
+
   group('Workout schedules', () {
     test('a one-off workout occurs only on its local calendar date', () {
       final schedule = WorkoutSchedule(

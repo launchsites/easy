@@ -304,8 +304,39 @@ void main() {
     await tester.tap(find.byTooltip('Save value'));
     await tester.pumpAndSettle();
     expect(snapshot.exercises.last.sets.first.reps, 6);
+    expect(snapshot.restEndsAt, isNull);
 
+    await _tapTooltip(tester, 'Options for Bench press');
+    await tester.tap(find.text('Rest after logging'));
+    await tester.pumpAndSettle();
+    final restChoice = find.widgetWithText(ChoiceChip, '90 sec');
+    await tester.ensureVisible(restChoice);
+    await tester.pump();
+    expect(tester.getSize(restChoice).height, greaterThanOrEqualTo(48));
+    await tester.tap(restChoice.hitTestable());
+    await tester.pumpAndSettle();
+    expect(snapshot.exercises.last.restAfterSeconds, 90);
+    expect(snapshot.plannedExercise('bench')?.restAfterSeconds, 0);
+    expect(snapshot.restEndsAt, isNull);
+    await _tapTooltip(tester, 'Skip Bench press set 1');
+    expect(snapshot.restEndsAt, isNull);
+
+    final loggedAfter = DateTime.now().toUtc();
     await _tapTooltip(tester, 'Mark Bench press set 1 done');
+    final deadline = snapshot.restEndsAt!;
+    expect(
+      deadline.difference(loggedAfter),
+      greaterThanOrEqualTo(const Duration(seconds: 90)),
+    );
+    expect(
+      deadline.difference(DateTime.now().toUtc()),
+      lessThanOrEqualTo(const Duration(seconds: 90)),
+    );
+    final restored = GymSession.decode(snapshot.encode());
+    expect(restored.restEndsAt, deadline);
+    expect(restored.exercises.last.restAfterSeconds, 90);
+    expect(restored.exercises.last.sets.first.reps, 6);
+    expect(restored.progressFor('bench', setId: 'first'), GymProgress.done);
     await _tapTooltip(tester, 'Set 1 options for Bench press');
     await tester.tap(find.text('Move set down'));
     await tester.pumpAndSettle();
@@ -314,6 +345,7 @@ void main() {
       'first',
     ]);
     expect(snapshot.progressFor('bench', setId: 'first'), GymProgress.done);
+    expect(snapshot.restEndsAt, deadline);
     expect(snapshot.plannedExercise('bench')?.sets.map((set) => set.id), [
       'first',
       'second',
@@ -322,6 +354,16 @@ void main() {
 
     tester.view.physicalSize = const Size(568, 320);
     await tester.pumpAndSettle();
+    await _tapTooltip(tester, 'Options for Bench press');
+    await tester.tap(find.text('Rest after logging'));
+    await tester.pumpAndSettle();
+    final turnOff = find.widgetWithText(ChoiceChip, 'Off');
+    await tester.ensureVisible(turnOff);
+    await tester.pump();
+    await tester.tap(turnOff.hitTestable());
+    await tester.pumpAndSettle();
+    expect(snapshot.exercises.last.restAfterSeconds, 0);
+    expect(snapshot.restEndsAt, deadline);
     await _tapTooltip(tester, 'Edit weight for Bench press, set 1');
     expect(find.byTooltip('Save value').hitTestable(), findsOneWidget);
     await _tapTooltip(tester, 'Cancel edit');

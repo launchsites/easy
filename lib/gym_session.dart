@@ -241,7 +241,8 @@ class GymSession {
     if (finished ||
         !structured ||
         duration <= Duration.zero ||
-        duration > const Duration(minutes: 30)) {
+        duration >
+            const Duration(seconds: WorkoutExercise.maximumRestSeconds)) {
       return this;
     }
     final deadline = (now ?? DateTime.now()).toUtc().add(duration);
@@ -832,6 +833,29 @@ class _GymSessionPageState extends State<GymSessionPage> {
     _update(session._withExercises([...session.exercises, result]));
   }
 
+  Future<void> _editExerciseRest(WorkoutExercise exercise) async {
+    final started = _session?.startedAt;
+    if (started == null || !_active || _finishing) return;
+    final rest = await chooseWorkoutRestPreset(
+      context,
+      current: Duration(seconds: exercise.restAfterSeconds),
+    );
+    final session = _session;
+    if (!mounted ||
+        rest == null ||
+        session == null ||
+        session.finished ||
+        !session.startedAt.isAtSameMomentAs(started) ||
+        _finishing) {
+      return;
+    }
+    final current = session.exercises
+        .where((item) => item.id == exercise.id)
+        .firstOrNull;
+    if (current == null || current.restAfterSeconds == rest.inSeconds) return;
+    _replaceExercise(current.copyWith(restAfterSeconds: rest.inSeconds));
+  }
+
   Future<bool> _confirmRemoval(String label) async {
     final result = await showDialog<bool>(
       context: context,
@@ -1228,6 +1252,11 @@ class _GymSessionPageState extends State<GymSessionPage> {
           child: Text('Move $step down'),
         ),
       if (count > 1) const PopupMenuDivider(),
+      if (set == null)
+        PopupMenuItem(
+          value: () => _editExerciseRest(exercise),
+          child: const Text('Rest after logging'),
+        ),
       if (metrics.length < WorkoutMetric.maxPerItem)
         PopupMenuItem(
           value: () => _editCustomMetric(exercise, set: set),
@@ -1248,6 +1277,24 @@ class _GymSessionPageState extends State<GymSessionPage> {
         child: Text(set == null ? 'Remove exercise' : 'Remove set'),
       ),
     ];
+  }
+
+  void _recordProgress(String exerciseId, String? setId, GymProgress action) {
+    final session = _session;
+    if (session == null || session.finished || _finishing) return;
+    final updated = session._withProgress(exerciseId, setId, action);
+    final confirmed =
+        action == GymProgress.done &&
+        updated.progressFor(exerciseId, setId: setId) == GymProgress.done;
+    final exercise = confirmed
+        ? updated.exercises.where((item) => item.id == exerciseId).firstOrNull
+        : null;
+    final restSeconds = exercise?.restAfterSeconds ?? 0;
+    _update(
+      restSeconds == 0
+          ? updated
+          : updated.startRest(Duration(seconds: restSeconds)),
+    );
   }
 
   Widget _progressControls(String label, String exerciseId, [String? setId]) {
@@ -1293,7 +1340,7 @@ class _GymSessionPageState extends State<GymSessionPage> {
                 : title,
             onPressed: () {
               HapticFeedback.selectionClick();
-              _update(_session!._withProgress(exerciseId, setId, action));
+              _recordProgress(exerciseId, setId, action);
             },
             style: IconButton.styleFrom(
               minimumSize: const Size.square(44),

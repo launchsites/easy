@@ -4,6 +4,7 @@ import 'package:easy/automation/automation.dart';
 import 'package:easy/gym_session.dart';
 import 'package:easy/main.dart';
 import 'package:easy/storage/workspace_store.dart';
+import 'package:easy/workout_plan.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,7 +28,22 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     final now = DateTime.now();
+    final plan = WorkoutPlan(
+      id: 'rest-preset-workout',
+      name: 'Short row',
+      schedule: WorkoutSchedule(kind: WorkoutScheduleKind.once, startDate: now),
+      exercises: [
+        WorkoutExercise(
+          id: 'row',
+          name: 'Row',
+          kind: WorkoutExerciseKind.cardio,
+          minutes: 6,
+          restAfterSeconds: 60,
+        ),
+      ],
+    );
     final session = GymSession.start(
+      plan: plan,
       now: now.subtract(const Duration(minutes: 11)),
     );
     final enabledAt = now.subtract(const Duration(minutes: 3));
@@ -74,6 +90,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Resume').hitTestable());
     await tester.pumpAndSettle();
+    final rowDone = find.byTooltip('Mark Row done');
+    await tester.ensureVisible(rowDone);
+    await tester.pump();
+    await tester.tap(rowDone.hitTestable());
+    await tester.pumpAndSettle();
     final input = find.descendant(
       of: find.byType(GymSessionPage),
       matching: find.byType(TextField),
@@ -84,6 +105,9 @@ void main() {
     final prior = await store.read();
     expect(_session(prior).entries.single.title, 'Stretch');
     expect(_session(prior).finished, isFalse);
+    expect(_session(prior).progressFor('row'), GymProgress.done);
+    expect(_session(prior).restEndsAt, isNotNull);
+    expect(_session(prior).exercises.single.minutes, 6);
 
     const draft = 'Try shorter rest next set';
     await tester.enterText(input, draft);
@@ -146,6 +170,10 @@ void main() {
     expect(_session(retried).finished, isTrue);
     expect(_session(retried).startedAt, _session(prior).startedAt);
     expect(_session(retried).entries.single.title, 'Stretch');
+    expect(_session(retried).progressFor('row'), GymProgress.done);
+    expect(_session(retried).exercises.single.minutes, 6);
+    expect(_session(retried).restEndsAt, isNull);
+    expect(_session(retried).plannedExercise('row')?.restAfterSeconds, 60);
     final saved = WorkspaceData.decode(retried.snapshot.workspaceJson);
     final savedRules = AutomationData.fromJson(
       saved.sections['automationRules']! as Map<String, Object?>,

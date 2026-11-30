@@ -13,6 +13,50 @@ const workoutRestDurations = <Duration>[
   Duration(minutes: 5),
 ];
 
+String workoutRestLabel(Duration duration) {
+  if (duration == Duration.zero) return 'Off';
+  return duration.inSeconds % Duration.secondsPerMinute == 0
+      ? '${duration.inMinutes} min'
+      : '${duration.inSeconds} sec';
+}
+
+Future<Duration?> chooseWorkoutRestPreset(
+  BuildContext context, {
+  required Duration current,
+}) => showModalBottomSheet<Duration>(
+  context: context,
+  useSafeArea: true,
+  showDragHandle: true,
+  constraints: const BoxConstraints(maxWidth: 540),
+  builder: (context) => SafeArea(
+    top: false,
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Rest after logging', style: contentTitleStyle),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 5,
+            children: [
+              for (final duration in [Duration.zero, ...workoutRestDurations])
+                ChoiceChip(
+                  label: Text(workoutRestLabel(duration)),
+                  selected: duration == current,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  onSelected: (_) => Navigator.pop(context, duration),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
 class GymRestTimer extends StatefulWidget {
   const GymRestTimer({
     required this.endsAt,
@@ -97,11 +141,7 @@ class _GymRestTimerState extends State<GymRestTimer>
           for (final duration in workoutRestDurations)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(context, duration),
-              child: Text(
-                duration.inSeconds % 60 == 0
-                    ? '${duration.inMinutes} min'
-                    : '${duration.inSeconds} sec',
-              ),
+              child: Text(workoutRestLabel(duration)),
             ),
           if (_remaining != null) ...[
             const Divider(),

@@ -27,6 +27,8 @@ void main() {
 
     await _tap(tester, 'Add exercise');
     await _enter(tester, 'Exercise name', 'Bench press');
+    await _tap(tester, 'Rest after logging · Off');
+    await _tap(tester, '90 sec');
     await _enter(tester, 'Weight (kg)', '60');
     await _enter(tester, 'Reps', '6');
     await _tap(tester, 'Add set');
@@ -44,6 +46,11 @@ void main() {
     expect(plan.schedule.kind, WorkoutScheduleKind.once);
     expect(plan.schedule.startDate, DateTime(now.year, now.month, day));
     final sets = plan.exercises.single.sets;
+    expect(plan.exercises.single.restAfterSeconds, 90);
+    expect(
+      WorkoutPlan.decode(plan.encode()).exercises.single.restAfterSeconds,
+      90,
+    );
     expect(sets.map((set) => set.weightKg), [60, 62.5]);
     expect(sets.map((set) => set.reps), [6, 5]);
     expect(tester.takeException(), isNull);
