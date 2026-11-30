@@ -402,9 +402,8 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
                 letterSpacing: -.3,
               ),
               decoration: InputDecoration(
-                labelText: 'Search workspace',
-                labelStyle: TextStyle(color: colors.onSurfaceVariant),
-                floatingLabelBehavior: FloatingLabelBehavior.never,
+                hintText: 'Search workspace',
+                hintStyle: TextStyle(color: colors.onSurfaceVariant),
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.symmetric(

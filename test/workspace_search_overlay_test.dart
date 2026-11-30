@@ -72,6 +72,10 @@ void main() {
     final field = find.byType(TextField);
     final input = tester.widget<TextField>(field).focusNode!;
     expect(input.hasPrimaryFocus, isTrue);
+    expect(
+      find.descendant(of: field, matching: find.text('Search workspace')),
+      findsOneWidget,
+    );
     expect(tester.getCenter(field).dy, lessThan(190));
     expect(find.byType(ChoiceChip), findsNothing);
     await tester.tap(find.byTooltip('Search filters'));
