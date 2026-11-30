@@ -1,6 +1,7 @@
 import 'package:easy/calendar_page.dart';
 import 'package:easy/main.dart';
 import 'package:easy/reminders/local_reminder_backend.dart';
+import 'package:easy/search/workspace_search_dialog.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -65,7 +66,12 @@ void main() {
       await tester.enterText(find.byType(TextField), title);
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ListTile, title));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(WorkspaceSearchDialog),
+          matching: find.widgetWithText(InkWell, title),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Set reminder'));
       await tester.pumpAndSettle();

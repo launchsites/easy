@@ -1,6 +1,7 @@
 import 'package:easy/activities/activities.dart';
 import 'package:easy/calendar_page.dart';
 import 'package:easy/main.dart';
+import 'package:easy/search/workspace_search_dialog.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,7 +70,12 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, title));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(WorkspaceSearchDialog),
+        matching: find.widgetWithText(InkWell, title),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Track time'));
     await tester.pumpAndSettle();
