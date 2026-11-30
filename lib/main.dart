@@ -2614,6 +2614,8 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     _persistedRevision = saved.revision;
   }
 
+  void _setWorkspaceState(VoidCallback change) => setState(change);
+
   Future<void> _commitReviewedData(
     WorkspaceData previous,
     WorkspaceData updated, {

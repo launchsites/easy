@@ -19,7 +19,7 @@ extension _WorkspaceCaptureSubmission on _WorkspaceState {
       _ => throw ArgumentError('Unsupported capture record.'),
     };
     final mutation = WorkspaceMutation.addRecord(collection, json);
-    setState(() => _reviewSaving = true);
+    _setWorkspaceState(() => _reviewSaving = true);
     final operation = _pendingSave.then((_) async {
       var accepted = false;
       try {
@@ -50,7 +50,7 @@ extension _WorkspaceCaptureSubmission on _WorkspaceState {
           NoteItem note => _data.copyWith(notes: [..._data.notes, note]),
           _ => _data,
         };
-        setState(() {
+        _setWorkspaceState(() {
           _persistedRevision = saved.revision;
           _savedWorkspace = updated;
           _assignData(updated);
@@ -59,14 +59,15 @@ extension _WorkspaceCaptureSubmission on _WorkspaceState {
         return null;
       } on Object {
         if (accepted) {
-          if (mounted)
+          if (mounted) {
             _inform('Capture saved. Reopen Easy to refresh your workspace.');
+          }
           return null;
         }
         return 'The capture could not be saved. Your text is still here.';
       } finally {
         if (mounted) {
-          setState(() => _reviewSaving = false);
+          _setWorkspaceState(() => _reviewSaving = false);
           if (accepted) {
             _queueAutomationCalendarCheck();
             _queueTodayFit();
