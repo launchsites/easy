@@ -651,6 +651,7 @@ class _RecordDetails extends StatelessWidget {
     this.noteTargets = const [],
     this.onOpenNoteLink,
     this.onCreateFromSelection,
+    this.onArchiveNote,
     this.linkedNotes = const [],
     this.onOpenLinkedNote,
     this.onEstimate,
@@ -678,6 +679,7 @@ class _RecordDetails extends StatelessWidget {
   final List<NoteTarget> noteTargets;
   final ValueChanged<NoteLink>? onOpenNoteLink;
   final ValueChanged<NoteSelectionDraft>? onCreateFromSelection;
+  final VoidCallback? onArchiveNote;
   final List<NoteItem> linkedNotes;
   final ValueChanged<NoteItem>? onOpenLinkedNote;
   final VoidCallback? onEstimate;
@@ -750,6 +752,7 @@ class _RecordDetails extends StatelessWidget {
           (Icons.timer_outlined, '$minutes min estimate'),
       ],
       NoteItem() => [
+        if (item.archived) (Icons.archive_outlined, 'Archived'),
         (
           Icons.schedule_outlined,
           'Edited ${localizations.formatMediumDate(item.updated)}',
@@ -980,6 +983,13 @@ class _RecordDetails extends StatelessWidget {
                         TextButton(
                           onPressed: onRemoveFutureBlocks,
                           child: const Text('Review future blocks'),
+                        ),
+                      if (onArchiveNote != null && item is NoteItem)
+                        TextButton(
+                          onPressed: onArchiveNote,
+                          child: Text(
+                            item.archived ? 'Unarchive note' : 'Archive note',
+                          ),
                         ),
                       if (canEdit)
                         TextButton(

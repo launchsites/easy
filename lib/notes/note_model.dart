@@ -96,6 +96,7 @@ class NoteItem {
     this.folder,
     this.tags = const [],
     this.links = const [],
+    this.archivedAt,
   });
 
   factory NoteItem.fromJson(Map<String, dynamic> json) => NoteItem(
@@ -114,6 +115,7 @@ class NoteItem {
       for (final link in json['links'] as List<dynamic>? ?? const [])
         NoteLink.fromJson(link as Map<String, dynamic>),
     ]),
+    archivedAt: _readNoteArchivedAt(json['archivedAt']),
   );
 
   final String id;
@@ -126,6 +128,9 @@ class NoteItem {
   final String? folder;
   final List<String> tags;
   final List<NoteLink> links;
+  final DateTime? archivedAt;
+
+  bool get archived => archivedAt != null;
 
   NoteItem withContent({
     required String title,
@@ -139,12 +144,17 @@ class NoteItem {
       ? this
       : _copy(links: List.unmodifiable([...links, link]), updated: updated);
 
+  NoteItem withArchive(DateTime? at) =>
+      _copy(archivedAt: at?.toUtc(), clearArchive: at == null);
+
   NoteItem _copy({
     String? id,
     String? title,
     String? body,
     DateTime? updated,
     List<NoteLink>? links,
+    DateTime? archivedAt,
+    bool clearArchive = false,
   }) => NoteItem(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -156,6 +166,7 @@ class NoteItem {
     folder: folder,
     tags: tags,
     links: links ?? this.links,
+    archivedAt: clearArchive ? null : archivedAt ?? this.archivedAt,
   );
 
   Map<String, Object?> toJson() => {
@@ -169,7 +180,17 @@ class NoteItem {
     if (folder != null) 'folder': folder,
     if (tags.isNotEmpty) 'tags': tags,
     if (links.isNotEmpty) 'links': [for (final link in links) link.toJson()],
+    'archivedAt': ?archivedAt?.toUtc().toIso8601String(),
   };
+}
+
+DateTime? _readNoteArchivedAt(Object? value) {
+  if (value == null) return null;
+  final at = value is String ? DateTime.tryParse(value) : null;
+  if (at == null || !at.isUtc || at.toIso8601String() != value) {
+    throw const FormatException('Invalid note archive timestamp.');
+  }
+  return at;
 }
 
 List<String> noteTags(String text) => List.unmodifiable(

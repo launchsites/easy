@@ -3,7 +3,7 @@ part of 'main.dart';
 extension _WorkspaceNoteRecovery on _WorkspaceState {
   Future<void> _openNoteRecovery() async {
     final media = MediaQuery.of(context);
-    await showDialog<void>(
+    final opened = await showDialog<NoteItem>(
       context: context,
       animationStyle: media.disableAnimations || media.reduceMotion
           ? AnimationStyle.noAnimation
@@ -12,10 +12,12 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
         read: _noteRecoverySnapshot,
         recoverDraft: _recoverNoteDraft,
         discardDraft: _discardNoteDraft,
+        restoreArchived: _restoreNoteFromArchive,
         restoreDeleted: (entry, {required asCopy}) =>
             _restoreTrashedNote(entry, asCopy: asCopy),
       ),
     );
+    if (opened != null && mounted) await _openLinkedSourceNote(opened);
   }
 
   Iterable<NoteDraft> get _inMemoryNoteDrafts sync* {
@@ -129,6 +131,8 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
     }
     final notes = {for (final note in _data.notes) note.id: note};
     final deleted = _noteTrash;
+    final archived = notes.values.where((note) => note.archived).toList()
+      ..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
     final visible = <NoteDraft>[];
     final restorable = <String>{};
     for (final draft in drafts.values) {
@@ -145,6 +149,7 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
     return NoteRecoverySnapshot(
       drafts: visible,
       deleted: deleted,
+      archived: archived,
       restorableDraftIds: restorable,
       restorableDeletedIds: {
         for (final entry in deleted)

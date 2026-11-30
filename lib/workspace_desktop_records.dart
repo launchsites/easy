@@ -1,5 +1,7 @@
 part of 'main.dart';
 
+enum _NoteMenuAction { details, archive, delete }
+
 extension _WorkspaceDesktopRecords on _WorkspaceState {
   Future<bool> _mayCloseWorkoutPlans() async {
     if (_confirmingWorkoutExit) return false;
@@ -73,13 +75,17 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
     return updated;
   }
 
-  Future<void> _runNoteAction(NoteItem note, {required bool delete}) async {
+  Future<void> _runNoteAction(NoteItem note, _NoteMenuAction action) async {
+    if (action == _NoteMenuAction.archive) {
+      await _requestNoteArchive(note);
+      return;
+    }
     final edits = _desktopNoteEdits;
     if (edits != null && !await edits.flush(note.id)) return;
     if (!mounted) return;
     final current = _data.notes.where((item) => item.id == note.id).firstOrNull;
     if (current == null) return;
-    if (delete) {
+    if (action == _NoteMenuAction.delete) {
       await _deleteRecord(current);
     } else {
       await _editWorkspaceNote(current, propertiesOnly: true);
@@ -118,14 +124,22 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
                 _openNoteSelectionDraft(note, selection),
             actions: isNew
                 ? null
-                : PopupMenuButton<bool>(
+                : PopupMenuButton<_NoteMenuAction>(
                     tooltip: 'Note options',
-                    onSelected: (delete) =>
-                        _runNoteAction(note, delete: delete),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: false, child: Text('Note details')),
+                    onSelected: (item) => _runNoteAction(note, item),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: _NoteMenuAction.details,
+                        child: Text('Note details'),
+                      ),
                       PopupMenuItem(
-                        value: true,
+                        value: _NoteMenuAction.archive,
+                        child: Text(
+                          note.archived ? 'Unarchive note' : 'Archive note',
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: _NoteMenuAction.delete,
                         child: Text('Move to Recently Deleted'),
                       ),
                     ],

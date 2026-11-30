@@ -264,6 +264,7 @@ _Parsed _note(Map<String, dynamic> json, bool portable) {
     'folder',
     'tags',
     'links',
+    'archivedAt',
   });
   final tags = _list(
     json['tags'],
@@ -301,6 +302,10 @@ _Parsed _note(Map<String, dynamic> json, bool portable) {
       'folder': ?_optionalText(json['folder'], 240),
       if (tags.isNotEmpty) 'tags': List.unmodifiable(tags),
       if (links.isNotEmpty) 'links': List.unmodifiable(links),
+      'archivedAt': ?_optionalInstant(
+        json['archivedAt'],
+        true,
+      )?.toIso8601String(),
     },
     references: references.toList(),
   );

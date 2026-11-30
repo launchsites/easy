@@ -14,10 +14,12 @@ final class NoteRecoverySnapshot {
     required this.restorableDeletedIds,
     required this.damagedDrafts,
     required this.draftReadFailed,
+    this.archived = const [],
   });
 
   final List<NoteDraft> drafts;
   final List<NoteTrashEntry> deleted;
+  final List<NoteItem> archived;
   final Set<String> restorableDraftIds;
   final Set<String> restorableDeletedIds;
   final int damagedDrafts;
@@ -30,6 +32,7 @@ class NoteRecoveryDialog extends StatefulWidget {
     required this.recoverDraft,
     required this.discardDraft,
     required this.restoreDeleted,
+    this.restoreArchived,
     super.key,
   });
 
@@ -39,6 +42,7 @@ class NoteRecoveryDialog extends StatefulWidget {
   final Future<NoteRecoveryResult> Function(NoteDraft) discardDraft;
   final Future<bool> Function(NoteTrashEntry, {required bool asCopy})
   restoreDeleted;
+  final Future<bool> Function(NoteItem)? restoreArchived;
 
   @override
   State<NoteRecoveryDialog> createState() => _NoteRecoveryDialogState();
@@ -46,9 +50,16 @@ class NoteRecoveryDialog extends StatefulWidget {
 
 class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
   late Future<NoteRecoverySnapshot> _read = widget.read();
+  final _archiveSearch = TextEditingController();
   final _copyOnly = <String>{};
   bool _working = false;
   String? _message;
+
+  @override
+  void dispose() {
+    _archiveSearch.dispose();
+    super.dispose();
+  }
 
   void _refresh() => setState(() => _read = widget.read());
 
@@ -143,6 +154,9 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
     final colors = theme.colorScheme;
     final media = MediaQuery.of(context);
     final tabHeight = media.textScaler.scale(46).clamp(46.0, 84.0);
+    final showArchive = widget.restoreArchived != null;
+    final scrollTabs = showArchive && media.textScaler.scale(16) > 22;
+    final room = media.size.height - media.viewInsets.bottom - 32;
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       clipBehavior: Clip.antiAlias,
@@ -150,49 +164,57 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
         width: 580,
         height: 490,
         child: DefaultTabController(
-          length: 2,
+          length: showArchive ? 3 : 2,
           animationDuration: media.disableAnimations || media.reduceMotion
               ? Duration.zero
               : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(17, 9, 6, 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          'Note recovery',
-                          style: theme.textTheme.titleLarge,
+              if (room >= 195)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(17, 9, 6, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            'Note recovery',
+                            style: theme.textTheme.titleLarge,
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Close note recovery',
-                      onPressed: () => Navigator.maybePop(context),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
+                      IconButton(
+                        tooltip: 'Close note recovery',
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+              if (room >= 115)
+                TabBar(
+                  isScrollable: scrollTabs,
+                  tabAlignment: scrollTabs ? TabAlignment.start : null,
+                  tabs: [
+                    for (final label in [
+                      'Drafts',
+                      if (showArchive) 'Archive',
+                      'Recently Deleted',
+                    ])
+                      Tab(
+                        height: tabHeight,
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                        ),
+                      ),
                   ],
                 ),
-              ),
-              TabBar(
-                tabs: [
-                  for (final label in ['Drafts', 'Recently Deleted'])
-                    Tab(
-                      height: tabHeight,
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                      ),
-                    ),
-                ],
-              ),
               if (_working) const LinearProgressIndicator(minHeight: 2),
-              if (_message case final message?)
+              if (_message case final message? when room >= 195)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 9, 16, 2),
                   child: Semantics(
@@ -218,7 +240,11 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
                       return const Center(child: CircularProgressIndicator());
                     }
                     return TabBarView(
-                      children: [_drafts(snapshot), _deleted(snapshot)],
+                      children: [
+                        _drafts(snapshot),
+                        if (showArchive) _archive(snapshot),
+                        _deleted(snapshot),
+                      ],
                     );
                   },
                 ),
@@ -294,12 +320,77 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
     );
   }
 
+  Widget _archive(NoteRecoverySnapshot snapshot) {
+    final archived = snapshot.archived;
+    if (archived.isEmpty) return _status('No archived notes.');
+    final query = _archiveSearch.text.trim().toLowerCase();
+    final matches = query.isEmpty
+        ? archived
+        : archived
+              .where(
+                (note) => [
+                  note.title,
+                  note.body,
+                  ?note.folder,
+                  ...note.tags,
+                ].any((text) => text.toLowerCase().contains(query)),
+              )
+              .toList();
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(15, 12, 15, 0),
+            child: TextField(
+              controller: _archiveSearch,
+              autofillHints: null,
+              onChanged: (_) => setState(() {}),
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                labelText: 'Search archive',
+                prefixIcon: Icon(Icons.search_rounded, size: 20),
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ),
+        ),
+        if (matches.isEmpty)
+          SliverToBoxAdapter(child: _status('No matching archived notes.')),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 9, 12, 14),
+          sliver: SliverList.separated(
+            itemCount: matches.length,
+            separatorBuilder: (_, _) => const Divider(),
+            itemBuilder: (_, index) {
+              final note = matches[index];
+              return _row(
+                note,
+                timestamp: note.archivedAt!,
+                action: 'Unarchive',
+                onAction: () => _run(
+                  () async => await widget.restoreArchived!(note)
+                      ? NoteRecoveryResult.recovered
+                      : NoteRecoveryResult.failed,
+                  success: 'Note unarchived.',
+                  failure: 'The note could not be unarchived.',
+                ),
+                onOpen: () => Navigator.pop(context, note),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _row(
     NoteItem note, {
     required DateTime timestamp,
     required String action,
     required VoidCallback onAction,
     VoidCallback? onDiscard,
+    VoidCallback? onOpen,
   }) {
     final colors = Theme.of(context).colorScheme;
     final labels = MaterialLocalizations.of(context);
@@ -328,8 +419,8 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
                 child: Text(action),
               ),
               TextButton(
-                onPressed: _working ? null : () => _preview(note),
-                child: const Text('Preview'),
+                onPressed: _working ? null : onOpen ?? () => _preview(note),
+                child: Text(onOpen == null ? 'Preview' : 'Open note'),
               ),
               if (onDiscard != null)
                 TextButton(

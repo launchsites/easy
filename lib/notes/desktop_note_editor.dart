@@ -581,6 +581,8 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
                       if (widget.onCreateFromSelection case final create?
                           when !_preview)
                         _selectionAction(create),
+                      if (widget.note.archived)
+                        const Text('Archived', style: contentMetadataStyle),
                       ?widget.actions,
                     ],
                   ),

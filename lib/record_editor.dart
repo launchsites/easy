@@ -601,6 +601,7 @@ class _RecordEditorState extends State<RecordEditor> {
           ? existing.tags
           : noteTags(_noteTagText.text),
       links: List.unmodifiable(_noteLinks),
+      archivedAt: existing?.archivedAt,
     );
   }
 

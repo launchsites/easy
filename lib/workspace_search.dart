@@ -104,15 +104,16 @@ extension _WorkspaceSearch on _WorkspaceState {
           date: event.start,
         ),
       for (final note in _data.notes)
-        SearchDocument(
-          key: SearchKey(SearchRecordKind.note, note.id),
-          title: note.title,
-          body: [note.body, ?note.folder, ...note.tags].join('\n'),
-          categoryId: catalog.canonicalId(note.category),
-          categoryName: categoryName(note.category),
-          date: note.updated,
-          pinned: note.pinned,
-        ),
+        if (!note.archived)
+          SearchDocument(
+            key: SearchKey(SearchRecordKind.note, note.id),
+            title: note.title,
+            body: [note.body, ?note.folder, ...note.tags].join('\n'),
+            categoryId: catalog.canonicalId(note.category),
+            categoryName: categoryName(note.category),
+            date: note.updated,
+            pinned: note.pinned,
+          ),
       for (final activity in activities)
         SearchDocument(
           key: SearchKey(SearchRecordKind.activity, activity.id),
@@ -183,7 +184,9 @@ extension _WorkspaceSearch on _WorkspaceState {
         _Destination.calendar,
       ),
       SearchRecordKind.note => (
-        _data.notes.where((note) => note.id == key.id).firstOrNull,
+        _data.notes
+            .where((note) => note.id == key.id && !note.archived)
+            .firstOrNull,
         _Destination.notes,
       ),
       _ => (null, _Destination.today),

@@ -129,6 +129,7 @@ part 'workspace_chrome.dart';
 part 'workspace_capture_submission.dart';
 part 'workspace_calendar_context.dart';
 part 'workspace_desktop_records.dart';
+part 'workspace_note_archive.dart';
 part 'workspace_note_recovery.dart';
 part 'workspace_note_selection.dart';
 part 'workspace_note_trash.dart';
@@ -4213,6 +4214,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
               onCreateFromSelection: record is NoteItem
                   ? (selection) => Navigator.pop(context, selection)
                   : null,
+              onArchiveNote: record is NoteItem
+                  ? () => Navigator.pop(context, 'archive-note')
+                  : null,
               linkedNotes: _notesLinkingTo(record),
               onOpenLinkedNote: (note) => Navigator.pop(context, note),
               onEstimate: _canEstimate(record)
@@ -4264,6 +4268,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       await _openNoteSelectionDraft(record, action);
     }
     if (action is NoteItem) await _openLinkedSourceNote(action);
+    if (action == 'archive-note' && record is NoteItem) {
+      await _requestNoteArchive(record);
+    }
     if (action == 'estimate' && record is TaskItem) {
       await _suggestDuration(record);
     }

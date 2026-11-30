@@ -90,14 +90,17 @@ extension _WorkspaceCategoryViews on _WorkspaceState {
   }
 
   List<NoteItem> _notesInMode(FocusMode? mode) {
-    if (mode?.categories == null) return _data.notes;
-    final catalog = _catalog;
-    final revision = (_data.notes, mode, catalog);
+    final scoped = mode?.categories != null;
+    final catalog = scoped ? _catalog : null;
+    final revision = (_data.notes, scoped ? mode : null, catalog);
     if (revision != _focusedNotesRevision) {
-      final scope = _expandCategoryScope(mode)!;
+      final scope = scoped ? _expandCategoryScope(mode) : null;
       _focusedNotes = [
         for (final note in _data.notes)
-          if (scope.contains(catalog.canonicalId(note.category))) note,
+          if (!note.archived &&
+              (scope == null ||
+                  scope.contains(catalog!.canonicalId(note.category))))
+            note,
       ];
       _focusedNotesRevision = revision;
     }
