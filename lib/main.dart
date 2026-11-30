@@ -130,6 +130,7 @@ part 'workspace_capture_submission.dart';
 part 'workspace_calendar_context.dart';
 part 'workspace_desktop_records.dart';
 part 'workspace_note_recovery.dart';
+part 'workspace_note_selection.dart';
 part 'workspace_note_trash.dart';
 part 'workspace_repeating_tasks.dart';
 part 'workspace_category_views.dart';
@@ -4208,6 +4209,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
               onDelete: () => Navigator.pop(context, 'delete'),
               noteTargets: record is NoteItem ? _noteTargets() : const [],
               onOpenNoteLink: (link) => Navigator.pop(context, link),
+              onCreateFromSelection: record is NoteItem
+                  ? (selection) => Navigator.pop(context, selection)
+                  : null,
+              linkedNotes: _notesLinkingTo(record),
+              onOpenLinkedNote: (note) => Navigator.pop(context, note),
               onEstimate: _canEstimate(record)
                   ? () => Navigator.pop(context, 'estimate')
                   : null,
@@ -4253,6 +4259,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     if (action == 'edit') await _editRecord(record);
     if (action == 'delete') await _deleteRecord(record);
     if (action is NoteLink) await _openNoteLink(action);
+    if (action is NoteSelectionDraft && record is NoteItem) {
+      await _openNoteSelectionDraft(record, action);
+    }
+    if (action is NoteItem) await _openLinkedSourceNote(action);
     if (action == 'estimate' && record is TaskItem) {
       await _suggestDuration(record);
     }

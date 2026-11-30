@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ui_theme.dart';
 import 'note_model.dart';
+import 'note_selection_menu.dart';
 
 const _previewLimit = 64 * 1024;
 const _lineLimit = 512;
@@ -61,12 +62,14 @@ class NotePreview extends StatefulWidget {
     required this.note,
     this.targets = const [],
     this.onOpenLink,
+    this.onCreateFromSelection,
     super.key,
   });
 
   final NoteItem note;
   final List<NoteTarget> targets;
   final ValueChanged<NoteLink>? onOpenLink;
+  final ValueChanged<NoteSelectionDraft>? onCreateFromSelection;
 
   @override
   State<NotePreview> createState() => _NotePreviewState();
@@ -74,6 +77,7 @@ class NotePreview extends StatefulWidget {
 
 class _NotePreviewState extends State<NotePreview> {
   late Future<_MarkdownNote> _parsed;
+  final _selectedText = ValueNotifier('');
 
   @override
   void initState() {
@@ -84,7 +88,11 @@ class _NotePreviewState extends State<NotePreview> {
   @override
   void didUpdateWidget(covariant NotePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.note.body != oldWidget.note.body) _parse();
+    final bodyChanged = widget.note.body != oldWidget.note.body;
+    if (widget.note.id != oldWidget.note.id || bodyChanged) {
+      _selectedText.value = '';
+    }
+    if (bodyChanged) _parse();
   }
 
   void _parse() {
@@ -92,6 +100,12 @@ class _NotePreviewState extends State<NotePreview> {
     _parsed = text.length <= 4096
         ? Future.value(_parseMarkdown(text))
         : compute(_parseMarkdown, text, debugLabel: 'note preview');
+  }
+
+  @override
+  void dispose() {
+    _selectedText.dispose();
+    super.dispose();
   }
 
   @override
@@ -119,9 +133,21 @@ class _NotePreviewState extends State<NotePreview> {
               const LinearProgressIndicator(minHeight: 2)
             else if (document.blocks.isNotEmpty)
               SelectionArea(
+                key: ValueKey(widget.note.id),
+                onSelectionChanged: (content) =>
+                    _selectedText.value = content?.plainText.trim() ?? '',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (widget.onCreateFromSelection case final create?)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: ValueListenableBuilder<String>(
+                          valueListenable: _selectedText,
+                          builder: (_, text, _) =>
+                              NoteSelectionMenu(text: text, onSelect: create),
+                        ),
+                      ),
                     for (final node in document.blocks)
                       _MarkdownBlock(
                         node: node,

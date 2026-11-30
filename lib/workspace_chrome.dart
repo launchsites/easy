@@ -650,6 +650,9 @@ class _RecordDetails extends StatelessWidget {
     this.onToggleDone,
     this.noteTargets = const [],
     this.onOpenNoteLink,
+    this.onCreateFromSelection,
+    this.linkedNotes = const [],
+    this.onOpenLinkedNote,
     this.onEstimate,
     this.onAppleCopy,
     this.appleActionLabel,
@@ -674,6 +677,9 @@ class _RecordDetails extends StatelessWidget {
   final VoidCallback? onToggleDone;
   final List<NoteTarget> noteTargets;
   final ValueChanged<NoteLink>? onOpenNoteLink;
+  final ValueChanged<NoteSelectionDraft>? onCreateFromSelection;
+  final List<NoteItem> linkedNotes;
+  final ValueChanged<NoteItem>? onOpenLinkedNote;
   final VoidCallback? onEstimate;
   final VoidCallback? onAppleCopy;
   final String? appleActionLabel;
@@ -879,6 +885,7 @@ class _RecordDetails extends StatelessWidget {
                     note: item,
                     targets: noteTargets,
                     onOpenLink: onOpenNoteLink,
+                    onCreateFromSelection: onCreateFromSelection,
                   ),
                 ],
                 if (item case CalendarEvent(
@@ -999,6 +1006,45 @@ class _RecordDetails extends StatelessWidget {
                   SelectableText(
                     notes,
                     style: const TextStyle(height: 1.6, fontSize: 14),
+                  ),
+                ],
+                if (linkedNotes.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  const Divider(),
+                  const SizedBox(height: 14),
+                  Semantics(
+                    header: true,
+                    child: const Text(
+                      'Linked notes',
+                      style: sectionHeadingStyle,
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 220),
+                    child: ListView.builder(
+                      primary: false,
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      itemCount: linkedNotes.length,
+                      itemBuilder: (context, index) {
+                        final note = linkedNotes[index];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(
+                            Icons.notes_rounded,
+                            size: 19,
+                            color: accent,
+                          ),
+                          title: Text(
+                            _recordTitle(note),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => onOpenLinkedNote?.call(note),
+                        );
+                      },
+                    ),
                   ),
                 ],
               ],

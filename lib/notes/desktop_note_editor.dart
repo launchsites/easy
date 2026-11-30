@@ -7,6 +7,7 @@ import '../ui_theme.dart';
 import 'note_drafts.dart';
 import 'note_model.dart';
 import 'note_preview.dart';
+import 'note_selection_menu.dart';
 
 typedef DesktopNoteSave = Future<NoteItem> Function(
   NoteItem expected,
@@ -271,6 +272,7 @@ class DesktopNoteEditor extends StatefulWidget {
     required this.edits,
     this.targets = const [],
     this.onOpenLink,
+    this.onCreateFromSelection,
     this.actions,
     this.autofocus = false,
     this.isNew = false,
@@ -282,6 +284,7 @@ class DesktopNoteEditor extends StatefulWidget {
   final DesktopNoteEdits edits;
   final List<NoteTarget> targets;
   final ValueChanged<NoteLink>? onOpenLink;
+  final ValueChanged<NoteSelectionDraft>? onCreateFromSelection;
   final Widget? actions;
   final bool autofocus;
   final bool isNew;
@@ -309,28 +312,34 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
   @override
   void didUpdateWidget(covariant DesktopNoteEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final switched = oldWidget.note.id != widget.note.id;
     if (oldWidget.edits != widget.edits) {
       oldWidget.edits.removeListener(_updateStatus);
       widget.edits.addListener(_updateStatus);
     }
-    if (oldWidget.note.id != widget.note.id ||
-        oldWidget.edits != widget.edits) {
+    if (switched || oldWidget.edits != widget.edits) {
       unawaited(oldWidget.edits.flush(oldWidget.note.id));
       _preview = false;
       _focusNewTitle();
     }
-    _loadNote();
+    _loadNote(resetSelection: switched);
   }
 
-  void _loadNote() {
+  void _loadNote({bool resetSelection = false}) {
     final text = widget.edits._observe(widget.note);
-    _replaceText(_title, text.title);
-    _replaceText(_body, text.body);
+    _replaceText(_title, text.title, resetSelection: resetSelection);
+    _replaceText(_body, text.body, resetSelection: resetSelection);
   }
 
-  void _replaceText(TextEditingController controller, String text) {
-    if (controller.text == text) return;
-    final selection = controller.selection;
+  void _replaceText(
+    TextEditingController controller,
+    String text, {
+    required bool resetSelection,
+  }) {
+    if (controller.text == text && !resetSelection) return;
+    final selection = resetSelection
+        ? const TextSelection.collapsed(offset: 0)
+        : controller.selection;
     controller.value = TextEditingValue(
       text: text,
       selection: TextSelection(
@@ -428,6 +437,22 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
     if (!_preview) _flush();
     setState(() => _preview = !_preview);
   }
+
+  Widget _selectionAction(ValueChanged<NoteSelectionDraft> create) =>
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _body,
+        builder: (context, value, _) {
+          final selection = value.selection;
+          if (!selection.isValid ||
+              selection.isCollapsed ||
+              selection.end > value.text.length) {
+            return const SizedBox.shrink();
+          }
+          final text = selection.textInside(value.text).trim();
+          if (text.isEmpty) return const SizedBox.shrink();
+          return NoteSelectionMenu(text: text, onSelect: create);
+        },
+      );
 
   @override
   void dispose() {
@@ -553,6 +578,9 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
                         ),
                         onPressed: _togglePreview,
                       ),
+                      if (widget.onCreateFromSelection case final create?
+                          when !_preview)
+                        _selectionAction(create),
                       ?widget.actions,
                     ],
                   ),
@@ -568,6 +596,8 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
                               ),
                               targets: widget.targets,
                               onOpenLink: widget.onOpenLink,
+                              onCreateFromSelection:
+                                  widget.onCreateFromSelection,
                             ),
                           )
                         : Semantics(

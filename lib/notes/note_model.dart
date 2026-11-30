@@ -5,6 +5,15 @@ enum NoteLinkKind {
   const NoteLinkKind(this.label);
 
   final String label;
+
+  String get draftAction => 'Draft $name';
+}
+
+final class NoteSelectionDraft {
+  const NoteSelectionDraft({required this.kind, required this.text});
+
+  final NoteLinkKind kind;
+  final String text;
 }
 
 class NoteLink {
@@ -126,11 +135,16 @@ class NoteItem {
 
   NoteItem withId(String id) => _copy(id: id);
 
+  NoteItem withLink(NoteLink link, {DateTime? updated}) => links.contains(link)
+      ? this
+      : _copy(links: List.unmodifiable([...links, link]), updated: updated);
+
   NoteItem _copy({
     String? id,
     String? title,
     String? body,
     DateTime? updated,
+    List<NoteLink>? links,
   }) => NoteItem(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -141,7 +155,7 @@ class NoteItem {
     pinned: pinned,
     folder: folder,
     tags: tags,
-    links: links,
+    links: links ?? this.links,
   );
 
   Map<String, Object?> toJson() => {

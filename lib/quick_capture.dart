@@ -24,6 +24,8 @@ class QuickCapture extends StatefulWidget {
     this.initialCategory,
     this.initialTaskCategory,
     this.initialTaskDate,
+    this.initialText = '',
+    this.lockKind = false,
     this.noteToSelf = false,
     this.allowReview = false,
     this.allowVoice = false,
@@ -38,6 +40,8 @@ class QuickCapture extends StatefulWidget {
   final String? initialCategory;
   final String? initialTaskCategory;
   final DateTime? initialTaskDate;
+  final String initialText;
+  final bool lockKind;
   final bool noteToSelf;
   final bool allowReview;
   final bool allowVoice;
@@ -62,7 +66,12 @@ class VoiceCaptureRequest {
 }
 
 class _QuickCaptureState extends State<QuickCapture> {
-  final _text = TextEditingController();
+  late final _text = TextEditingController.fromValue(
+    TextEditingValue(
+      text: widget.initialText,
+      selection: TextSelection.collapsed(offset: widget.initialText.length),
+    ),
+  );
   final _focus = FocusNode();
   final _openedAt = DateTime.now();
   late final _recordId = _newCaptureId();
@@ -792,13 +801,15 @@ class _QuickCaptureState extends State<QuickCapture> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (widget.noteToSelf)
+                      if (widget.noteToSelf || widget.lockKind)
                         Row(
                           children: [
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'Note to self',
-                                style: TextStyle(
+                                widget.noteToSelf
+                                    ? 'Note to self'
+                                    : '${spaceName(_kind.name)} draft',
+                                style: const TextStyle(
                                   color: ink,
                                   fontSize: 17,
                                   fontWeight: FontWeight.w700,

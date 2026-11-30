@@ -114,6 +114,8 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
             onRecovery: _openNoteRecovery,
             targets: _noteTargets(),
             onOpenLink: _openNoteLink,
+            onCreateFromSelection: (selection) =>
+                _openNoteSelectionDraft(note, selection),
             actions: isNew
                 ? null
                 : PopupMenuButton<bool>(
@@ -144,6 +146,8 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
       onClose: _closeDesktopRecord,
       onEdit: () => _editRecord(record),
       onDelete: () => _deleteRecord(record),
+      linkedNotes: _notesLinkingTo(record),
+      onOpenLinkedNote: _openLinkedSourceNote,
       onToggleDone: task == null ? null : () => _toggleTask(task),
       onEstimate: task != null && _canEstimate(task)
           ? () => _suggestDuration(task)
