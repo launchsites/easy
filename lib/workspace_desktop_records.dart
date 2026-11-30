@@ -198,6 +198,83 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
           details: details,
           surfaceColor: surfaceColor,
         );
+
+  Widget _notesWorkspace({
+    required bool mobile,
+    required NotesPage list,
+    Widget? details,
+  }) => mobile ? list : _DesktopNotesWorkspace(list: list, details: details);
+}
+
+const _desktopRecordSplitWidth = 678.0;
+
+double _desktopRecordCompanionWidth(double width) =>
+    (width * .29).clamp(266.0, 328.0);
+
+class _DesktopNotesWorkspace extends StatelessWidget {
+  const _DesktopNotesWorkspace({required this.list, this.details});
+
+  final NotesPage list;
+  final Widget? details;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final reduceMotion = media.disableAnimations || media.reduceMotion;
+    final editor = details;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final split = editor != null && width >= _desktopRecordSplitWidth;
+        final companionWidth = _desktopRecordCompanionWidth(width);
+        final hiddenList = editor != null && !split;
+        return ColoredBox(
+          color: shell,
+          child: Stack(
+            children: [
+              PositionedDirectional(
+                end: 0,
+                width: split ? companionWidth : width,
+                top: 0,
+                bottom: 0,
+                // Keep one list mounted at its final position in either layout.
+                child: Offstage(
+                  offstage: hiddenList,
+                  child: ExcludeFocus(
+                    excluding: hiddenList,
+                    child: _Surface(child: list),
+                  ),
+                ),
+              ),
+              if (editor != null)
+                PositionedDirectional(
+                  start: 0,
+                  end: split ? companionWidth + 12 : 0,
+                  top: 0,
+                  bottom: 0,
+                  child: _Surface(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: reduceMotion ? 1.0 : 0.0, end: 1.0),
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 100),
+                      curve: Curves.easeOut,
+                      child: editor,
+                      builder: (context, opacity, child) => Opacity(
+                        key: const ValueKey('desktop-note-reveal'),
+                        opacity: reduceMotion ? 1.0 : opacity,
+                        alwaysIncludeSemantics: true,
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _DesktopRecordWorkspace extends StatelessWidget {
@@ -221,8 +298,8 @@ class _DesktopRecordWorkspace extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final split = open && width >= 678;
-        final companionWidth = (width * .29).clamp(266.0, 328.0);
+        final split = open && width >= _desktopRecordSplitWidth;
+        final companionWidth = _desktopRecordCompanionWidth(width);
         final hiddenList = open && !split;
         return ColoredBox(
           color: shell,

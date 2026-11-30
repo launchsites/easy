@@ -336,6 +336,9 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
 
   @override
   Widget build(BuildContext context) {
+    const titleSize = 31.0;
+    const bodySize = 16.0;
+    final textScaler = MediaQuery.textScalerOf(context);
     final status = widget.edits._status(widget.note.id);
     final style = IconButton.styleFrom(
       foregroundColor: ink,
@@ -375,9 +378,10 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
                     onChanged: (_) => _edited(),
                     onSubmitted: (_) => _bodyFocus.requestFocus(),
                     textInputAction: TextInputAction.next,
+                    cursorHeight: textScaler.scale(titleSize),
                     style: const TextStyle(
                       color: ink,
-                      fontSize: 31,
+                      fontSize: titleSize,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -1.05,
                       height: 1.25,
@@ -464,9 +468,10 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
                             minLines: null,
                             maxLines: null,
                             textAlignVertical: TextAlignVertical.top,
+                            cursorHeight: textScaler.scale(bodySize),
                             style: const TextStyle(
                               color: ink,
-                              fontSize: 16,
+                              fontSize: bodySize,
                               height: 1.7,
                             ),
                             decoration: const InputDecoration(

@@ -4744,7 +4744,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           else
             const SizedBox.shrink(),
           if (_mountedDestinations.contains(_Destination.notes))
-            _recordWorkspace(
+            _notesWorkspace(
               mobile: mobile,
               list: NotesPage(
                 notes: notes,

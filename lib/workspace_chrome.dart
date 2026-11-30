@@ -27,28 +27,128 @@ class _Brand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = dark ? const Color(0xffdcead9) : accent;
+    final chrome = WorkspaceChrome.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.wb_twilight_outlined, size: 23, color: color),
-        const SizedBox(width: 8),
+        Container(
+          width: 26,
+          height: 26,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: dark ? chrome.accentForeground : softAccent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: _chromeIcon(
+            _ChromeGlyph.mark,
+            dark ? chrome.background : accent,
+            size: 17,
+          ),
+        ),
+        const SizedBox(width: 9),
         Flexible(
           child: Text(
             appName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: 19,
-              letterSpacing: -.7,
-              color: dark ? const Color(0xfff5f7f1) : ink,
+              fontWeight: FontWeight.w600,
+              fontSize: 18,
+              letterSpacing: -.6,
+              color: dark ? chrome.foreground : ink,
             ),
           ),
         ),
       ],
     );
   }
+}
+
+enum _ChromeGlyph { mark, search, today, calendar, tasks, notes }
+
+Widget _chromeIcon(_ChromeGlyph glyph, Color color, {double size = 18}) =>
+    CustomPaint(
+      size: Size.square(size),
+      painter: _ChromeIconPainter(glyph, color),
+    );
+
+class _ChromeIconPainter extends CustomPainter {
+  const _ChromeIconPainter(this.glyph, this.color);
+
+  final _ChromeGlyph glyph;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 20, size.height / 20);
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 1.5;
+    void line(double x1, double y1, double x2, double y2) =>
+        canvas.drawLine(Offset(x1, y1), Offset(x2, y2), stroke);
+    void outline(double left, double top, double right, double bottom) =>
+        canvas.drawRRect(
+          RRect.fromLTRBR(left, top, right, bottom, const Radius.circular(2)),
+          stroke,
+        );
+
+    switch (glyph) {
+      case _ChromeGlyph.mark:
+        stroke.strokeWidth = 2.2;
+        canvas.drawPath(
+          Path()
+            ..moveTo(15.5, 4)
+            ..lineTo(5.5, 4)
+            ..lineTo(5.5, 16)
+            ..lineTo(15.5, 16),
+          stroke,
+        );
+        line(5.5, 10, 12.8, 10);
+      case _ChromeGlyph.search:
+        canvas.drawCircle(const Offset(8.6, 8.6), 4.8, stroke);
+        line(12.2, 12.2, 16.6, 16.6);
+      case _ChromeGlyph.today:
+        canvas.drawCircle(const Offset(10, 10), 3.4, stroke);
+        for (final (x1, y1, x2, y2) in const [
+          (10.0, 2.2, 10.0, 4.0),
+          (10.0, 16.0, 10.0, 17.8),
+          (2.2, 10.0, 4.0, 10.0),
+          (16.0, 10.0, 17.8, 10.0),
+          (4.5, 4.5, 5.8, 5.8),
+          (14.2, 14.2, 15.5, 15.5),
+          (4.5, 15.5, 5.8, 14.2),
+          (14.2, 5.8, 15.5, 4.5),
+        ]) {
+          line(x1, y1, x2, y2);
+        }
+      case _ChromeGlyph.calendar:
+        outline(3.2, 4.8, 16.8, 16.8);
+        line(3.2, 8.6, 16.8, 8.6);
+        line(7, 3, 7, 6.2);
+        line(13, 3, 13, 6.2);
+      case _ChromeGlyph.tasks:
+        outline(3.7, 3.7, 16.3, 16.3);
+        canvas.drawPath(
+          Path()
+            ..moveTo(6.7, 10.1)
+            ..lineTo(9.1, 12.3)
+            ..lineTo(13.3, 7.7),
+          stroke,
+        );
+      case _ChromeGlyph.notes:
+        outline(4.3, 3.4, 15.7, 16.6);
+        line(7.2, 7.3, 12.8, 7.3);
+        line(7.2, 10.2, 12.8, 10.2);
+        line(7.2, 13.1, 11.3, 13.1);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ChromeIconPainter oldDelegate) =>
+      glyph != oldDelegate.glyph || color != oldDelegate.color;
 }
 
 class _DesktopHeader extends StatelessWidget {
@@ -63,9 +163,8 @@ class _DesktopHeader extends StatelessWidget {
     final mac = Theme.of(context).platform == TargetPlatform.macOS;
     final scaler = MediaQuery.textScalerOf(context);
     final labelHeight = scaler.scale(14) * 1.2;
-    const buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(9)),
-    );
+    const buttonShape = StadiumBorder();
+    final searchFill = Color.lerp(chrome.background, chrome.surface, .74)!;
     return SizedBox(
       height: labelHeight > 26 ? labelHeight + 34 : 60,
       child: Padding(
@@ -77,12 +176,12 @@ class _DesktopHeader extends StatelessWidget {
             child: SizedBox(width: 120, child: _Brand(dark: true)),
           ),
           middle: SizedBox(
-            width: 424,
+            width: 392,
             child: TextButton(
               onPressed: onSearch,
               style: ButtonStyle(
                 shape: const WidgetStatePropertyAll(buttonShape),
-                backgroundColor: WidgetStatePropertyAll(chrome.surface),
+                backgroundColor: WidgetStatePropertyAll(searchFill),
                 foregroundColor: WidgetStatePropertyAll(chrome.mutedForeground),
                 overlayColor: WidgetStatePropertyAll(
                   chrome.foreground.withValues(alpha: .07),
@@ -91,13 +190,13 @@ class _DesktopHeader extends StatelessWidget {
                   (states) => BorderSide(
                     color: states.contains(WidgetState.focused)
                         ? chrome.accentForeground
-                        : chrome.outline,
+                        : chrome.outline.withValues(alpha: .72),
                   ),
                 ),
                 padding: const WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  EdgeInsets.symmetric(horizontal: 13, vertical: 7),
                 ),
-                minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+                minimumSize: const WidgetStatePropertyAll(Size(0, 36)),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               child: Semantics(
@@ -105,8 +204,8 @@ class _DesktopHeader extends StatelessWidget {
                 child: LayoutBuilder(
                   builder: (context, constraints) => Row(
                     children: [
-                      const Icon(Icons.search_rounded, size: 17),
-                      const SizedBox(width: 8),
+                      _chromeIcon(_ChromeGlyph.search, chrome.mutedForeground),
+                      const SizedBox(width: 9),
                       const Expanded(
                         child: Text(
                           'Search workspace',
@@ -115,6 +214,7 @@ class _DesktopHeader extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
+                            letterSpacing: -.10,
                           ),
                         ),
                       ),
@@ -123,13 +223,12 @@ class _DesktopHeader extends StatelessWidget {
                         ExcludeSemantics(
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: chrome.background,
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: chrome.outline),
+                              color: chrome.foreground.withValues(alpha: .075),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
+                                horizontal: 7,
                                 vertical: 2,
                               ),
                               child: Text(
@@ -146,24 +245,20 @@ class _DesktopHeader extends StatelessWidget {
               ),
             ),
           ),
-          trailing: Tooltip(
-            message: mac ? 'New (⌘ N)' : 'New (Ctrl N)',
-            excludeFromSemantics: true,
-            child: FilledButton.icon(
-              onPressed: onCapture,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('New'),
-              style: FilledButton.styleFrom(
-                backgroundColor: chrome.accentForeground,
-                foregroundColor: chrome.background,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
-                  vertical: 8,
-                ),
-                minimumSize: const Size(72, 40),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                shape: buttonShape,
-              ),
+          trailing: FilledButton.icon(
+            onPressed: onCapture,
+            icon: const Icon(Icons.add_rounded, size: 17),
+            label: Semantics(
+              hint: mac ? 'Command N' : 'Control N',
+              child: const Text('New'),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: chrome.accentForeground,
+              foregroundColor: chrome.background,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              minimumSize: const Size(72, 36),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: buttonShape,
             ),
           ),
         ),
@@ -322,14 +417,19 @@ class _Sidebar extends StatelessWidget {
                 for (final item in _Destination.values)
                   _SidebarButton(
                     label: item.label,
-                    icon: item.icon,
+                    glyph: switch (item) {
+                      _Destination.today => _ChromeGlyph.today,
+                      _Destination.calendar => _ChromeGlyph.calendar,
+                      _Destination.tasks => _ChromeGlyph.tasks,
+                      _Destination.notes => _ChromeGlyph.notes,
+                    },
                     selected: item == destination,
                     compact: compact,
                     onTap: () => onNavigate(item),
                   ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(9, 8, 9, 12),
-                  child: Divider(color: chrome.outline),
+                  child: Divider(color: chrome.outline.withValues(alpha: .65)),
                 ),
                 if (!compact)
                   Padding(
@@ -342,6 +442,7 @@ class _Sidebar extends StatelessWidget {
                           color: chrome.mutedForeground,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
+                          letterSpacing: .2,
                         ),
                       ),
                     ),
@@ -374,7 +475,7 @@ class _Sidebar extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 5, 10, 7),
-            child: Divider(color: chrome.outline),
+            child: Divider(color: chrome.outline.withValues(alpha: .65)),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 1),
@@ -395,15 +496,17 @@ class _Sidebar extends StatelessWidget {
 class _SidebarButton extends StatelessWidget {
   const _SidebarButton({
     required this.label,
-    required this.icon,
     required this.selected,
     required this.compact,
     required this.onTap,
+    this.icon,
+    this.glyph,
     this.tint,
   });
 
   final String label;
   final IconData? icon;
+  final _ChromeGlyph? glyph;
   final bool selected;
   final bool compact;
   final VoidCallback onTap;
@@ -420,118 +523,94 @@ class _SidebarButton extends StatelessWidget {
             surface: selected ? chrome.selection : chrome.background,
             foreground: foreground,
           );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: TextButton(
-          onPressed: onTap,
-          style: ButtonStyle(
-            shape: const WidgetStatePropertyAll(
-              RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(9)),
-              ),
-            ),
-            backgroundColor: WidgetStatePropertyAll(
-              selected ? chrome.selection : Colors.transparent,
-            ),
-            overlayColor: WidgetStatePropertyAll(
-              chrome.foreground.withValues(alpha: .07),
-            ),
-            foregroundColor: WidgetStatePropertyAll(foreground),
-            side: WidgetStateProperty.resolveWith(
-              (states) => BorderSide(
-                color: states.contains(WidgetState.focused)
-                    ? chrome.accentForeground
-                    : selected
-                    ? chrome.outline
-                    : Colors.transparent,
-              ),
-            ),
-            padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-            minimumSize: const WidgetStatePropertyAll(Size(0, 41)),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    final button = TextButton(
+      onPressed: onTap,
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(11)),
           ),
-          child: Semantics(
-            label: label,
-            selected: selected,
-            excludeSemantics: true,
-            child: Stack(
-              children: [
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: compact ? 0 : 10,
-                    vertical: 9,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: compact
-                        ? MainAxisAlignment.center
-                        : MainAxisAlignment.start,
-                    children: [
-                      SizedBox.square(
-                        dimension: 22,
-                        child: icon != null
-                            ? Icon(icon, size: 17, color: glyphColor)
-                            : Center(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    label
-                                        .trim()
-                                        .toUpperCase()
-                                        .characters
-                                        .take(2)
-                                        .string,
-                                    maxLines: 1,
-                                    style: TextStyle(
-                                      color: glyphColor,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                      ),
-                      if (!compact) ...[
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (selected)
-                  PositionedDirectional(
-                    start: 0,
-                    top: 12,
-                    bottom: 12,
-                    child: SizedBox(
-                      width: 2,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
+        ),
+        backgroundColor: WidgetStatePropertyAll(
+          selected ? chrome.selection : Colors.transparent,
+        ),
+        overlayColor: WidgetStateProperty.resolveWith(
+          (states) => chrome.foreground.withValues(
+            alpha: states.contains(WidgetState.pressed) ? .10 : .055,
+          ),
+        ),
+        foregroundColor: WidgetStatePropertyAll(foreground),
+        side: WidgetStateProperty.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.focused)
+                ? chrome.accentForeground.withValues(alpha: .8)
+                : Colors.transparent,
+          ),
+        ),
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        minimumSize: const WidgetStatePropertyAll(Size(0, 41)),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: Semantics(
+        label: label,
+        selected: selected,
+        excludeSemantics: true,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 0 : 10,
+            vertical: 8,
+          ),
+          child: Row(
+            mainAxisAlignment: compact
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.start,
+            children: [
+              SizedBox.square(
+                dimension: 22,
+                child: Center(
+                  child: switch ((glyph, icon)) {
+                    (final glyph?, _) => _chromeIcon(glyph, glyphColor),
+                    (_, final icon?) => Icon(icon, size: 17, color: glyphColor),
+                    _ => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label.trim().toUpperCase().characters.take(2).string,
+                        maxLines: 1,
+                        style: TextStyle(
                           color: glyphColor,
-                          borderRadius: BorderRadius.circular(1),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
+                  },
+                ),
+              ),
+              if (!compact) ...[
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      letterSpacing: -.1,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
                   ),
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: compact
+          ? Tooltip(message: label, excludeFromSemantics: true, child: button)
+          : button,
     );
   }
 }

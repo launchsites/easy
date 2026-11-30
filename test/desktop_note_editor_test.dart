@@ -6,6 +6,38 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('desktop carets follow text size and retain body line spacing', (
+    tester,
+  ) async {
+    const textScaler = TextScaler.linear(1.5);
+    const firstLine = 'First line\n';
+    final host = _Host([_note('one', body: '${firstLine}Second line')]);
+    addTearDown(host.dispose);
+    await tester.pumpWidget(host.widget(textScaler: textScaler));
+
+    EditableTextState editorOf(Finder field) => tester.state<EditableTextState>(
+      find.descendant(of: field, matching: find.byType(EditableText)),
+    );
+
+    for (final field in [_body, _title]) {
+      final editor = editorOf(field);
+      final fontSize = textScaler.scale(editor.widget.style.fontSize!);
+      final render = editor.renderEditable;
+      final caret = render.getLocalRectForCaret(const TextPosition(offset: 0));
+      expect(render.cursorHeight, fontSize);
+      expect(caret.height, inInclusiveRange(fontSize, fontSize + 2));
+    }
+
+    final body = editorOf(_body).renderEditable;
+    final first = body.getLocalRectForCaret(const TextPosition(offset: 0));
+    final second = body.getLocalRectForCaret(
+      TextPosition(offset: firstLine.length),
+    );
+    expect(second.top - first.top, closeTo(body.preferredLineHeight, 1));
+    expect(body.preferredLineHeight, greaterThan(first.height));
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.desktop());
+
   testWidgets(
     'inline Markdown saves after a pause and preserves note metadata',
     (tester) async {
@@ -185,7 +217,14 @@ class _Host {
     return saved;
   }
 
-  Widget widget({bool autofocus = false}) => MaterialApp(
+  Widget widget({
+    bool autofocus = false,
+    TextScaler textScaler = TextScaler.noScaling,
+  }) => MaterialApp(
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+      child: child!,
+    ),
     home: Scaffold(
       body: ValueListenableBuilder(
         valueListenable: updates,

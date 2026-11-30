@@ -18,10 +18,13 @@ void main() {
     expect(find.text('Focus modes'), findsOneWidget);
     expect(find.text('All spaces'), findsOneWidget);
     expect(find.bySemanticsLabel('All spaces'), findsOneWidget);
+    expect(_railControl('Notes'), findsOneWidget);
+    expect(_railTooltip('Notes'), findsNothing);
     tester.view.physicalSize = const Size(1039, 740);
     await tester.pumpAndSettle();
     expect(find.text('Focus modes'), findsNothing);
     expect(find.text('All spaces'), findsNothing);
+    expect(_railTooltip('Notes'), findsOneWidget);
 
     final modeIcons = <IconData?>{};
     for (final mode in ['Work', 'Personal', 'Study', 'Gym', 'Health']) {
@@ -79,11 +82,18 @@ void main() {
   });
 }
 
-Finder _railControl(String label) => find.descendant(
+Finder _railControl(String label) => find.ancestor(
   of: find.byWidgetPredicate(
-    (widget) => widget is Tooltip && widget.message == label,
+    (widget) => widget is Semantics && widget.properties.label == label,
   ),
   matching: find.byType(TextButton),
+);
+
+Finder _railTooltip(String label) => find.ancestor(
+  of: _railControl(label),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Tooltip && widget.message == label,
+  ),
 );
 
 Future<void> _openDesktop(WidgetTester tester, Size size) async {
