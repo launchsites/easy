@@ -45,6 +45,7 @@ void main() {
                     read: () async => NoteRecoverySnapshot(
                       drafts: const [],
                       deleted: [if (!restored) deleted],
+                      archived: [deleted.note.withArchive(deleted.deletedAt)],
                       restorableDraftIds: const {},
                       restorableDeletedIds: const {},
                       damagedDrafts: 0,
@@ -53,6 +54,7 @@ void main() {
                     recoverDraft: (_, {required asCopy}) async =>
                         NoteRecoveryResult.failed,
                     discardDraft: (_) async => NoteRecoveryResult.failed,
+                    restoreArchived: (_) async => false,
                     restoreDeleted: (entry, {required asCopy}) async {
                       expect(entry, same(deleted));
                       expect(asCopy, isTrue);
@@ -75,7 +77,23 @@ void main() {
             .animationDuration,
         Duration.zero,
       );
+      final archiveTab = find.text('Archive');
+      await tester.ensureVisible(archiveTab);
+      await tester.pumpAndSettle();
+      await tester.tap(archiveTab.hitTestable());
+      await tester.pumpAndSettle();
+      final archiveSearch = find.byType(TextField);
+      await tester.enterText(archiveSearch, 'recovered');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 430);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(archiveSearch.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
       final tab = find.text('Recently Deleted');
+      await tester.ensureVisible(tab);
+      await tester.pumpAndSettle();
       expect(tab.hitTestable(), findsOneWidget);
       expect(tester.getRect(tab).left, greaterThan(0));
       expect(tester.getRect(tab).right, lessThan(320));

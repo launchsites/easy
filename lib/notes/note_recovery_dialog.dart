@@ -156,100 +156,123 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
     final tabHeight = media.textScaler.scale(46).clamp(46.0, 84.0);
     final showArchive = widget.restoreArchived != null;
     final scrollTabs = showArchive && media.textScaler.scale(16) > 22;
-    final room = media.size.height - media.viewInsets.bottom - 32;
+    final reducedMotion = media.disableAnimations || media.reduceMotion;
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+      insetAnimationDuration: reducedMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 100),
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         width: 580,
         height: 490,
         child: DefaultTabController(
           length: showArchive ? 3 : 2,
-          animationDuration: media.disableAnimations || media.reduceMotion
-              ? Duration.zero
-              : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (room >= 195)
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(17, 9, 6, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            'Note recovery',
-                            style: theme.textTheme.titleLarge,
+          animationDuration: reducedMotion ? Duration.zero : null,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final room = constraints.maxHeight;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (room >= 195)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        17,
+                        9,
+                        6,
+                        0,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                'Note recovery',
+                                style: theme.textTheme.titleLarge,
+                              ),
+                            ),
                           ),
-                        ),
+                          IconButton(
+                            tooltip: 'Close note recovery',
+                            onPressed: () => Navigator.maybePop(context),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        tooltip: 'Close note recovery',
-                        onPressed: () => Navigator.maybePop(context),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                ),
-              if (room >= 115)
-                TabBar(
-                  isScrollable: scrollTabs,
-                  tabAlignment: scrollTabs ? TabAlignment.start : null,
-                  tabs: [
-                    for (final label in [
-                      'Drafts',
-                      if (showArchive) 'Archive',
-                      'Recently Deleted',
-                    ])
-                      Tab(
-                        height: tabHeight,
+                    ),
+                  if (room >= 115)
+                    TabBar(
+                      isScrollable: scrollTabs,
+                      tabAlignment: scrollTabs ? TabAlignment.start : null,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 10),
+                      tabs: [
+                        for (final label in [
+                          'Drafts',
+                          if (showArchive) 'Archive',
+                          'Recently Deleted',
+                        ])
+                          Tab(
+                            height: tabHeight,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: (constraints.maxWidth - 20).clamp(
+                                  0.0,
+                                  double.infinity,
+                                ),
+                              ),
+                              child: Text(
+                                label,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  if (_working) const LinearProgressIndicator(minHeight: 2),
+                  if (_message case final message? when room >= 195)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 9, 16, 2),
+                      child: Semantics(
+                        liveRegion: true,
                         child: Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
+                          message,
+                          style: TextStyle(color: colors.onSurfaceVariant),
                         ),
                       ),
-                  ],
-                ),
-              if (_working) const LinearProgressIndicator(minHeight: 2),
-              if (_message case final message? when room >= 195)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 9, 16, 2),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      message,
-                      style: TextStyle(color: colors.onSurfaceVariant),
+                    ),
+                  Expanded(
+                    child: FutureBuilder<NoteRecoverySnapshot>(
+                      future: _read,
+                      builder: (context, state) {
+                        if (state.hasError) {
+                          return _status(
+                            'Note recovery could not be opened.',
+                            retry: true,
+                          );
+                        }
+                        final snapshot = state.data;
+                        if (snapshot == null) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+                        return TabBarView(
+                          children: [
+                            _drafts(snapshot),
+                            if (showArchive) _archive(snapshot),
+                            _deleted(snapshot),
+                          ],
+                        );
+                      },
                     ),
                   ),
-                ),
-              Expanded(
-                child: FutureBuilder<NoteRecoverySnapshot>(
-                  future: _read,
-                  builder: (context, state) {
-                    if (state.hasError) {
-                      return _status(
-                        'Note recovery could not be opened.',
-                        retry: true,
-                      );
-                    }
-                    final snapshot = state.data;
-                    if (snapshot == null) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    return TabBarView(
-                      children: [
-                        _drafts(snapshot),
-                        if (showArchive) _archive(snapshot),
-                        _deleted(snapshot),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),
