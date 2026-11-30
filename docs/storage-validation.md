@@ -10,6 +10,16 @@ EASY_STORAGE_EDITS=10000 taskset -c 4 flutter test tool/benchmark/storage_churn_
 bash tool/benchmark/check_storage_crash.sh
 ```
 
+## Browser workspace
+
+Easy migrates the existing browser preference snapshot into IndexedDB on the first open. The previous preference data stays available as a migration recovery source. A single IndexedDB transaction checks the expected revision, writes the next workspace, and records operation IDs. Save completes after the transaction reports a commit. If a transaction aborts, the previous saved workspace stays available.
+
+Browser version history keeps up to 16 prior automatic points and 16 named checkpoints, subject to separate size limits. Review a full restore or recover selected records. A restore also records the previous workspace. This storage belongs to the app's browser origin and profile. For recovery outside that origin or browser profile, export an encrypted workspace backup.
+
+`flutter test --platform chrome test/storage_browser_test.dart` checks concurrent database connections, one-time migration, retained operation IDs and recovery backups, named history, selected note restoration, and transaction rollback in Chromium. [Browser storage tests](../test/storage_browser_test.dart)
+
+## Native workspace scale
+
 The scale workload ran on the Linux x86-64 development host on 24 November 2026. The host exposed five logical CPUs and a 16 GiB cgroup memory limit while the app build and other tests were being developed. The fixture held 100,000 tasks, 30,000 events, 50,000 gym sessions, 3,000 notes, and 10,000 opaque meal metadata records. Attachment payload count was zero. The test checked exact workspace JSON after logical export and preview, plus persisted SQLite reopen.
 
 | Step | Original SQLite schema | Compressed chunk schema |

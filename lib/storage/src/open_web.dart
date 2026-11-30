@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'contracts.dart';
+import 'indexed_db_workspace_store.dart';
 import 'preference_store.dart';
 
 Future<WorkspaceStore> openDefaultWorkspaceStore({
@@ -15,8 +16,8 @@ Future<WorkspaceStore> openDefaultWorkspaceStore({
       ),
     );
   }
-  return openPreferenceWorkspaceStore(
-    preferences: preferences,
+  return openIndexedDbWorkspaceStore(
     readLegacy: readLegacy,
+    readPreferences: () => readPreferenceWorkspaceForMigration(preferences),
   );
 }

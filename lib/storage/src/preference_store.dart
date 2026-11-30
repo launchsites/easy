@@ -8,15 +8,36 @@ import 'snapshot_codec.dart';
 
 /// Serializes writes in this isolate. Browser tabs have separate isolates.
 Future<void>? _preferencesQueue;
+const _workspacePreferenceKey = 'easy.storage.v2';
 
 Future<WorkspaceStore> openPreferenceWorkspaceStore({
   required SharedPreferencesAsync preferences,
   required Future<WorkspaceSnapshot> Function() readLegacy,
-  String key = 'easy.storage.v2',
+  String key = _workspacePreferenceKey,
 }) async {
   final store = _PreferenceWorkspaceStore(preferences, key);
   await store._initialize(readLegacy);
   return store;
+}
+
+/// Reads the former browser store without writing or seeding its keys.
+Future<
+  ({
+    WorkspaceRevision current,
+    Map<String, String> operationIds,
+    String? recovery,
+  })?
+>
+readPreferenceWorkspaceForMigration(SharedPreferencesAsync preferences) async {
+  final raw = await preferences.getString(_workspacePreferenceKey);
+  if (raw == null) return null;
+  final state = _PreferenceState.decode(raw);
+  validateSnapshot(state.current.snapshot);
+  return (
+    current: state.current,
+    operationIds: state.ids,
+    recovery: state.recovery,
+  );
 }
 
 class _PreferenceWorkspaceStore implements WorkspaceStore {
