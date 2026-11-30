@@ -102,12 +102,13 @@ class _LocalModelConnectionCheckState extends State<LocalModelConnectionCheck> {
           ValueListenableBuilder(
             valueListenable: widget.model,
             builder: (context, value, _) {
-              final selected = result.models.contains(value.text.trim());
+              final entered = value.text.trim();
+              final selected = result.models.contains(entered);
               return Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    _statusMessage(result, selected),
+                    _statusMessage(result, selected, entered.isNotEmpty),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   if (result.models.isNotEmpty &&
@@ -141,11 +142,17 @@ class _LocalModelConnectionCheckState extends State<LocalModelConnectionCheck> {
     );
   }
 
-  String _statusMessage(LocalModelConnectionResult result, bool selected) {
+  String _statusMessage(
+    LocalModelConnectionResult result,
+    bool selected,
+    bool hasModel,
+  ) {
     return switch (result.status) {
       LocalModelConnectionStatus.reachable when selected => 'Model is listed.',
       LocalModelConnectionStatus.reachable when result.models.isEmpty =>
         'The runtime listed no compatible models.',
+      LocalModelConnectionStatus.reachable when hasModel =>
+        'Model ID differs from the list.',
       LocalModelConnectionStatus.reachable => 'Local runtime responded.',
       LocalModelConnectionStatus.invalidAddress => 'Enter a loopback URL.',
       LocalModelConnectionStatus.unavailable =>

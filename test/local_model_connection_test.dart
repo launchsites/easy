@@ -160,8 +160,10 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Choose listed model'), findsNothing);
+      model.text = 'stale-model';
       await tester.tap(find.text('Check connection'));
       await tester.pump();
+      expect(find.text('Model ID differs from the list.'), findsOneWidget);
       await tester.tap(find.text('Choose listed model'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('tiny'));

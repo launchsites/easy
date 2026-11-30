@@ -66,9 +66,13 @@ After saving a recording, select **Transcribe with API** and review the endpoint
 
 ## Browser text gateway
 
-The browser starts in **Offline** mode. For text capture and duration estimates, enter the base URL of an HTTPS gateway you control in **AI assistance**. Easy appends `/chat/completions`. The gateway needs a compatible chat JSON contract and should allow the app's exact origin to make `POST` requests with `Authorization` and `Content-Type` headers. Set the model name, GBP rates, and monthly limit for that gateway. Use a short-lived token your gateway issued. Keep the upstream provider's private key and authoritative billing limits on your gateway.
+The browser starts in **Offline** mode. For text capture, task breakdown and duration estimates, enter the base URL of an HTTPS gateway you control in **AI assistance**. Easy appends `/chat/completions`. The gateway needs a compatible chat JSON contract and should allow the app's exact origin to make `POST` requests with `Authorization` and `Content-Type` headers. Set the model name, GBP rates, and monthly limit for that gateway. Use a short-lived token your gateway issued. Keep the upstream provider's private key and authoritative billing limits on your gateway.
 
 Easy keeps the token in memory for the current tab and discards it when the tab reloads, the gateway changes or you switch to Offline. The gateway settings and GBP ledger persist in the browser on that origin. Browser requests omit cookies and referrer, skip the browser cache, and stop at redirects. Review still shows the gateway, model, fields and quote before an interactive request. Automatic foreground estimates require separate approval and pause until the tab has a token. Local inference and provider photo and voice analysis are available through the installed app.
+
+## Suggest subtasks
+
+Open a task and choose **Break down**. Easy can find steps described in the title and lets you add your own. With a configured Local model or HTTPS API, **Suggest with AI** previews the title and a temporary request ID before sending. Select **Include task notes** if the saved notes should also inform the request. The preview shows the exact text and the GBP reservation for a paid request. AI steps appear unchecked beside your draft steps. Edit and choose the ones you want, then select **Add selected** to save them under the task.
 
 ## Native lifecycle evidence
 

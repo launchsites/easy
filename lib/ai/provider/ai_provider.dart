@@ -18,9 +18,11 @@ import 'http_client_portable.dart'
     if (dart.library.js_interop) 'http_client_web.dart'
     as platform;
 import 'provider_config.dart';
+import 'task_breakdown_protocol.dart';
 import 'voice_transcription.dart';
 
 export 'provider_config.dart';
+export 'task_breakdown_protocol.dart';
 export 'voice_transcription.dart';
 
 /// Native calls use a direct connection, including configured loopback calls.
@@ -155,6 +157,17 @@ class AiProviderClient {
     } catch (_) {
       return false;
     }
+  }
+
+  bool fitsTaskBreakdown(AiProviderConfig config, AiTaskBreakdownInput input) {
+    if (!input.valid) return false;
+    final bytes = _requestBytes(
+      config,
+      aiTaskBreakdownInstructions,
+      input.fields,
+    );
+    return bytes.length <= _maxRequestBytes &&
+        bytes.length <= config.maxInputTokens;
   }
 
   bool fitsMealVision(
@@ -342,6 +355,22 @@ class AiProviderClient {
       },
     );
   }
+
+  Future<AiProviderResult<List<String>>> suggestTaskBreakdown({
+    required AiProviderConfig config,
+    required AiInferenceClaim claim,
+    required AiTaskBreakdownInput input,
+    required AiRevisionLookup currentRevision,
+  }) => _execute(
+    config: config,
+    claim: claim,
+    currentRevision: currentRevision,
+    validInput: input.valid && claim.request.work == AiWorkKind.interactive,
+    oversizeInput: false,
+    instructions: aiTaskBreakdownInstructions,
+    payload: () => input.fields,
+    parse: input.validate,
+  );
 
   Future<AiProviderResult<String>> transcribe({
     required AiPaidVoiceConfig config,

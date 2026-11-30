@@ -83,7 +83,23 @@ extension _WorkspaceTaskActions on _WorkspaceState {
   Future<void> _breakDownTask(TaskItem parent) async {
     if (!_canAddSubtask(parent) || _reviewSaving) return;
     final review = proposeTaskBreakdown(parent, existingTasks: _data.tasks);
-    final approved = await showTaskBreakdownReview(context, review: review);
+    final runtime = _ai;
+    final approved = await showTaskBreakdownReview(
+      context,
+      review: review,
+      canIncludeTaskNotes: canIncludeBreakdownNotes(parent.notes),
+      onSuggest:
+          runtime != null &&
+              _allows(EasyFeature.ai) &&
+              runtime.settings.route != AiRoute.offline
+          ? (sheetContext, {required includeTaskNotes}) => _suggestTaskSteps(
+              runtime,
+              parent,
+              sheetContext,
+              includeTaskNotes: includeTaskNotes,
+            )
+          : null,
+    );
     if (approved == null || !mounted) return;
     final previous = _data;
     final now = DateTime.now().microsecondsSinceEpoch;
@@ -92,7 +108,10 @@ extension _WorkspaceTaskActions on _WorkspaceState {
       currentTasks: previous.tasks,
       nextId: () => 'subtask-$now-${ordinal++}',
     );
-    if (children == null || _taskFeed.ids.contains(parent.id)) {
+    final current = previous.tasks
+        .where((task) => task.id == parent.id)
+        .firstOrNull;
+    if (children == null || !_canAddSubtask(current)) {
       _inform('The task changed. Open it again to review its steps.');
       return;
     }
@@ -111,5 +130,55 @@ extension _WorkspaceTaskActions on _WorkspaceState {
     } catch (_) {
       if (mounted) _inform('The selected steps could not be saved.');
     }
+  }
+
+  Future<({List<String> steps, String? message})> _suggestTaskSteps(
+    AiRuntime runtime,
+    TaskItem parent,
+    BuildContext sheetContext, {
+    required bool includeTaskNotes,
+  }) async {
+    AiCaptureRevision? current(String id) {
+      if (!mounted ||
+          !sheetContext.mounted ||
+          id != parent.id ||
+          !_allows(EasyFeature.ai)) {
+        return null;
+      }
+      final task = _data.tasks.where((task) => task.id == id).firstOrNull;
+      if (task == null ||
+          !_canAddSubtask(task) ||
+          task.title != parent.title ||
+          task.category != parent.category ||
+          task.parentId != parent.parentId ||
+          (includeTaskNotes && task.notes != parent.notes)) {
+        return null;
+      }
+      return (sourceRevision: 0, contextRevision: 0);
+    }
+
+    final result = await runtime.runTaskBreakdown(
+      source: CaptureInput(
+        id: parent.id,
+        revision: 0,
+        text: parent.title,
+        context: CaptureContext(anchor: DateTime.now()),
+      ),
+      reviewedNotes: includeTaskNotes ? parent.notes : null,
+      currentRevision: current,
+      authorize: (preview) async =>
+          sheetContext.mounted &&
+          await showAiTransmissionDialog(sheetContext, preview),
+    );
+    final message =
+        result.message ??
+        switch (result.status) {
+          AiRunStatus.ready || AiRunStatus.declined => null,
+          AiRunStatus.stale => 'This task changed. Reopen it to suggest steps.',
+          AiRunStatus.busy =>
+            'Finish the current AI request before suggesting steps.',
+          _ => 'AI suggestions are unavailable.',
+        };
+    return (steps: result.value ?? const [], message: message);
   }
 }

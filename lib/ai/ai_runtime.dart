@@ -16,7 +16,8 @@ import 'vision/vision_image.dart';
 export 'ai_runtime_settings.dart';
 export 'ai_enrichment.dart' show AiEnrichmentCandidate, AiPendingEstimate;
 export 'inference_jobs.dart' show AiCaptureRevision, AiRevisionLookup;
-export 'provider/ai_provider.dart' show AiEstimateInput;
+export 'provider/ai_provider.dart'
+    show AiEstimateInput, canIncludeBreakdownNotes;
 export 'vision/meal_vision.dart' show MealVisionReview, MealVisionTransmission;
 export 'vision/vision_image.dart' show AiVisionImage;
 
@@ -517,6 +518,41 @@ class AiRuntime extends ChangeNotifier {
     );
   }
 
+  Future<AiRuntimeOutcome<List<String>>> runTaskBreakdown({
+    required CaptureInput source,
+    String? reviewedNotes,
+    required AiRevisionLookup currentRevision,
+    required AiAuthorize authorize,
+  }) {
+    final input = AiTaskBreakdownInput(
+      requestId: _requestId(),
+      title: source.text,
+      reviewedNotes: reviewedNotes,
+    );
+    return _run(
+      source: source,
+      currentRevision: currentRevision,
+      authorize: authorize,
+      work: AiWorkKind.interactive,
+      fallback: () => null,
+      payload: (_) => input.fields,
+      routeBlock: (_) => input.valid
+          ? null
+          : 'This task title or its notes exceed the supported limits.',
+      fitsInteractive: (config) => _provider.fitsTaskBreakdown(config, input),
+      requireReview: true,
+      execute: (config, claim, _, _) => _provider.suggestTaskBreakdown(
+        config: config,
+        claim: claim,
+        input: input,
+        currentRevision: currentRevision,
+      ),
+      convert: (steps) => steps,
+      failureMessage:
+          'No AI steps were available. You can edit or add steps here.',
+    );
+  }
+
   Future<AiRuntimeOutcome<AiDurationReview>> runEstimate({
     required CaptureInput source,
     required AiEstimateInput input,
@@ -742,6 +778,9 @@ class AiRuntime extends ChangeNotifier {
     Future<bool> Function(T result)? persistReview,
     ({AiVisionImage image, String requestId})? vision,
     AiVoiceRecording? voice,
+    bool Function(AiProviderConfig config)? fitsInteractive,
+    bool requireReview = false,
+    String? failureMessage,
   }) async {
     final ready = await load();
     AiRuntimeOutcome<T> status(AiRunStatus state, [String? message]) =>
@@ -842,19 +881,22 @@ class AiRuntime extends ChangeNotifier {
           );
       final fits =
           voice != null ||
-          (vision == null
-              ? includeEstimateRange ||
-                    _provider.fitsRequest(
+          (fitsInteractive?.call(config) ??
+              (vision == null
+                  ? includeEstimateRange ||
+                        _provider.fitsRequest(
+                          config,
+                          fields,
+                          estimate: discretionary,
+                        )
+                  : _provider.fitsMealVision(
                       config,
-                      fields,
-                      estimate: discretionary,
-                    )
-              : _provider.fitsMealVision(
-                  config,
-                  requestId: vision.requestId,
-                  image: vision.image,
-                  imageInputTokenCeiling: _imageTokenCeiling(activeSettings),
-                ));
+                      requestId: vision.requestId,
+                      image: vision.image,
+                      imageInputTokenCeiling: _imageTokenCeiling(
+                        activeSettings,
+                      ),
+                    )));
       if (!fits) {
         return localReview('This input exceeds the configured request limit.');
       }
@@ -889,7 +931,10 @@ class AiRuntime extends ChangeNotifier {
       if (!_current(source, currentRevision)) return status(AiRunStatus.stale);
       if (_cancelRequested || !_foreground) return status(AiRunStatus.declined);
       if (automatic == null &&
-          (paid || activeSettings.confirmLocal || vision != null)) {
+          (paid ||
+              activeSettings.confirmLocal ||
+              vision != null ||
+              requireReview)) {
         var allowed = false;
         try {
           allowed =
@@ -1037,11 +1082,12 @@ class AiRuntime extends ChangeNotifier {
         if (!remembered) return status(AiRunStatus.storageUnavailable);
       }
       return localReview(
-        voice != null
-            ? 'The provider could not transcribe this recording.'
-            : vision == null
-            ? 'Review this input using the offline tools.'
-            : 'The provider could not review this photo.',
+        failureMessage ??
+            (voice != null
+                ? 'The provider could not transcribe this recording.'
+                : vision == null
+                ? 'Review this input using the offline tools.'
+                : 'The provider could not review this photo.'),
       );
     } finally {
       _queue = null;

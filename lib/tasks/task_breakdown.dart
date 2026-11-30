@@ -1,10 +1,19 @@
 import '../task_model.dart';
 
+enum TaskBreakdownSource { title, manual, model }
+
 final class TaskBreakdownProposal {
-  const TaskBreakdownProposal._(this.title, this.sourceText);
+  const TaskBreakdownProposal._(
+    this.title,
+    this.sourceText, {
+    this.source = TaskBreakdownSource.title,
+    this.usedTaskNotes = false,
+  });
 
   final String title;
   final String sourceText;
+  final TaskBreakdownSource source;
+  final bool usedTaskNotes;
 }
 
 final class TaskBreakdownReview {
@@ -22,31 +31,93 @@ final class TaskBreakdownReview {
   String get parentId => _parent.id;
   String get parentTitle => _parent.title;
 
+  bool get canAddManualStep =>
+      !_parent.done &&
+      proposals
+              .where((step) => step.source == TaskBreakdownSource.manual)
+              .length <
+          _maxManualSteps;
+
+  TaskBreakdownReview withManualStep() => canAddManualStep
+      ? TaskBreakdownReview._(_parent, [
+          ...proposals,
+          const TaskBreakdownProposal._(
+            '',
+            '',
+            source: TaskBreakdownSource.manual,
+          ),
+        ], _existing)
+      : this;
+
+  TaskBreakdownReview withModelSteps(
+    Iterable<String> titles, {
+    required bool usedTaskNotes,
+  }) {
+    if (_parent.done) return this;
+    final seen = {
+      ..._existing,
+      breakdownTitleKey(parentTitle),
+      for (final proposal in proposals) breakdownTitleKey(proposal.title),
+    };
+    final added = <TaskBreakdownProposal>[];
+    final alreadySuggested = proposals
+        .where((step) => step.source == TaskBreakdownSource.model)
+        .length;
+    for (final title in titles.take(
+      maxBreakdownModelSteps - alreadySuggested,
+    )) {
+      if (validBreakdownModelStep(title) &&
+          seen.add(breakdownTitleKey(title))) {
+        added.add(
+          TaskBreakdownProposal._(
+            title.trim(),
+            '',
+            source: TaskBreakdownSource.model,
+            usedTaskNotes: usedTaskNotes,
+          ),
+        );
+      }
+    }
+    return added.isEmpty
+        ? this
+        : TaskBreakdownReview._(_parent, [...proposals, ...added], _existing);
+  }
+
   /// Keys are reviewed proposal indices. Values may be edited by the user.
   TaskBreakdownApproval? approve(Map<int, String> selected) {
     if (selected.isEmpty ||
         selected.keys.any((index) => index < 0 || index >= proposals.length)) {
       return null;
     }
-    final seen = {..._existing, _titleKey(parentTitle)};
+    final seen = {..._existing, breakdownTitleKey(parentTitle)};
     final titles = <String>[];
     for (final index in selected.keys.toList()..sort()) {
       final title = selected[index]!.trim();
-      if (!validBreakdownTitle(title) || !seen.add(_titleKey(title))) {
+      if (!validBreakdownTitle(title) || !seen.add(breakdownTitleKey(title))) {
         return null;
       }
       titles.add(title);
     }
-    return TaskBreakdownApproval._(_parent, titles);
+    return TaskBreakdownApproval._(
+      _parent,
+      titles,
+      usedTaskNotes: selected.keys.any(
+        (index) => proposals[index].usedTaskNotes,
+      ),
+    );
   }
 }
 
 final class TaskBreakdownApproval {
-  TaskBreakdownApproval._(this._parent, Iterable<String> titles)
-    : titles = List.unmodifiable(titles);
+  TaskBreakdownApproval._(
+    this._parent,
+    Iterable<String> titles, {
+    required this.usedTaskNotes,
+  }) : titles = List.unmodifiable(titles);
 
   final TaskItem _parent;
   final List<String> titles;
+  final bool usedTaskNotes;
 
   String get parentId => _parent.id;
 
@@ -62,11 +133,14 @@ final class TaskBreakdownApproval {
     if (parent.done ||
         parent.title != _parent.title ||
         parent.category != _parent.category ||
-        parent.parentId != _parent.parentId) {
+        parent.parentId != _parent.parentId ||
+        (usedTaskNotes && parent.notes != _parent.notes)) {
       return null;
     }
     final seen = _childTitles(tasks, parentId);
-    if (titles.any((title) => seen.contains(_titleKey(title)))) return null;
+    if (titles.any((title) => seen.contains(breakdownTitleKey(title)))) {
+      return null;
+    }
     final hierarchy = TaskHierarchy(tasks);
     final ids = tasks.map((task) => task.id).toSet();
     final children = <TaskItem>[];
@@ -95,7 +169,7 @@ TaskBreakdownReview proposeTaskBreakdown(
   Iterable<TaskItem> existingTasks = const [],
 }) {
   final existing = _childTitles(existingTasks, parent.id);
-  final seen = {...existing, _titleKey(parent.title)};
+  final seen = {...existing, breakdownTitleKey(parent.title)};
   final pieces = parent.done ? const <String>[] : _explicitSteps(parent.title);
   var target = pieces.isEmpty ? null : _directObject(pieces.first);
   final proposals = <TaskBreakdownProposal>[];
@@ -104,7 +178,7 @@ TaskBreakdownReview proposeTaskBreakdown(
         ? source
         : _replaceIt(source, target);
     final title = _sentenceCase(text).replaceFirst(_terminalPunctuation, '');
-    if (validBreakdownTitle(title) && seen.add(_titleKey(title))) {
+    if (validBreakdownTitle(title) && seen.add(breakdownTitleKey(title))) {
       proposals.add(TaskBreakdownProposal._(title, source));
     }
     if (index > 0 && _objectSource.hasMatch(source)) target = null;
@@ -113,6 +187,9 @@ TaskBreakdownReview proposeTaskBreakdown(
 }
 
 const maxBreakdownTitleLength = 300;
+const maxBreakdownModelSteps = 6;
+const maxBreakdownModelStepLength = 160;
+const _maxManualSteps = 6;
 
 bool validBreakdownTitle(String title) {
   final text = title.trim();
@@ -120,6 +197,10 @@ bool validBreakdownTitle(String title) {
       text.runes.length <= maxBreakdownTitleLength &&
       !_invalidTitle.hasMatch(text);
 }
+
+bool validBreakdownModelStep(String title) =>
+    validBreakdownTitle(title) &&
+    title.trim().runes.length <= maxBreakdownModelStepLength;
 
 const _verbs =
     'add|apply|assemble|book|build|buy|call|check|clean|collect|compare|compile|'
@@ -248,10 +329,10 @@ String _sentenceCase(String text) {
 
 Set<String> _childTitles(Iterable<TaskItem> tasks, String parentId) => {
   for (final task in tasks)
-    if (task.parentId == parentId) _titleKey(task.title),
+    if (task.parentId == parentId) breakdownTitleKey(task.title),
 };
 
-String _titleKey(String title) => title
+String breakdownTitleKey(String title) => title
     .trim()
     .replaceFirst(_terminalPunctuation, '')
     .replaceAll(_whitespace, ' ')
