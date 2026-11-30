@@ -205,6 +205,29 @@ dbus-run-session -- python3 tool/benchmark/native_voice_capture.py \
   --interaction hold --output /tmp/easy-native-held-voice.json
 ```
 
+### Linux transcription adapter and CPU affinity
+
+The native adapter in `7cf93d6` used Whisper Base English and transcribed 16 eSpeak NG clips from the deadline, coffee, study note and personal note fixtures. The English voices and clean and 12 dB noise conditions were identical across all runs. Each request includes model process startup, transcription and reply parsing. The one-CPU profiles shared the same 2 GiB per-process address-space limit. Their execution order was reversed in the second pair.
+
+| Linux profile | Client p50 | Client p95 | Total for 56.79 s of audio | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| One CPU, previous four workers | 3.30–3.34 s | 8.13 s | 57.96–58.92 s | 279 MiB |
+| One CPU, affinity-aware one worker | 3.47 s | 8.83–11.10 s | 63.86–71.20 s | 277 MiB |
+| Four CPUs, affinity-aware four workers | 2.27 s | 33.10 s | 122.18 s | 279 MiB |
+
+The previous worker count finished the one-CPU samples sooner. The affinity-aware adapter used roughly 2.4 MiB less peak RSS under the one-CPU limit. The four-CPU profile shared capacity with other workspace processes and showed a wide latency spread. All five runs produced identical transcripts. Seven of 16 clips kept every scored fact. Seven produced a structurally ready draft, including one with incorrect speech content. The drafts stayed editable for review. [Native adapter timings and transcripts](benchmark-results/whisper-base-native-adapter-20261130.json)
+
+A separate x86-64 run denied IPv4 and IPv6 socket creation, traced three actual Whisper launches with one worker and cancelled an in-progress synthetic recording. The child exited after the kill signal, the same adapter handled two following clips, and its temporary input and output directories were empty afterward. The trace observed zero IP socket calls. [Native cancellation and socket audit](benchmark-results/local-voice-adapter-audit-20261130.json)
+
+Generate the 16 clips with `render_wave` from `tool/benchmark/local_speech.py` using the four named cases. The manifest is a JSON list of the returned rows with each `path` converted to a string. Use an isolated `TMPDIR` and any permitted CPU. To reproduce the previous worker setting, build the same client with the adapter using `Platform.numberOfProcessors.clamp(1, 4)`.
+
+```sh
+dart compile exe tool/benchmark/local_transcriber_bench.dart -o /tmp/easy-voice-adapter
+taskset -c 4 prlimit --as=2147483648 -- /tmp/easy-voice-adapter \
+  "$whisper_cli" "$whisper_base_model" "$synthetic_clips_manifest" \
+  /tmp/easy-voice-adapter-results.json
+```
+
 ## Application provider V2 metadata pilot
 
 The standalone Dart harness exercises the real loopback provider and validator at `db1a78f`. The frozen 19-case fixture checks cross-focus categories, explicit titles, a literal note, two-item capture, missing event details and unresolved or destructive inputs. Eight cases had no eligible model clause and made zero provider calls. The device parser handled the running, biology homework and shop social-plan examples in those controls. The remaining cases offered 11 model requests per profile. [V2 fixture](../tool/benchmark/provider_metadata_cases.json)
@@ -246,6 +269,10 @@ TZ=Europe/London dart run tool/benchmark/provider_capture_bench.dart \
 ### Offline routing and model discovery
 
 The 30 November replay compared the exact `a7e6cae` interpreter with the updated rules using the same 19 synthetic inputs. Exact ready outcomes increased from 9 to 16, and model-eligible inputs fell from 11 to 4. Client billing, exam materials, training gear, family errands and personal health tasks accounted for the new offline routes. Both runs withheld every incomplete or unsupported control. The scoring compares intended fields and allows either offline or model provenance. [Paired routing results](benchmark-results/offline-capture-routing-20261130.json)
+
+The same pair ran through the production structured capture client with Qwen2.5-0.5B, a 4,096-token context, and a 160-token reply cap. On one CPU with a 1.5 GiB address-space limit, all 15 dispatched requests across both variants returned a review. Exact outcomes with model suggestions rose from 11 to 16, and total client request time across the fixture fell from 65.58 to 46.97 seconds. The revised parser already matched all 16 of those outcomes before any model call.
+
+On four CPUs sharing the host quota, the two variants ran in reverse order. The baseline timed out on eight of 11 requests and the revised parser timed out on three of four. Exact outcomes with model suggestions rose from 9 to 17, and total request time fell from 295.39 to 109.62 seconds. These are observed serial request times for the same fixture, including timeouts. [Real small-model capture pair](benchmark-results/qwen05-capture-routing-20261130.json)
 
 With Qwen3-4B serving a separate duration workload on one logical CPU, the new Local settings discovery adapter read its advertised ID on five of five checks. Each check used the actual loopback HTTP client and took 0.94–1.65 ms. These timings measure discovery without model generation. [Real model discovery samples](benchmark-results/local-model-discovery-qwen4b-20261130.json)
 
@@ -344,6 +371,19 @@ python3 tool/benchmark/provider_estimate_local.py \
 ```
 
 The raw JSON SHA-256 is `25bfa0bf027ff9ddd537d9575064d9121be2bb4cf0e1ddb98c397e041dfa56dc`. The Actions archive expires on 1 December 2026. [Pinned workflow](https://github.com/launchsites/easy/blob/9f6a7f081a90dccee05514fac0cf300ba5229531/.github/workflows/qwen3-duration-proof.yml) · [Job log](https://github.com/launchsites/easy/actions/runs/45348836172/job/138289920085) · [Raw JSON archive](https://github.com/launchsites/easy/actions/runs/45348836172/artifacts/14899731951)
+
+#### Shared AMD EPYC comparison
+
+On 30 November the exact `a7e6cae` provider repeated those 12 tasks with Qwen3-4B Q4_K_M. The server used a 2,048-token context and a 160-token reply cap. The one-CPU profile used a 6 GiB address-space limit and ran first. The four-CPU profile used the shared host limit. Both profiles ran alongside other workspace activity.
+
+| Profile | Accepted points | Points within tolerance | Valid ranges covering holdout | Client median |
+| --- | ---: | ---: | ---: | ---: |
+| One CPU, point only | 11/12 | 9/12 | — | 13.99 s |
+| One CPU, optional range | 9/12 | 8/12 | 8/9 | 23.98 s |
+| Four CPUs, point only | 6/12 | 5/12 | — | 26.95 s |
+| Four CPUs, optional range | 2/12 | 2/12 | 2/2 | 30.00 s |
+
+The one-CPU run had one timeout. The four-CPU run had 15 across both variants while sharing the four-CPU quota with builds and Chromium tests. Both profiles reached about 4.32 GiB peak server RSS with zero cgroup OOM kills. The results quantify availability during these shared workloads. The same launcher above can reproduce the run with `a7e6cae772cfa023ce75ef2876d713732520a1b8` and one or four repeated `--cpu` selections. [Paired production request evidence](benchmark-results/qwen4b-duration-paired-epyc-20261130.json)
 
 ### Native estimate review control
 

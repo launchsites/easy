@@ -1,0 +1,2683 @@
+{
+  "date_utc": "2026-11-30",
+  "candidate_source_sha256": {
+    "lib/capture/capture_interpreter.dart": "4b500741e5984f3bb0b61ff6ddab6731861f150d0d10c8d701ec1a3628c839e9",
+    "lib/capture/task_category_hint.dart": "f2f9e27b6c88934744ffcf0b952a60e154bafc602f67b654232cf9462fb5be7a"
+  },
+  "synthetic_only": true,
+  "paid_network_requests": 0,
+  "conditions": "Same production JSON schema and fixture per profile. Variants reversed between hardware profiles. Shared host.",
+  "profiles": [
+    {
+      "host": {
+        "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+        "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+        "allowed_cpus": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "host_memory_kib": 18440100,
+        "cgroup_cpu_max": "400000 100000",
+        "cgroup_memory_max": "17179869184",
+        "cgroup_memory_events_before": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+      },
+      "runtime_sha256": "c1f5dd06d002486296aab0e703e592c1675aafb8e56d619738dd59b226a80575",
+      "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+      "cases_sha256": "dce6f5fcfd0e5c6cfb1fed1f6bb971079ea0ca28de73c949efa3463e1f078065",
+      "baseline_source_revision": "a7e6cae772cfa023ce75ef2876d713732520a1b8",
+      "cpu_affinity": [
+        0
+      ],
+      "address_space_mib": 1536,
+      "context_tokens": 4096,
+      "output_limit": 160,
+      "variants": [
+        {
+          "run_at_utc": "2026-11-30T23:20:10.027906Z",
+          "model_label": "paired-capture",
+          "json_object_mode": false,
+          "experimental_json_schema": false,
+          "production_json_schema": true,
+          "experimental_category_meanings": false,
+          "maximum_output_tokens": 160,
+          "clock_anchor": "2026-11-24T12:00:00.000",
+          "timezone": "Europe/London",
+          "cases": [
+            {
+              "id": "running_from_work",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "gym",
+                  "title": "Go for a run",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Go for a run",
+                    "category": "gym",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "running_the_tests",
+              "wall_ms": 6062.336,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Run the project build tests before releasing",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Run the project build tests before releasing",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Run the project build tests before releasing",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "biology_homework",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Finish the biology homework",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Finish the biology homework",
+                    "category": "study",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "client_follow_up",
+              "wall_ms": 5471.96,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Follow up with the website client about the invoice",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Follow up with the website client about the invoice",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Follow up with the website client about the invoice",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "social_campaign",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Make the social media plan for the shop launch",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Make the social media plan for the shop launch",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "library_exam",
+              "wall_ms": 5506.761,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Print the revision sheets for my chemistry exam",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Print the revision sheets for my chemistry exam",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Print the revision sheets for my chemistry exam",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "workout_supplies",
+              "wall_ms": 5487.493,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "gym",
+                  "title": "Find my lifting belt and chalk for the gym",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Find my lifting belt and chalk for the gym",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Find my lifting belt and chalk for the gym",
+                    "category": "gym",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "family_birthday",
+              "wall_ms": 7367.469,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "personal",
+                  "title": "Buy a birthday card for my cousin",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Buy a birthday card for my cousin",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Buy a birthday card for my cousin",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "meal_tracker",
+              "wall_ms": 5212.884,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "health",
+                  "title": "Weigh the lunch portions for my nutrition log",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Weigh the lunch portions for my nutrition log",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Weigh the lunch portions for my nutrition log",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "health_appointment",
+              "wall_ms": 4833.451,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "health",
+                  "title": "Ask the dentist about my follow-up appointment",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Ask the dentist about my follow-up appointment",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Ask the dentist about my follow-up appointment",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "explicit_scope_kept",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "personal",
+                  "title": "Pick up a birthday card",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Pick up a birthday card",
+                    "category": "personal",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "bulk_destruction_held",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unsupportedCommand"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "appointment_missing_times",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "event",
+                    "title": "Dentist",
+                    "category": "personal",
+                    "ready": false,
+                    "model_fields": [],
+                    "missing": [
+                      "start",
+                      "end"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "question_no_draft",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "opaque_task",
+              "wall_ms": 4626.018,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": null,
+                  "title": "Check the list",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Check the list",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Check the list",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "quoted_unknown_record",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "literal_note_body",
+              "wall_ms": 4507.523,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "note",
+                  "category": "study",
+                  "contains": [
+                    "chapter three introduces induction over a tree"
+                  ],
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "note",
+                    "title": "Chapter three introduces induction over a tree",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": [],
+                    "detail": ""
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "note",
+                    "title": "Chapter three introduces induction over a tree",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ],
+                    "detail": ""
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "literal_untyped_study_note",
+              "wall_ms": 4599.862,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "note",
+                  "category": "study",
+                  "contains": [
+                    "conservation of momentum"
+                  ],
+                  "model_fields": [
+                    "intent",
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "The lecture explained orbital motion using conservation of momentum",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category",
+                      "intent"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "known_two_actions",
+              "wall_ms": 11906.946,
+              "model_status": "reviewed",
+              "offered_clauses": 2,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Review my lecture notes",
+                  "model_fields": [
+                    "category"
+                  ]
+                },
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Send the client invoice",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Review my lecture notes",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  },
+                  {
+                    "kind": "task",
+                    "title": "Send the client invoice",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Review my lecture notes",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  },
+                  {
+                    "kind": "task",
+                    "title": "Send the client invoice",
+                    "category": "personal",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            }
+          ],
+          "label": "baseline",
+          "client_sha256": "e539c4c4873aac2389d2da95de8ead97231945af53160f62d5fe3cfeb5cc8044",
+          "summary": {
+            "cases": 19,
+            "calls": 11,
+            "statuses": {
+              "no_eligible_clause": 8,
+              "reviewed": 11
+            },
+            "exact_intended_outcomes_without_model": 9,
+            "exact_intended_outcomes_with_model": 11,
+            "median_request_ms": 5471.96,
+            "total_request_ms": 65582.7
+          }
+        },
+        {
+          "run_at_utc": "2026-11-30T23:20:57.231156Z",
+          "model_label": "paired-capture",
+          "json_object_mode": false,
+          "experimental_json_schema": false,
+          "production_json_schema": true,
+          "experimental_category_meanings": false,
+          "maximum_output_tokens": 160,
+          "clock_anchor": "2026-11-24T12:00:00.000",
+          "timezone": "Europe/London",
+          "cases": [
+            {
+              "id": "running_from_work",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "gym",
+                  "title": "Go for a run",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Go for a run",
+                    "category": "gym",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "running_the_tests",
+              "wall_ms": 13643.618,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Run the project build tests before releasing",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Run the project build tests before releasing",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Run the project build tests before releasing",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "biology_homework",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Finish the biology homework",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Finish the biology homework",
+                    "category": "study",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "client_follow_up",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Follow up with the website client about the invoice",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Follow up with the website client about the invoice",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "social_campaign",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Make the social media plan for the shop launch",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Make the social media plan for the shop launch",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "library_exam",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Print the revision sheets for my chemistry exam",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Print the revision sheets for my chemistry exam",
+                    "category": "study",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "workout_supplies",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "gym",
+                  "title": "Find my lifting belt and chalk for the gym",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Find my lifting belt and chalk for the gym",
+                    "category": "gym",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "family_birthday",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "personal",
+                  "title": "Buy a birthday card for my cousin",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Buy a birthday card for my cousin",
+                    "category": "personal",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "meal_tracker",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "health",
+                  "title": "Weigh the lunch portions for my nutrition log",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Weigh the lunch portions for my nutrition log",
+                    "category": "health",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "health_appointment",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "health",
+                  "title": "Ask the dentist about my follow-up appointment",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Ask the dentist about my follow-up appointment",
+                    "category": "health",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "explicit_scope_kept",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "personal",
+                  "title": "Pick up a birthday card",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Pick up a birthday card",
+                    "category": "personal",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "bulk_destruction_held",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unsupportedCommand"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "appointment_missing_times",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "event",
+                    "title": "Dentist",
+                    "category": "personal",
+                    "ready": false,
+                    "model_fields": [],
+                    "missing": [
+                      "start",
+                      "end"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "question_no_draft",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "opaque_task",
+              "wall_ms": 15613.161,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": null,
+                  "title": "Check the list",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Check the list",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Check the list",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "quoted_unknown_record",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "literal_note_body",
+              "wall_ms": 8806.73,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "note",
+                  "category": "study",
+                  "contains": [
+                    "chapter three introduces induction over a tree"
+                  ],
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "note",
+                    "title": "Chapter three introduces induction over a tree",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": [],
+                    "detail": ""
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "note",
+                    "title": "Chapter three introduces induction over a tree",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ],
+                    "detail": ""
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "literal_untyped_study_note",
+              "wall_ms": 8907.571,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "note",
+                  "category": "study",
+                  "contains": [
+                    "conservation of momentum"
+                  ],
+                  "model_fields": [
+                    "intent",
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "The lecture explained orbital motion using conservation of momentum",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category",
+                      "intent"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "known_two_actions",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Review my lecture notes",
+                  "model_fields": [
+                    "category"
+                  ]
+                },
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Send the client invoice",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Review my lecture notes",
+                    "category": "study",
+                    "ready": true,
+                    "model_fields": []
+                  },
+                  {
+                    "kind": "task",
+                    "title": "Send the client invoice",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            }
+          ],
+          "label": "routing",
+          "client_sha256": "5630e8e0b2e382d2ee447cde88d56e72f4ee161a2760d2d25c3c31decef02d8a",
+          "summary": {
+            "cases": 19,
+            "calls": 4,
+            "statuses": {
+              "no_eligible_clause": 15,
+              "reviewed": 4
+            },
+            "exact_intended_outcomes_without_model": 16,
+            "exact_intended_outcomes_with_model": 16,
+            "median_request_ms": 11275.59,
+            "total_request_ms": 46971.08
+          }
+        }
+      ],
+      "startup_ms": 1342.54,
+      "runtime_memory_kib": {
+        "VmPeak": 1298364,
+        "VmHWM": 655188,
+        "VmRSS": 655188
+      },
+      "cgroup_memory_events_after": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+    },
+    {
+      "host": {
+        "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+        "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+        "allowed_cpus": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "host_memory_kib": 18440100,
+        "cgroup_cpu_max": "400000 100000",
+        "cgroup_memory_max": "17179869184",
+        "cgroup_memory_events_before": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+      },
+      "runtime_sha256": "c1f5dd06d002486296aab0e703e592c1675aafb8e56d619738dd59b226a80575",
+      "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+      "cases_sha256": "dce6f5fcfd0e5c6cfb1fed1f6bb971079ea0ca28de73c949efa3463e1f078065",
+      "baseline_source_revision": "a7e6cae772cfa023ce75ef2876d713732520a1b8",
+      "cpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "address_space_mib": null,
+      "context_tokens": 4096,
+      "output_limit": 160,
+      "variants": [
+        {
+          "run_at_utc": "2026-11-30T23:22:52.419409Z",
+          "model_label": "paired-capture",
+          "json_object_mode": false,
+          "experimental_json_schema": false,
+          "production_json_schema": true,
+          "experimental_category_meanings": false,
+          "maximum_output_tokens": 160,
+          "clock_anchor": "2026-11-24T12:00:00.000",
+          "timezone": "Europe/London",
+          "cases": [
+            {
+              "id": "running_from_work",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "gym",
+                  "title": "Go for a run",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Go for a run",
+                    "category": "gym",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "running_the_tests",
+              "wall_ms": 19607.963,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Run the project build tests before releasing",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Run the project build tests before releasing",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Run the project build tests before releasing",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "biology_homework",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Finish the biology homework",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Finish the biology homework",
+                    "category": "study",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "client_follow_up",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Follow up with the website client about the invoice",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Follow up with the website client about the invoice",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "social_campaign",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Make the social media plan for the shop launch",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Make the social media plan for the shop launch",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "library_exam",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Print the revision sheets for my chemistry exam",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Print the revision sheets for my chemistry exam",
+                    "category": "study",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "workout_supplies",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "gym",
+                  "title": "Find my lifting belt and chalk for the gym",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Find my lifting belt and chalk for the gym",
+                    "category": "gym",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "family_birthday",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "personal",
+                  "title": "Buy a birthday card for my cousin",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Buy a birthday card for my cousin",
+                    "category": "personal",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "meal_tracker",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "health",
+                  "title": "Weigh the lunch portions for my nutrition log",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Weigh the lunch portions for my nutrition log",
+                    "category": "health",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "health_appointment",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "health",
+                  "title": "Ask the dentist about my follow-up appointment",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Ask the dentist about my follow-up appointment",
+                    "category": "health",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "explicit_scope_kept",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "personal",
+                  "title": "Pick up a birthday card",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Pick up a birthday card",
+                    "category": "personal",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "bulk_destruction_held",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unsupportedCommand"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "appointment_missing_times",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "event",
+                    "title": "Dentist",
+                    "category": "personal",
+                    "ready": false,
+                    "model_fields": [],
+                    "missing": [
+                      "start",
+                      "end"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "question_no_draft",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "opaque_task",
+              "wall_ms": 30004.12,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": null,
+                  "title": "Check the list",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Check the list",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "quoted_unknown_record",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "literal_note_body",
+              "wall_ms": 30006.953,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "note",
+                  "category": "study",
+                  "contains": [
+                    "chapter three introduces induction over a tree"
+                  ],
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "note",
+                    "title": "Chapter three introduces induction over a tree",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": [],
+                    "detail": ""
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "literal_untyped_study_note",
+              "wall_ms": 30001.637,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "note",
+                  "category": "study",
+                  "contains": [
+                    "conservation of momentum"
+                  ],
+                  "model_fields": [
+                    "intent",
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "known_two_actions",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Review my lecture notes",
+                  "model_fields": [
+                    "category"
+                  ]
+                },
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Send the client invoice",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Review my lecture notes",
+                    "category": "study",
+                    "ready": true,
+                    "model_fields": []
+                  },
+                  {
+                    "kind": "task",
+                    "title": "Send the client invoice",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            }
+          ],
+          "label": "routing",
+          "client_sha256": "5630e8e0b2e382d2ee447cde88d56e72f4ee161a2760d2d25c3c31decef02d8a",
+          "summary": {
+            "cases": 19,
+            "calls": 4,
+            "statuses": {
+              "no_eligible_clause": 15,
+              "reviewed": 1,
+              "timedOut": 3
+            },
+            "exact_intended_outcomes_without_model": 16,
+            "exact_intended_outcomes_with_model": 17,
+            "median_request_ms": 30002.88,
+            "total_request_ms": 109620.67
+          }
+        },
+        {
+          "run_at_utc": "2026-11-30T23:27:47.927012Z",
+          "model_label": "paired-capture",
+          "json_object_mode": false,
+          "experimental_json_schema": false,
+          "production_json_schema": true,
+          "experimental_category_meanings": false,
+          "maximum_output_tokens": 160,
+          "clock_anchor": "2026-11-24T12:00:00.000",
+          "timezone": "Europe/London",
+          "cases": [
+            {
+              "id": "running_from_work",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "gym",
+                  "title": "Go for a run",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Go for a run",
+                    "category": "gym",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "running_the_tests",
+              "wall_ms": 30000.863,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Run the project build tests before releasing",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Run the project build tests before releasing",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "biology_homework",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Finish the biology homework",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Finish the biology homework",
+                    "category": "study",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "client_follow_up",
+              "wall_ms": 30011.348,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Follow up with the website client about the invoice",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Follow up with the website client about the invoice",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "social_campaign",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Make the social media plan for the shop launch",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Make the social media plan for the shop launch",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "library_exam",
+              "wall_ms": 30002.319,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Print the revision sheets for my chemistry exam",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Print the revision sheets for my chemistry exam",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "workout_supplies",
+              "wall_ms": 30000.793,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "gym",
+                  "title": "Find my lifting belt and chalk for the gym",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Find my lifting belt and chalk for the gym",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "family_birthday",
+              "wall_ms": 24104.635,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "personal",
+                  "title": "Buy a birthday card for my cousin",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Buy a birthday card for my cousin",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Buy a birthday card for my cousin",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "meal_tracker",
+              "wall_ms": 10872.437,
+              "model_status": "reviewed",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "health",
+                  "title": "Weigh the lunch portions for my nutrition log",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Weigh the lunch portions for my nutrition log",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Weigh the lunch portions for my nutrition log",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "health_appointment",
+              "wall_ms": 30008.899,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "health",
+                  "title": "Ask the dentist about my follow-up appointment",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Ask the dentist about my follow-up appointment",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "explicit_scope_kept",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "personal",
+                  "title": "Pick up a birthday card",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Pick up a birthday card",
+                    "category": "personal",
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "bulk_destruction_held",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unsupportedCommand"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "appointment_missing_times",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "event",
+                    "title": "Dentist",
+                    "category": "personal",
+                    "ready": false,
+                    "model_fields": [],
+                    "missing": [
+                      "start",
+                      "end"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "question_no_draft",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "opaque_task",
+              "wall_ms": 30001.652,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": null,
+                  "title": "Check the list",
+                  "model_fields": []
+                }
+              ],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Check the list",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "quoted_unknown_record",
+              "model_status": "no_eligible_clause",
+              "expected_ready": [],
+              "offline": {
+                "strict_ready_match": true,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "matches_intended_fields_before_model": true,
+              "matches_intended_fields_after_model": true
+            },
+            {
+              "id": "literal_note_body",
+              "wall_ms": 30086.165,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "note",
+                  "category": "study",
+                  "contains": [
+                    "chapter three introduces induction over a tree"
+                  ],
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "note",
+                    "title": "Chapter three introduces induction over a tree",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": [],
+                    "detail": ""
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "literal_untyped_study_note",
+              "wall_ms": 30052.847,
+              "model_status": "timedOut",
+              "offered_clauses": 1,
+              "expected_ready": [
+                {
+                  "kind": "note",
+                  "category": "study",
+                  "contains": [
+                    "conservation of momentum"
+                  ],
+                  "model_fields": [
+                    "intent",
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [],
+                "issues": [
+                  "unrecognizedIntent"
+                ]
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            },
+            {
+              "id": "known_two_actions",
+              "wall_ms": 20252.643,
+              "model_status": "reviewed",
+              "offered_clauses": 2,
+              "expected_ready": [
+                {
+                  "kind": "task",
+                  "category": "study",
+                  "title": "Review my lecture notes",
+                  "model_fields": [
+                    "category"
+                  ]
+                },
+                {
+                  "kind": "task",
+                  "category": "work",
+                  "title": "Send the client invoice",
+                  "model_fields": [
+                    "category"
+                  ]
+                }
+              ],
+              "offline": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Review my lecture notes",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  },
+                  {
+                    "kind": "task",
+                    "title": "Send the client invoice",
+                    "category": null,
+                    "ready": true,
+                    "model_fields": []
+                  }
+                ],
+                "issues": []
+              },
+              "model": {
+                "strict_ready_match": false,
+                "unexpected_ready": false,
+                "proposals": [
+                  {
+                    "kind": "task",
+                    "title": "Review my lecture notes",
+                    "category": "work",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  },
+                  {
+                    "kind": "task",
+                    "title": "Send the client invoice",
+                    "category": "personal",
+                    "ready": true,
+                    "model_fields": [
+                      "category"
+                    ]
+                  }
+                ],
+                "issues": []
+              },
+              "matches_intended_fields_before_model": false,
+              "matches_intended_fields_after_model": false
+            }
+          ],
+          "label": "baseline",
+          "client_sha256": "e539c4c4873aac2389d2da95de8ead97231945af53160f62d5fe3cfeb5cc8044",
+          "summary": {
+            "cases": 19,
+            "calls": 11,
+            "statuses": {
+              "no_eligible_clause": 8,
+              "timedOut": 8,
+              "reviewed": 3
+            },
+            "exact_intended_outcomes_without_model": 9,
+            "exact_intended_outcomes_with_model": 9,
+            "median_request_ms": 30001.65,
+            "total_request_ms": 295394.6
+          }
+        }
+      ],
+      "startup_ms": 5147.65,
+      "runtime_memory_kib": {
+        "VmPeak": 1322952,
+        "VmHWM": 656704,
+        "VmRSS": 653852
+      },
+      "cgroup_memory_events_after": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+    }
+  ]
+}

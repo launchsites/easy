@@ -1,0 +1,33 @@
+{
+  "run_at_utc": "2026-11-30T23:10:43.066200+00:00",
+  "baseline_source_revision": "a7e6cae772cfa023ce75ef2876d713732520a1b8",
+  "transcriber_native_source_sha256": "2f80874871a99b594886c7bba69ff0535147495712d9326a25f06f47b0e08f76",
+  "model": "Whisper Base English, whisper.cpp b5907",
+  "model_sha256": "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002",
+  "cpu_affinity": [
+    4
+  ],
+  "address_space_mib": 2048,
+  "internet_socket_guard": "deny_ip_sockets.c with execve, kill, socket, connect, sendto and sendmsg observed via strace",
+  "synthetic_cases": [
+    "study_note-en-us-noisy",
+    "personal_note-en-gb-clean"
+  ],
+  "runtime_thread_arguments": [
+    1,
+    1,
+    1
+  ],
+  "internet_socket_calls": 0,
+  "running_whisper_received_sigkill": true,
+  "runtime_scratch_reclaimed": true,
+  "cancellation": {
+    "requested_after_ms": 1200,
+    "finished_ms": 1293.247,
+    "confirmed": true
+  },
+  "review_ready_counts": [
+    0,
+    1
+  ]
+}

@@ -1,0 +1,979 @@
+{
+  "date_utc": "2026-11-30",
+  "baseline_source_revision": "a7e6cae772cfa023ce75ef2876d713732520a1b8",
+  "integrated_adapter_revision": "7cf93d6",
+  "synthetic_audio_only": true,
+  "conditions": "One-CPU cases replayed in reverse order after the separate capture runs. Shared workspace activity continued.",
+  "host": {
+    "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "allowed_cpus": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "host_memory_kib": 18440100,
+    "cgroup_cpu_max": "400000 100000",
+    "cgroup_memory_max": "17179869184",
+    "cgroup_memory_events_before": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+  },
+  "runtime": "whisper.cpp b5907",
+  "runtime_sha256": "83dc7b79be42a240583f83ee7f8ebfe7b5e06b527a8f217c18a1d4101d215dff",
+  "weights_sha256": "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002",
+  "speech_cases_sha256": "ce321b6bcf0050086a6cd7c86272b9c831274f1d62ef9a675b34076ec1209145",
+  "noise_target_db": 12,
+  "same_transcript_as_first_profile_counts": [
+    16,
+    16,
+    16,
+    16,
+    16
+  ],
+  "profiles": [
+    {
+      "run_at_utc": "2026-11-30T23:14:54.819667Z",
+      "visible_cpus": 5,
+      "install_check_ms": 0.795,
+      "cancellation": {
+        "requested_after_ms": 300,
+        "finished_ms": 357.827,
+        "confirmed": true
+      },
+      "cases": [
+        {
+          "id": "work_deadline-en-gb-clean",
+          "ms": 3246.252,
+          "audio_ms": 3221.88,
+          "audio_sha256": "6c786ccdde09be2aa0c1686966497562b1abd2588e1705c0c888642ae202328b",
+          "transcript": "e-mail Jordan, the revised estimate, high-fry day.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-gb-noisy",
+          "ms": 3450.619,
+          "audio_ms": 3221.88,
+          "audio_sha256": "36aec9b5ef79779815a4c0159d675149579b9b2832139e2dff21e1886a9e87f2",
+          "transcript": "The email's logon to remind best image by Friday.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-us-clean",
+          "ms": 3128.028,
+          "audio_ms": 3127.81,
+          "audio_sha256": "cc1cdfde1eaebc97e962155be3aaca8144038cf2c38b59f1012ea0e08f313b82",
+          "transcript": "e-mail Jordan, the revised estimate, high-fry day.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-us-noisy",
+          "ms": 8131.86,
+          "audio_ms": 3127.81,
+          "audio_sha256": "972a460284e8785aee8d369292472dadbc4fe5afd7ab839fecf6e44b3085c368",
+          "transcript": "The details of the email Jordan are in my investments by driving.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "coffee_range-en-gb-clean",
+          "ms": 3050.169,
+          "audio_ms": 2840.81,
+          "audio_sha256": "30689fd828fccce17e8d108ab5a447903db04d4933b1e9e4ed9eb40f0801d4fa",
+          "transcript": "Coffee with Alex tomorrow from 10 to 11 a.m.",
+          "reviewable_kinds": [
+            "event"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "coffee_range-en-gb-noisy",
+          "ms": 3908.858,
+          "audio_ms": 2840.81,
+          "audio_sha256": "97e1df0b4b2ba3cf7a3f265a8e73c7b15a13fb7b959943642fce40c83572e7f6",
+          "transcript": "I'm copied with Alex to my local on 10/10 and then with M.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "coffee_range-en-us-clean",
+          "ms": 3103.169,
+          "audio_ms": 3002.94,
+          "audio_sha256": "e7d088017214af0497d87ba4ee79f8f0e6f7e26ac4491bee38f6175dfa5e9af6",
+          "transcript": "Coffee with Alex tomorrow from 10 to 11 a.m.",
+          "reviewable_kinds": [
+            "event"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "coffee_range-en-us-noisy",
+          "ms": 3261.481,
+          "audio_ms": 3002.94,
+          "audio_sha256": "e745e113ec6a34cd2f8356871c43f7db4358dcdd4d896e0c517fe17266fba2fc",
+          "transcript": "I'll copy with my lips to my local M10 to the M10.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-gb-clean",
+          "ms": 3171.096,
+          "audio_ms": 4620.69,
+          "audio_sha256": "9bcb525a7acd82e3d5247778fbbb869fd30d6bfec80203c4c4ba75c990d5b0de",
+          "transcript": "other note for study. Chapter 4 uses the same lemma twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "study_note-en-gb-noisy",
+          "ms": 2937.447,
+          "audio_ms": 4620.69,
+          "audio_sha256": "d3b5c2cd29698d9fd5816efc9678639f9cebda3ac7883202f23f3d3066e1e876",
+          "transcript": "are not forced to meet. Chapter 4 uses the same lemma twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-us-clean",
+          "ms": 3126.791,
+          "audio_ms": 4686.31,
+          "audio_sha256": "e5decc5af450abaf6767fff7d9849f7f9896baa72e438293416ef731455d0813",
+          "transcript": "Add a note for study. Chapter 4 uses the same limit twice.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-us-noisy",
+          "ms": 3420.92,
+          "audio_ms": 4686.31,
+          "audio_sha256": "bac71ea8d7ee0a0f75b5b49573f5571dd178426172e8723079f5c7a99fa23d8f",
+          "transcript": "and a note for study. Chapter 4 uses the same limit twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "personal_note-en-gb-clean",
+          "ms": 3696.75,
+          "audio_ms": 3409.75,
+          "audio_sha256": "5f1fa0273d8ad00edd33e22d03ee9d66d75cfb14a5292781d7e23d64b0d90ac6",
+          "transcript": "For a personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-gb-noisy",
+          "ms": 3488.702,
+          "audio_ms": 3409.75,
+          "audio_sha256": "9069a0845b943c2949e69b929d34fdc9c0c399737398a0b0fd10b68d3e2d3cf0",
+          "transcript": "For the personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-us-clean",
+          "ms": 4201.249,
+          "audio_ms": 3484.56,
+          "audio_sha256": "93638ed63dd303d238f7105cd3fb119207adba52197304de125524a8da0c2084",
+          "transcript": "For a personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-us-noisy",
+          "ms": 3597.782,
+          "audio_ms": 3484.56,
+          "audio_sha256": "66e00f445f371a29989d3aa5badd322b60f5f301bdaecdc1f0c558ca51dcd9b2",
+          "transcript": "For a personal note, get my weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        }
+      ],
+      "cpu_affinity": [
+        4
+      ],
+      "worker_threads": 4,
+      "address_space_mib": 2048,
+      "max_rss_kib": 286064,
+      "summary": {
+        "clips": 16,
+        "transcripts": 16,
+        "with_all_scored_facts": 7,
+        "with_ready_drafts": 7,
+        "ready_draft_clips_missing_facts": 1,
+        "median_client_ms": 3341.2,
+        "p95_client_ms": 8131.86,
+        "total_client_ms": 58921.17,
+        "total_audio_ms": 56789.5,
+        "real_time_factor": 1.0375
+      }
+    },
+    {
+      "run_at_utc": "2026-11-30T23:15:54.142360Z",
+      "visible_cpus": 5,
+      "install_check_ms": 1.487,
+      "cancellation": {
+        "requested_after_ms": 300,
+        "finished_ms": 312.843,
+        "confirmed": true
+      },
+      "cases": [
+        {
+          "id": "work_deadline-en-gb-clean",
+          "ms": 4361.944,
+          "audio_ms": 3221.88,
+          "audio_sha256": "6c786ccdde09be2aa0c1686966497562b1abd2588e1705c0c888642ae202328b",
+          "transcript": "e-mail Jordan, the revised estimate, high-fry day.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-gb-noisy",
+          "ms": 5134.32,
+          "audio_ms": 3221.88,
+          "audio_sha256": "36aec9b5ef79779815a4c0159d675149579b9b2832139e2dff21e1886a9e87f2",
+          "transcript": "The email's logon to remind best image by Friday.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-us-clean",
+          "ms": 5044.756,
+          "audio_ms": 3127.81,
+          "audio_sha256": "cc1cdfde1eaebc97e962155be3aaca8144038cf2c38b59f1012ea0e08f313b82",
+          "transcript": "e-mail Jordan, the revised estimate, high-fry day.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-us-noisy",
+          "ms": 8834.737,
+          "audio_ms": 3127.81,
+          "audio_sha256": "972a460284e8785aee8d369292472dadbc4fe5afd7ab839fecf6e44b3085c368",
+          "transcript": "The details of the email Jordan are in my investments by driving.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "coffee_range-en-gb-clean",
+          "ms": 3470.601,
+          "audio_ms": 2840.81,
+          "audio_sha256": "30689fd828fccce17e8d108ab5a447903db04d4933b1e9e4ed9eb40f0801d4fa",
+          "transcript": "Coffee with Alex tomorrow from 10 to 11 a.m.",
+          "reviewable_kinds": [
+            "event"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "coffee_range-en-gb-noisy",
+          "ms": 4658.988,
+          "audio_ms": 2840.81,
+          "audio_sha256": "97e1df0b4b2ba3cf7a3f265a8e73c7b15a13fb7b959943642fce40c83572e7f6",
+          "transcript": "I'm copied with Alex to my local on 10/10 and then with M.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "coffee_range-en-us-clean",
+          "ms": 4290.207,
+          "audio_ms": 3002.94,
+          "audio_sha256": "e7d088017214af0497d87ba4ee79f8f0e6f7e26ac4491bee38f6175dfa5e9af6",
+          "transcript": "Coffee with Alex tomorrow from 10 to 11 a.m.",
+          "reviewable_kinds": [
+            "event"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "coffee_range-en-us-noisy",
+          "ms": 3441.258,
+          "audio_ms": 3002.94,
+          "audio_sha256": "e745e113ec6a34cd2f8356871c43f7db4358dcdd4d896e0c517fe17266fba2fc",
+          "transcript": "I'll copy with my lips to my local M10 to the M10.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-gb-clean",
+          "ms": 3661.414,
+          "audio_ms": 4620.69,
+          "audio_sha256": "9bcb525a7acd82e3d5247778fbbb869fd30d6bfec80203c4c4ba75c990d5b0de",
+          "transcript": "other note for study. Chapter 4 uses the same lemma twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "study_note-en-gb-noisy",
+          "ms": 3184.249,
+          "audio_ms": 4620.69,
+          "audio_sha256": "d3b5c2cd29698d9fd5816efc9678639f9cebda3ac7883202f23f3d3066e1e876",
+          "transcript": "are not forced to meet. Chapter 4 uses the same lemma twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-us-clean",
+          "ms": 3461.119,
+          "audio_ms": 4686.31,
+          "audio_sha256": "e5decc5af450abaf6767fff7d9849f7f9896baa72e438293416ef731455d0813",
+          "transcript": "Add a note for study. Chapter 4 uses the same limit twice.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-us-noisy",
+          "ms": 2840.922,
+          "audio_ms": 4686.31,
+          "audio_sha256": "bac71ea8d7ee0a0f75b5b49573f5571dd178426172e8723079f5c7a99fa23d8f",
+          "transcript": "and a note for study. Chapter 4 uses the same limit twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "personal_note-en-gb-clean",
+          "ms": 2810.988,
+          "audio_ms": 3409.75,
+          "audio_sha256": "5f1fa0273d8ad00edd33e22d03ee9d66d75cfb14a5292781d7e23d64b0d90ac6",
+          "transcript": "For a personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-gb-noisy",
+          "ms": 3080.826,
+          "audio_ms": 3409.75,
+          "audio_sha256": "9069a0845b943c2949e69b929d34fdc9c0c399737398a0b0fd10b68d3e2d3cf0",
+          "transcript": "For the personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-us-clean",
+          "ms": 2877.35,
+          "audio_ms": 3484.56,
+          "audio_sha256": "93638ed63dd303d238f7105cd3fb119207adba52197304de125524a8da0c2084",
+          "transcript": "For a personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-us-noisy",
+          "ms": 2707.833,
+          "audio_ms": 3484.56,
+          "audio_sha256": "66e00f445f371a29989d3aa5badd322b60f5f301bdaecdc1f0c558ca51dcd9b2",
+          "transcript": "For a personal note, get my weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        }
+      ],
+      "cpu_affinity": [
+        4
+      ],
+      "worker_threads": 1,
+      "address_space_mib": 2048,
+      "max_rss_kib": 283592,
+      "summary": {
+        "clips": 16,
+        "transcripts": 16,
+        "with_all_scored_facts": 7,
+        "with_ready_drafts": 7,
+        "ready_draft_clips_missing_facts": 1,
+        "median_client_ms": 3465.86,
+        "p95_client_ms": 8834.74,
+        "total_client_ms": 63861.51,
+        "total_audio_ms": 56789.5,
+        "real_time_factor": 1.1245
+      }
+    },
+    {
+      "run_at_utc": "2026-11-30T23:16:58.340257Z",
+      "visible_cpus": 5,
+      "install_check_ms": 0.483,
+      "cancellation": {
+        "requested_after_ms": 300,
+        "finished_ms": 312.743,
+        "confirmed": true
+      },
+      "cases": [
+        {
+          "id": "work_deadline-en-gb-clean",
+          "ms": 27572.701,
+          "audio_ms": 3221.88,
+          "audio_sha256": "6c786ccdde09be2aa0c1686966497562b1abd2588e1705c0c888642ae202328b",
+          "transcript": "e-mail Jordan, the revised estimate, high-fry day.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-gb-noisy",
+          "ms": 5863.02,
+          "audio_ms": 3221.88,
+          "audio_sha256": "36aec9b5ef79779815a4c0159d675149579b9b2832139e2dff21e1886a9e87f2",
+          "transcript": "The email's logon to remind best image by Friday.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-us-clean",
+          "ms": 1899.543,
+          "audio_ms": 3127.81,
+          "audio_sha256": "cc1cdfde1eaebc97e962155be3aaca8144038cf2c38b59f1012ea0e08f313b82",
+          "transcript": "e-mail Jordan, the revised estimate, high-fry day.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-us-noisy",
+          "ms": 4054.143,
+          "audio_ms": 3127.81,
+          "audio_sha256": "972a460284e8785aee8d369292472dadbc4fe5afd7ab839fecf6e44b3085c368",
+          "transcript": "The details of the email Jordan are in my investments by driving.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "coffee_range-en-gb-clean",
+          "ms": 1116.733,
+          "audio_ms": 2840.81,
+          "audio_sha256": "30689fd828fccce17e8d108ab5a447903db04d4933b1e9e4ed9eb40f0801d4fa",
+          "transcript": "Coffee with Alex tomorrow from 10 to 11 a.m.",
+          "reviewable_kinds": [
+            "event"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "coffee_range-en-gb-noisy",
+          "ms": 1412.176,
+          "audio_ms": 2840.81,
+          "audio_sha256": "97e1df0b4b2ba3cf7a3f265a8e73c7b15a13fb7b959943642fce40c83572e7f6",
+          "transcript": "I'm copied with Alex to my local on 10/10 and then with M.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "coffee_range-en-us-clean",
+          "ms": 1837.099,
+          "audio_ms": 3002.94,
+          "audio_sha256": "e7d088017214af0497d87ba4ee79f8f0e6f7e26ac4491bee38f6175dfa5e9af6",
+          "transcript": "Coffee with Alex tomorrow from 10 to 11 a.m.",
+          "reviewable_kinds": [
+            "event"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "coffee_range-en-us-noisy",
+          "ms": 2048.355,
+          "audio_ms": 3002.94,
+          "audio_sha256": "e745e113ec6a34cd2f8356871c43f7db4358dcdd4d896e0c517fe17266fba2fc",
+          "transcript": "I'll copy with my lips to my local M10 to the M10.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-gb-clean",
+          "ms": 2015.352,
+          "audio_ms": 4620.69,
+          "audio_sha256": "9bcb525a7acd82e3d5247778fbbb869fd30d6bfec80203c4c4ba75c990d5b0de",
+          "transcript": "other note for study. Chapter 4 uses the same lemma twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "study_note-en-gb-noisy",
+          "ms": 2667.97,
+          "audio_ms": 4620.69,
+          "audio_sha256": "d3b5c2cd29698d9fd5816efc9678639f9cebda3ac7883202f23f3d3066e1e876",
+          "transcript": "are not forced to meet. Chapter 4 uses the same lemma twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-us-clean",
+          "ms": 1969.242,
+          "audio_ms": 4686.31,
+          "audio_sha256": "e5decc5af450abaf6767fff7d9849f7f9896baa72e438293416ef731455d0813",
+          "transcript": "Add a note for study. Chapter 4 uses the same limit twice.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-us-noisy",
+          "ms": 2065.834,
+          "audio_ms": 4686.31,
+          "audio_sha256": "bac71ea8d7ee0a0f75b5b49573f5571dd178426172e8723079f5c7a99fa23d8f",
+          "transcript": "and a note for study. Chapter 4 uses the same limit twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "personal_note-en-gb-clean",
+          "ms": 26871.173,
+          "audio_ms": 3409.75,
+          "audio_sha256": "5f1fa0273d8ad00edd33e22d03ee9d66d75cfb14a5292781d7e23d64b0d90ac6",
+          "transcript": "For a personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-gb-noisy",
+          "ms": 33100.515,
+          "audio_ms": 3409.75,
+          "audio_sha256": "9069a0845b943c2949e69b929d34fdc9c0c399737398a0b0fd10b68d3e2d3cf0",
+          "transcript": "For the personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-us-clean",
+          "ms": 2470.92,
+          "audio_ms": 3484.56,
+          "audio_sha256": "93638ed63dd303d238f7105cd3fb119207adba52197304de125524a8da0c2084",
+          "transcript": "For a personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-us-noisy",
+          "ms": 5216.79,
+          "audio_ms": 3484.56,
+          "audio_sha256": "66e00f445f371a29989d3aa5badd322b60f5f301bdaecdc1f0c558ca51dcd9b2",
+          "transcript": "For a personal note, get my weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        }
+      ],
+      "cpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "worker_threads": 4,
+      "address_space_mib": null,
+      "max_rss_kib": 285736,
+      "summary": {
+        "clips": 16,
+        "transcripts": 16,
+        "with_all_scored_facts": 7,
+        "with_ready_drafts": 7,
+        "ready_draft_clips_missing_facts": 1,
+        "median_client_ms": 2268.38,
+        "p95_client_ms": 33100.51,
+        "total_client_ms": 122181.57,
+        "total_audio_ms": 56789.5,
+        "real_time_factor": 2.1515
+      }
+    },
+    {
+      "run_at_utc": "2026-11-30T23:27:49.371371Z",
+      "visible_cpus": 5,
+      "install_check_ms": 1.169,
+      "cancellation": {
+        "requested_after_ms": 300,
+        "finished_ms": 659.064,
+        "confirmed": true
+      },
+      "cases": [
+        {
+          "id": "work_deadline-en-gb-clean",
+          "ms": 5134.365,
+          "audio_ms": 3221.88,
+          "audio_sha256": "6c786ccdde09be2aa0c1686966497562b1abd2588e1705c0c888642ae202328b",
+          "transcript": "e-mail Jordan, the revised estimate, high-fry day.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-gb-noisy",
+          "ms": 7892.155,
+          "audio_ms": 3221.88,
+          "audio_sha256": "36aec9b5ef79779815a4c0159d675149579b9b2832139e2dff21e1886a9e87f2",
+          "transcript": "The email's logon to remind best image by Friday.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-us-clean",
+          "ms": 5926.527,
+          "audio_ms": 3127.81,
+          "audio_sha256": "cc1cdfde1eaebc97e962155be3aaca8144038cf2c38b59f1012ea0e08f313b82",
+          "transcript": "e-mail Jordan, the revised estimate, high-fry day.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-us-noisy",
+          "ms": 11101.922,
+          "audio_ms": 3127.81,
+          "audio_sha256": "972a460284e8785aee8d369292472dadbc4fe5afd7ab839fecf6e44b3085c368",
+          "transcript": "The details of the email Jordan are in my investments by driving.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "coffee_range-en-gb-clean",
+          "ms": 3070.696,
+          "audio_ms": 2840.81,
+          "audio_sha256": "30689fd828fccce17e8d108ab5a447903db04d4933b1e9e4ed9eb40f0801d4fa",
+          "transcript": "Coffee with Alex tomorrow from 10 to 11 a.m.",
+          "reviewable_kinds": [
+            "event"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "coffee_range-en-gb-noisy",
+          "ms": 3944.384,
+          "audio_ms": 2840.81,
+          "audio_sha256": "97e1df0b4b2ba3cf7a3f265a8e73c7b15a13fb7b959943642fce40c83572e7f6",
+          "transcript": "I'm copied with Alex to my local on 10/10 and then with M.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "coffee_range-en-us-clean",
+          "ms": 3563.582,
+          "audio_ms": 3002.94,
+          "audio_sha256": "e7d088017214af0497d87ba4ee79f8f0e6f7e26ac4491bee38f6175dfa5e9af6",
+          "transcript": "Coffee with Alex tomorrow from 10 to 11 a.m.",
+          "reviewable_kinds": [
+            "event"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "coffee_range-en-us-noisy",
+          "ms": 3137.167,
+          "audio_ms": 3002.94,
+          "audio_sha256": "e745e113ec6a34cd2f8356871c43f7db4358dcdd4d896e0c517fe17266fba2fc",
+          "transcript": "I'll copy with my lips to my local M10 to the M10.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-gb-clean",
+          "ms": 3174.374,
+          "audio_ms": 4620.69,
+          "audio_sha256": "9bcb525a7acd82e3d5247778fbbb869fd30d6bfec80203c4c4ba75c990d5b0de",
+          "transcript": "other note for study. Chapter 4 uses the same lemma twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "study_note-en-gb-noisy",
+          "ms": 3942.475,
+          "audio_ms": 4620.69,
+          "audio_sha256": "d3b5c2cd29698d9fd5816efc9678639f9cebda3ac7883202f23f3d3066e1e876",
+          "transcript": "are not forced to meet. Chapter 4 uses the same lemma twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-us-clean",
+          "ms": 3163.99,
+          "audio_ms": 4686.31,
+          "audio_sha256": "e5decc5af450abaf6767fff7d9849f7f9896baa72e438293416ef731455d0813",
+          "transcript": "Add a note for study. Chapter 4 uses the same limit twice.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-us-noisy",
+          "ms": 3256.068,
+          "audio_ms": 4686.31,
+          "audio_sha256": "bac71ea8d7ee0a0f75b5b49573f5571dd178426172e8723079f5c7a99fa23d8f",
+          "transcript": "and a note for study. Chapter 4 uses the same limit twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "personal_note-en-gb-clean",
+          "ms": 4367.872,
+          "audio_ms": 3409.75,
+          "audio_sha256": "5f1fa0273d8ad00edd33e22d03ee9d66d75cfb14a5292781d7e23d64b0d90ac6",
+          "transcript": "For a personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-gb-noisy",
+          "ms": 3368.336,
+          "audio_ms": 3409.75,
+          "audio_sha256": "9069a0845b943c2949e69b929d34fdc9c0c399737398a0b0fd10b68d3e2d3cf0",
+          "transcript": "For the personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-us-clean",
+          "ms": 3094.622,
+          "audio_ms": 3484.56,
+          "audio_sha256": "93638ed63dd303d238f7105cd3fb119207adba52197304de125524a8da0c2084",
+          "transcript": "For a personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-us-noisy",
+          "ms": 3066.026,
+          "audio_ms": 3484.56,
+          "audio_sha256": "66e00f445f371a29989d3aa5badd322b60f5f301bdaecdc1f0c558ca51dcd9b2",
+          "transcript": "For a personal note, get my weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        }
+      ],
+      "cpu_affinity": [
+        4
+      ],
+      "worker_threads": 1,
+      "address_space_mib": 2048,
+      "max_rss_kib": 283440,
+      "summary": {
+        "clips": 16,
+        "transcripts": 16,
+        "with_all_scored_facts": 7,
+        "with_ready_drafts": 7,
+        "ready_draft_clips_missing_facts": 1,
+        "median_client_ms": 3465.96,
+        "p95_client_ms": 11101.92,
+        "total_client_ms": 71204.56,
+        "total_audio_ms": 56789.5,
+        "real_time_factor": 1.2538
+      }
+    },
+    {
+      "run_at_utc": "2026-11-30T23:29:01.277417Z",
+      "visible_cpus": 5,
+      "install_check_ms": 0.377,
+      "cancellation": {
+        "requested_after_ms": 300,
+        "finished_ms": 312.27,
+        "confirmed": true
+      },
+      "cases": [
+        {
+          "id": "work_deadline-en-gb-clean",
+          "ms": 2954.941,
+          "audio_ms": 3221.88,
+          "audio_sha256": "6c786ccdde09be2aa0c1686966497562b1abd2588e1705c0c888642ae202328b",
+          "transcript": "e-mail Jordan, the revised estimate, high-fry day.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-gb-noisy",
+          "ms": 3435.601,
+          "audio_ms": 3221.88,
+          "audio_sha256": "36aec9b5ef79779815a4c0159d675149579b9b2832139e2dff21e1886a9e87f2",
+          "transcript": "The email's logon to remind best image by Friday.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-us-clean",
+          "ms": 3241.345,
+          "audio_ms": 3127.81,
+          "audio_sha256": "cc1cdfde1eaebc97e962155be3aaca8144038cf2c38b59f1012ea0e08f313b82",
+          "transcript": "e-mail Jordan, the revised estimate, high-fry day.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "work_deadline-en-us-noisy",
+          "ms": 8130.14,
+          "audio_ms": 3127.81,
+          "audio_sha256": "972a460284e8785aee8d369292472dadbc4fe5afd7ab839fecf6e44b3085c368",
+          "transcript": "The details of the email Jordan are in my investments by driving.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "coffee_range-en-gb-clean",
+          "ms": 3377.796,
+          "audio_ms": 2840.81,
+          "audio_sha256": "30689fd828fccce17e8d108ab5a447903db04d4933b1e9e4ed9eb40f0801d4fa",
+          "transcript": "Coffee with Alex tomorrow from 10 to 11 a.m.",
+          "reviewable_kinds": [
+            "event"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "coffee_range-en-gb-noisy",
+          "ms": 4406.269,
+          "audio_ms": 2840.81,
+          "audio_sha256": "97e1df0b4b2ba3cf7a3f265a8e73c7b15a13fb7b959943642fce40c83572e7f6",
+          "transcript": "I'm copied with Alex to my local on 10/10 and then with M.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "coffee_range-en-us-clean",
+          "ms": 3088.056,
+          "audio_ms": 3002.94,
+          "audio_sha256": "e7d088017214af0497d87ba4ee79f8f0e6f7e26ac4491bee38f6175dfa5e9af6",
+          "transcript": "Coffee with Alex tomorrow from 10 to 11 a.m.",
+          "reviewable_kinds": [
+            "event"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "coffee_range-en-us-noisy",
+          "ms": 3146.824,
+          "audio_ms": 3002.94,
+          "audio_sha256": "e745e113ec6a34cd2f8356871c43f7db4358dcdd4d896e0c517fe17266fba2fc",
+          "transcript": "I'll copy with my lips to my local M10 to the M10.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-gb-clean",
+          "ms": 3134.974,
+          "audio_ms": 4620.69,
+          "audio_sha256": "9bcb525a7acd82e3d5247778fbbb869fd30d6bfec80203c4c4ba75c990d5b0de",
+          "transcript": "other note for study. Chapter 4 uses the same lemma twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "study_note-en-gb-noisy",
+          "ms": 3114.651,
+          "audio_ms": 4620.69,
+          "audio_sha256": "d3b5c2cd29698d9fd5816efc9678639f9cebda3ac7883202f23f3d3066e1e876",
+          "transcript": "are not forced to meet. Chapter 4 uses the same lemma twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-us-clean",
+          "ms": 3381.474,
+          "audio_ms": 4686.31,
+          "audio_sha256": "e5decc5af450abaf6767fff7d9849f7f9896baa72e438293416ef731455d0813",
+          "transcript": "Add a note for study. Chapter 4 uses the same limit twice.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "study_note-en-us-noisy",
+          "ms": 2778.719,
+          "audio_ms": 4686.31,
+          "audio_sha256": "bac71ea8d7ee0a0f75b5b49573f5571dd178426172e8723079f5c7a99fa23d8f",
+          "transcript": "and a note for study. Chapter 4 uses the same limit twice.",
+          "reviewable_kinds": [],
+          "all_scored_facts_preserved": false
+        },
+        {
+          "id": "personal_note-en-gb-clean",
+          "ms": 2800.823,
+          "audio_ms": 3409.75,
+          "audio_sha256": "5f1fa0273d8ad00edd33e22d03ee9d66d75cfb14a5292781d7e23d64b0d90ac6",
+          "transcript": "For a personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-gb-noisy",
+          "ms": 3357.867,
+          "audio_ms": 3409.75,
+          "audio_sha256": "9069a0845b943c2949e69b929d34fdc9c0c399737398a0b0fd10b68d3e2d3cf0",
+          "transcript": "For the personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-us-clean",
+          "ms": 3948.811,
+          "audio_ms": 3484.56,
+          "audio_sha256": "93638ed63dd303d238f7105cd3fb119207adba52197304de125524a8da0c2084",
+          "transcript": "For a personal note, get the weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        },
+        {
+          "id": "personal_note-en-us-noisy",
+          "ms": 3664.388,
+          "audio_ms": 3484.56,
+          "audio_sha256": "66e00f445f371a29989d3aa5badd322b60f5f301bdaecdc1f0c558ca51dcd9b2",
+          "transcript": "For a personal note, get my weekend shopping list.",
+          "reviewable_kinds": [
+            "note"
+          ],
+          "all_scored_facts_preserved": true
+        }
+      ],
+      "cpu_affinity": [
+        4
+      ],
+      "worker_threads": 4,
+      "address_space_mib": 2048,
+      "max_rss_kib": 285976,
+      "summary": {
+        "clips": 16,
+        "transcripts": 16,
+        "with_all_scored_facts": 7,
+        "with_ready_drafts": 7,
+        "ready_draft_clips_missing_facts": 1,
+        "median_client_ms": 3299.61,
+        "p95_client_ms": 8130.14,
+        "total_client_ms": 57962.68,
+        "total_audio_ms": 56789.5,
+        "real_time_factor": 1.0207
+      }
+    }
+  ]
+}

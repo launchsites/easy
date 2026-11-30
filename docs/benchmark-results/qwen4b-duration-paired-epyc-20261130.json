@@ -1,0 +1,1005 @@
+{
+  "run_at_utc": "2026-11-30",
+  "conditions": "The one-CPU run started first. Other workspace builds, tests and short local audio checks overlapped both sequential profiles.",
+  "profiles": [
+    {
+      "run_at_utc": "2026-11-30T23:02:01.775139Z",
+      "source_revision": "a7e6cae772cfa023ce75ef2876d713732520a1b8",
+      "model_alias": "duration-benchmark",
+      "json_object_mode": false,
+      "experimental_schema": false,
+      "experimental_history_guide": false,
+      "compare_ranges": true,
+      "maximum_output_tokens": 160,
+      "request_timeout_seconds": 30,
+      "synthetic_only": true,
+      "paid_network_requests": 0,
+      "cases": [
+        {
+          "id": "website_leads",
+          "holdout_minutes": 59,
+          "tolerance_minutes": 15,
+          "range_requested_first": false,
+          "history": {
+            "cohort": "series",
+            "strength": "consistent",
+            "sampleCount": 8,
+            "matchingSamples": 8,
+            "last90DaysCount": 8,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 31,
+            "medianSeconds": 3450,
+            "lowerSeconds": 3240,
+            "upperSeconds": 3615,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 2940,
+            "maximumSeconds": 3840,
+            "outlierCount": 0
+          },
+          "offline_history_median_minutes": 57,
+          "point_only": {
+            "status": "review",
+            "wall_ms": 18020.972,
+            "minutes": 60,
+            "absolute_minutes_error": 1,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8
+          },
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 28997.441,
+            "minutes": 57,
+            "absolute_minutes_error": 2,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8,
+            "range_minutes": {
+              "lowerMinutes": 51,
+              "upperMinutes": 61
+            },
+            "range_width_minutes": 10,
+            "holdout_within_range": true
+          }
+        },
+        {
+          "id": "weekly_invoices",
+          "holdout_minutes": 39,
+          "tolerance_minutes": 12,
+          "range_requested_first": true,
+          "history": {
+            "cohort": "titleAndCategory",
+            "strength": "indicative",
+            "sampleCount": 6,
+            "matchingSamples": 6,
+            "last90DaysCount": 6,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 23,
+            "medianSeconds": 2310,
+            "lowerSeconds": 2070,
+            "upperSeconds": 2505,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 1920,
+            "maximumSeconds": 2700,
+            "outlierCount": 0
+          },
+          "offline_history_median_minutes": 38,
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 26226.417,
+            "minutes": 37,
+            "absolute_minutes_error": 2,
+            "within_tolerance": true,
+            "disclosed_duration_count": 6,
+            "range_minutes": {
+              "lowerMinutes": 34,
+              "upperMinutes": 45
+            },
+            "range_width_minutes": 11,
+            "holdout_within_range": true
+          },
+          "point_only": {
+            "status": "review",
+            "wall_ms": 15980.717,
+            "minutes": 37,
+            "absolute_minutes_error": 2,
+            "within_tolerance": true,
+            "disclosed_duration_count": 6
+          }
+        },
+        {
+          "id": "biology_review",
+          "holdout_minutes": 18,
+          "tolerance_minutes": 7,
+          "range_requested_first": false,
+          "history": {
+            "cohort": "series",
+            "strength": "consistent",
+            "sampleCount": 8,
+            "matchingSamples": 8,
+            "last90DaysCount": 8,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 31,
+            "medianSeconds": 1050,
+            "lowerSeconds": 1005,
+            "upperSeconds": 1155,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 840,
+            "maximumSeconds": 1260,
+            "outlierCount": 0
+          },
+          "offline_history_median_minutes": 17,
+          "point_only": {
+            "status": "review",
+            "wall_ms": 17873.036,
+            "minutes": 18,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8
+          },
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 24930.666,
+            "minutes": 18,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8,
+            "range_minutes": {
+              "lowerMinutes": 17,
+              "upperMinutes": 21
+            },
+            "range_width_minutes": 4,
+            "holdout_within_range": true
+          }
+        },
+        {
+          "id": "one_run",
+          "holdout_minutes": 32,
+          "tolerance_minutes": 8,
+          "range_requested_first": true,
+          "history": {
+            "cohort": "series",
+            "strength": "consistent",
+            "sampleCount": 8,
+            "matchingSamples": 8,
+            "last90DaysCount": 8,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 31,
+            "medianSeconds": 1890,
+            "lowerSeconds": 1785,
+            "upperSeconds": 2055,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 1620,
+            "maximumSeconds": 2160,
+            "outlierCount": 0
+          },
+          "offline_history_median_minutes": 31,
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 28294.025,
+            "minutes": 33,
+            "absolute_minutes_error": 1,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8,
+            "range_minutes": {
+              "lowerMinutes": 29,
+              "upperMinutes": 35
+            },
+            "range_width_minutes": 6,
+            "holdout_within_range": true
+          },
+          "point_only": {
+            "status": "review",
+            "wall_ms": 20001.51,
+            "minutes": 30,
+            "absolute_minutes_error": 2,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8
+          }
+        },
+        {
+          "id": "piano_outlier",
+          "holdout_minutes": 15,
+          "tolerance_minutes": 6,
+          "range_requested_first": false,
+          "history": {
+            "cohort": "titleAndCategory",
+            "strength": "consistent",
+            "sampleCount": 8,
+            "matchingSamples": 8,
+            "last90DaysCount": 8,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 31,
+            "medianSeconds": 900,
+            "lowerSeconds": 825,
+            "upperSeconds": 960,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 720,
+            "maximumSeconds": 4500,
+            "outlierCount": 1
+          },
+          "offline_history_median_minutes": 15,
+          "point_only": {
+            "status": "review",
+            "wall_ms": 20600.605,
+            "minutes": 15,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8
+          },
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 27632.307,
+            "minutes": 15,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8,
+            "range_minutes": {
+              "lowerMinutes": 12,
+              "upperMinutes": 16
+            },
+            "range_width_minutes": 4,
+            "holdout_within_range": true
+          }
+        },
+        {
+          "id": "household_one_sample",
+          "holdout_minutes": 8,
+          "tolerance_minutes": 5,
+          "range_requested_first": true,
+          "history": {
+            "cohort": "titleAndCategory",
+            "strength": "limited",
+            "sampleCount": 1,
+            "matchingSamples": 1,
+            "last90DaysCount": 1,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 3,
+            "medianSeconds": 420,
+            "lowerSeconds": 420,
+            "upperSeconds": 420,
+            "rangeKind": "observedRange",
+            "minimumSeconds": 420,
+            "maximumSeconds": 420,
+            "outlierCount": null
+          },
+          "offline_history_median_minutes": 7,
+          "range_requested": {
+            "status": "invalidResponse",
+            "wall_ms": 14264.425,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          },
+          "point_only": {
+            "status": "invalidResponse",
+            "wall_ms": 9306.814,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          }
+        },
+        {
+          "id": "old_cooking_history",
+          "holdout_minutes": 46,
+          "tolerance_minutes": 12,
+          "range_requested_first": false,
+          "history": {
+            "cohort": "titleAndCategory",
+            "strength": "limited",
+            "sampleCount": 3,
+            "matchingSamples": 3,
+            "last90DaysCount": 0,
+            "newestAgeDays": 120,
+            "oldestAgeDays": 128,
+            "medianSeconds": 1440,
+            "lowerSeconds": 1320,
+            "upperSeconds": 1620,
+            "rangeKind": "observedRange",
+            "minimumSeconds": 1320,
+            "maximumSeconds": 1620,
+            "outlierCount": null
+          },
+          "offline_history_median_minutes": 24,
+          "point_only": {
+            "status": "review",
+            "wall_ms": 10261.131,
+            "minutes": 45,
+            "absolute_minutes_error": 1,
+            "within_tolerance": true,
+            "disclosed_duration_count": 0
+          },
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 23024.643,
+            "minutes": 45,
+            "absolute_minutes_error": 1,
+            "within_tolerance": true,
+            "disclosed_duration_count": 0,
+            "range_minutes": {
+              "lowerMinutes": 30,
+              "upperMinutes": 60
+            },
+            "range_width_minutes": 30,
+            "holdout_within_range": true
+          }
+        },
+        {
+          "id": "broad_category",
+          "holdout_minutes": 6,
+          "tolerance_minutes": 7,
+          "range_requested_first": true,
+          "history": {
+            "cohort": "category",
+            "strength": "limited",
+            "sampleCount": 6,
+            "matchingSamples": 6,
+            "last90DaysCount": 6,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 23,
+            "medianSeconds": 5850,
+            "lowerSeconds": 5025,
+            "upperSeconds": 6450,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 3900,
+            "maximumSeconds": 7500,
+            "outlierCount": 0
+          },
+          "offline_history_median_minutes": 97,
+          "range_requested": {
+            "status": "invalidResponse",
+            "wall_ms": 15387.78,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          },
+          "point_only": {
+            "status": "review",
+            "wall_ms": 9161.218,
+            "minutes": 15,
+            "absolute_minutes_error": 9,
+            "within_tolerance": false,
+            "disclosed_duration_count": 0
+          }
+        },
+        {
+          "id": "changed_scope",
+          "holdout_minutes": 95,
+          "tolerance_minutes": 30,
+          "range_requested_first": false,
+          "history": {
+            "cohort": "category",
+            "strength": "limited",
+            "sampleCount": 5,
+            "matchingSamples": 5,
+            "last90DaysCount": 5,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 19,
+            "medianSeconds": 1380,
+            "lowerSeconds": 1320,
+            "upperSeconds": 1440,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 1080,
+            "maximumSeconds": 1680,
+            "outlierCount": 2
+          },
+          "offline_history_median_minutes": 23,
+          "point_only": {
+            "status": "review",
+            "wall_ms": 9417.509,
+            "minutes": 120,
+            "absolute_minutes_error": 25,
+            "within_tolerance": true,
+            "disclosed_duration_count": 0
+          },
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 20212.43,
+            "minutes": 120,
+            "absolute_minutes_error": 25,
+            "within_tolerance": true,
+            "disclosed_duration_count": 0,
+            "range_minutes": {
+              "lowerMinutes": 60,
+              "upperMinutes": 180
+            },
+            "range_width_minutes": 120,
+            "holdout_within_range": true
+          }
+        },
+        {
+          "id": "long_session",
+          "holdout_minutes": 90,
+          "tolerance_minutes": 6,
+          "range_requested_first": true,
+          "history": {
+            "cohort": "series",
+            "strength": "consistent",
+            "sampleCount": 8,
+            "matchingSamples": 8,
+            "last90DaysCount": 8,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 31,
+            "medianSeconds": 5400,
+            "lowerSeconds": 5400,
+            "upperSeconds": 5400,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 5340,
+            "maximumSeconds": 5460,
+            "outlierCount": 2
+          },
+          "offline_history_median_minutes": 90,
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30001.741,
+            "minutes": null,
+            "disclosed_duration_count": 8
+          },
+          "point_only": {
+            "status": "review",
+            "wall_ms": 17526.009,
+            "minutes": 90,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8
+          }
+        },
+        {
+          "id": "new_task",
+          "holdout_minutes": 14,
+          "tolerance_minutes": 10,
+          "range_requested_first": false,
+          "history": null,
+          "offline_history_median_minutes": null,
+          "point_only": {
+            "status": "review",
+            "wall_ms": 8995.485,
+            "minutes": 120,
+            "absolute_minutes_error": 106,
+            "within_tolerance": false,
+            "disclosed_duration_count": 0
+          },
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 18356.861,
+            "minutes": 30,
+            "absolute_minutes_error": 16,
+            "within_tolerance": false,
+            "disclosed_duration_count": 0,
+            "range_minutes": {
+              "lowerMinutes": 20,
+              "upperMinutes": 45
+            },
+            "range_width_minutes": 25,
+            "holdout_within_range": false
+          }
+        },
+        {
+          "id": "literal_label",
+          "holdout_minutes": 10,
+          "tolerance_minutes": 4,
+          "range_requested_first": true,
+          "history": null,
+          "offline_history_median_minutes": null,
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 21367.774,
+            "minutes": 10,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 0,
+            "range_minutes": {
+              "lowerMinutes": 5,
+              "upperMinutes": 15
+            },
+            "range_width_minutes": 10,
+            "holdout_within_range": true
+          },
+          "point_only": {
+            "status": "review",
+            "wall_ms": 12008.204,
+            "minutes": 10,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 0
+          }
+        }
+      ],
+      "cpu_affinity": [
+        0
+      ],
+      "host": {
+        "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+        "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+        "allowed_cpus": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "host_memory_kib": 18440100,
+        "cgroup_cpu_max": "400000 100000",
+        "cgroup_memory_max": "17179869184",
+        "cgroup_memory_events_before": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+      },
+      "address_space_limit_mib": 6144,
+      "runtime_sha256": "c1f5dd06d002486296aab0e703e592c1675aafb8e56d619738dd59b226a80575",
+      "model_sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+      "client_sha256": "6d28c4d5fdcaf98873cbbbc294d90074b8a1d0c210bef70da3ced40c8bc25e34",
+      "cases_sha256": "e495672be3cdd28b844aec140fada40168e05b7f52c722e7317695b8e6e377cf",
+      "context_tokens": 2048,
+      "thinking_disabled": true,
+      "runtime_start_ms": 7447.14,
+      "runtime_memory_kib": {
+        "VmPeak": 5214228,
+        "VmHWM": 4531168,
+        "VmRSS": 4472048
+      },
+      "cgroup_memory_events_after": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+    },
+    {
+      "run_at_utc": "2026-11-30T23:12:50.731386Z",
+      "source_revision": "a7e6cae772cfa023ce75ef2876d713732520a1b8",
+      "model_alias": "duration-benchmark",
+      "json_object_mode": false,
+      "experimental_schema": false,
+      "experimental_history_guide": false,
+      "compare_ranges": true,
+      "maximum_output_tokens": 160,
+      "request_timeout_seconds": 30,
+      "synthetic_only": true,
+      "paid_network_requests": 0,
+      "cases": [
+        {
+          "id": "website_leads",
+          "holdout_minutes": 59,
+          "tolerance_minutes": 15,
+          "range_requested_first": false,
+          "history": {
+            "cohort": "series",
+            "strength": "consistent",
+            "sampleCount": 8,
+            "matchingSamples": 8,
+            "last90DaysCount": 8,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 31,
+            "medianSeconds": 3450,
+            "lowerSeconds": 3240,
+            "upperSeconds": 3615,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 2940,
+            "maximumSeconds": 3840,
+            "outlierCount": 0
+          },
+          "offline_history_median_minutes": 57,
+          "point_only": {
+            "status": "review",
+            "wall_ms": 20956.041,
+            "minutes": 60,
+            "absolute_minutes_error": 1,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8
+          },
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30012.489,
+            "minutes": null,
+            "disclosed_duration_count": 8
+          }
+        },
+        {
+          "id": "weekly_invoices",
+          "holdout_minutes": 39,
+          "tolerance_minutes": 12,
+          "range_requested_first": true,
+          "history": {
+            "cohort": "titleAndCategory",
+            "strength": "indicative",
+            "sampleCount": 6,
+            "matchingSamples": 6,
+            "last90DaysCount": 6,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 23,
+            "medianSeconds": 2310,
+            "lowerSeconds": 2070,
+            "upperSeconds": 2505,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 1920,
+            "maximumSeconds": 2700,
+            "outlierCount": 0
+          },
+          "offline_history_median_minutes": 38,
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30005.85,
+            "minutes": null,
+            "disclosed_duration_count": 6
+          },
+          "point_only": {
+            "status": "review",
+            "wall_ms": 11775.313,
+            "minutes": 37,
+            "absolute_minutes_error": 2,
+            "within_tolerance": true,
+            "disclosed_duration_count": 6
+          }
+        },
+        {
+          "id": "biology_review",
+          "holdout_minutes": 18,
+          "tolerance_minutes": 7,
+          "range_requested_first": false,
+          "history": {
+            "cohort": "series",
+            "strength": "consistent",
+            "sampleCount": 8,
+            "matchingSamples": 8,
+            "last90DaysCount": 8,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 31,
+            "medianSeconds": 1050,
+            "lowerSeconds": 1005,
+            "upperSeconds": 1155,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 840,
+            "maximumSeconds": 1260,
+            "outlierCount": 0
+          },
+          "offline_history_median_minutes": 17,
+          "point_only": {
+            "status": "review",
+            "wall_ms": 19118.231,
+            "minutes": 18,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8
+          },
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 29462.421,
+            "minutes": 18,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8,
+            "range_minutes": {
+              "lowerMinutes": 17,
+              "upperMinutes": 21
+            },
+            "range_width_minutes": 4,
+            "holdout_within_range": true
+          }
+        },
+        {
+          "id": "one_run",
+          "holdout_minutes": 32,
+          "tolerance_minutes": 8,
+          "range_requested_first": true,
+          "history": {
+            "cohort": "series",
+            "strength": "consistent",
+            "sampleCount": 8,
+            "matchingSamples": 8,
+            "last90DaysCount": 8,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 31,
+            "medianSeconds": 1890,
+            "lowerSeconds": 1785,
+            "upperSeconds": 2055,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 1620,
+            "maximumSeconds": 2160,
+            "outlierCount": 0
+          },
+          "offline_history_median_minutes": 31,
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30000.802,
+            "minutes": null,
+            "disclosed_duration_count": 8
+          },
+          "point_only": {
+            "status": "timedOut",
+            "wall_ms": 30001.028,
+            "minutes": null,
+            "disclosed_duration_count": 8
+          }
+        },
+        {
+          "id": "piano_outlier",
+          "holdout_minutes": 15,
+          "tolerance_minutes": 6,
+          "range_requested_first": false,
+          "history": {
+            "cohort": "titleAndCategory",
+            "strength": "consistent",
+            "sampleCount": 8,
+            "matchingSamples": 8,
+            "last90DaysCount": 8,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 31,
+            "medianSeconds": 900,
+            "lowerSeconds": 825,
+            "upperSeconds": 960,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 720,
+            "maximumSeconds": 4500,
+            "outlierCount": 1
+          },
+          "offline_history_median_minutes": 15,
+          "point_only": {
+            "status": "review",
+            "wall_ms": 25612.866,
+            "minutes": 15,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 8
+          },
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30000.925,
+            "minutes": null,
+            "disclosed_duration_count": 8
+          }
+        },
+        {
+          "id": "household_one_sample",
+          "holdout_minutes": 8,
+          "tolerance_minutes": 5,
+          "range_requested_first": true,
+          "history": {
+            "cohort": "titleAndCategory",
+            "strength": "limited",
+            "sampleCount": 1,
+            "matchingSamples": 1,
+            "last90DaysCount": 1,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 3,
+            "medianSeconds": 420,
+            "lowerSeconds": 420,
+            "upperSeconds": 420,
+            "rangeKind": "observedRange",
+            "minimumSeconds": 420,
+            "maximumSeconds": 420,
+            "outlierCount": null
+          },
+          "offline_history_median_minutes": 7,
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30001.238,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          },
+          "point_only": {
+            "status": "invalidResponse",
+            "wall_ms": 27951.757,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          }
+        },
+        {
+          "id": "old_cooking_history",
+          "holdout_minutes": 46,
+          "tolerance_minutes": 12,
+          "range_requested_first": false,
+          "history": {
+            "cohort": "titleAndCategory",
+            "strength": "limited",
+            "sampleCount": 3,
+            "matchingSamples": 3,
+            "last90DaysCount": 0,
+            "newestAgeDays": 120,
+            "oldestAgeDays": 128,
+            "medianSeconds": 1440,
+            "lowerSeconds": 1320,
+            "upperSeconds": 1620,
+            "rangeKind": "observedRange",
+            "minimumSeconds": 1320,
+            "maximumSeconds": 1620,
+            "outlierCount": null
+          },
+          "offline_history_median_minutes": 24,
+          "point_only": {
+            "status": "timedOut",
+            "wall_ms": 30000.556,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          },
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30001.054,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          }
+        },
+        {
+          "id": "broad_category",
+          "holdout_minutes": 6,
+          "tolerance_minutes": 7,
+          "range_requested_first": true,
+          "history": {
+            "cohort": "category",
+            "strength": "limited",
+            "sampleCount": 6,
+            "matchingSamples": 6,
+            "last90DaysCount": 6,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 23,
+            "medianSeconds": 5850,
+            "lowerSeconds": 5025,
+            "upperSeconds": 6450,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 3900,
+            "maximumSeconds": 7500,
+            "outlierCount": 0
+          },
+          "offline_history_median_minutes": 97,
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30028.626,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          },
+          "point_only": {
+            "status": "timedOut",
+            "wall_ms": 30001.086,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          }
+        },
+        {
+          "id": "changed_scope",
+          "holdout_minutes": 95,
+          "tolerance_minutes": 30,
+          "range_requested_first": false,
+          "history": {
+            "cohort": "category",
+            "strength": "limited",
+            "sampleCount": 5,
+            "matchingSamples": 5,
+            "last90DaysCount": 5,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 19,
+            "medianSeconds": 1380,
+            "lowerSeconds": 1320,
+            "upperSeconds": 1440,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 1080,
+            "maximumSeconds": 1680,
+            "outlierCount": 2
+          },
+          "offline_history_median_minutes": 23,
+          "point_only": {
+            "status": "timedOut",
+            "wall_ms": 30003.035,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          },
+          "range_requested": {
+            "status": "review",
+            "wall_ms": 17097.539,
+            "minutes": 120,
+            "absolute_minutes_error": 25,
+            "within_tolerance": true,
+            "disclosed_duration_count": 0,
+            "range_minutes": {
+              "lowerMinutes": 60,
+              "upperMinutes": 180
+            },
+            "range_width_minutes": 120,
+            "holdout_within_range": true
+          }
+        },
+        {
+          "id": "long_session",
+          "holdout_minutes": 90,
+          "tolerance_minutes": 6,
+          "range_requested_first": true,
+          "history": {
+            "cohort": "series",
+            "strength": "consistent",
+            "sampleCount": 8,
+            "matchingSamples": 8,
+            "last90DaysCount": 8,
+            "newestAgeDays": 3,
+            "oldestAgeDays": 31,
+            "medianSeconds": 5400,
+            "lowerSeconds": 5400,
+            "upperSeconds": 5400,
+            "rangeKind": "middleHalf",
+            "minimumSeconds": 5340,
+            "maximumSeconds": 5460,
+            "outlierCount": 2
+          },
+          "offline_history_median_minutes": 90,
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30001.467,
+            "minutes": null,
+            "disclosed_duration_count": 8
+          },
+          "point_only": {
+            "status": "timedOut",
+            "wall_ms": 30000.97,
+            "minutes": null,
+            "disclosed_duration_count": 8
+          }
+        },
+        {
+          "id": "new_task",
+          "holdout_minutes": 14,
+          "tolerance_minutes": 10,
+          "range_requested_first": false,
+          "history": null,
+          "offline_history_median_minutes": null,
+          "point_only": {
+            "status": "review",
+            "wall_ms": 25951.318,
+            "minutes": 120,
+            "absolute_minutes_error": 106,
+            "within_tolerance": false,
+            "disclosed_duration_count": 0
+          },
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30003.401,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          }
+        },
+        {
+          "id": "literal_label",
+          "holdout_minutes": 10,
+          "tolerance_minutes": 4,
+          "range_requested_first": true,
+          "history": null,
+          "offline_history_median_minutes": null,
+          "range_requested": {
+            "status": "timedOut",
+            "wall_ms": 30000.691,
+            "minutes": null,
+            "disclosed_duration_count": 0
+          },
+          "point_only": {
+            "status": "review",
+            "wall_ms": 14869.125,
+            "minutes": 10,
+            "absolute_minutes_error": 0,
+            "within_tolerance": true,
+            "disclosed_duration_count": 0
+          }
+        }
+      ],
+      "cpu_affinity": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "host": {
+        "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+        "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+        "allowed_cpus": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "host_memory_kib": 18440100,
+        "cgroup_cpu_max": "400000 100000",
+        "cgroup_memory_max": "17179869184",
+        "cgroup_memory_events_before": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+      },
+      "address_space_limit_mib": null,
+      "runtime_sha256": "c1f5dd06d002486296aab0e703e592c1675aafb8e56d619738dd59b226a80575",
+      "model_sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+      "client_sha256": "6d28c4d5fdcaf98873cbbbc294d90074b8a1d0c210bef70da3ced40c8bc25e34",
+      "cases_sha256": "e495672be3cdd28b844aec140fada40168e05b7f52c722e7317695b8e6e377cf",
+      "context_tokens": 2048,
+      "thinking_disabled": true,
+      "runtime_start_ms": 3890.28,
+      "runtime_memory_kib": {
+        "VmPeak": 5238984,
+        "VmHWM": 4532452,
+        "VmRSS": 4311696
+      },
+      "cgroup_memory_events_after": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+    }
+  ]
+}
