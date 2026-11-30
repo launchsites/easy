@@ -31,6 +31,14 @@ extension _WorkspaceManualSyncActions on _WorkspaceState {
                   (await Clipboard.getData(Clipboard.kTextPlain))?.text,
               pickBundle: () => _pickFileBytes(SyncEnvelopeCodec.maximumBytes),
               saveBundle: _saveSyncBundle,
+              pickSharedFolder: switch (defaultTargetPlatform) {
+                TargetPlatform.linux ||
+                TargetPlatform.macOS ||
+                TargetPlatform.windows => () => getDirectoryPath(
+                  confirmButtonText: 'Choose exchange folder',
+                ),
+                _ => null,
+              },
             ),
             projector: WorkspaceManualSyncProjector(
               store: store,

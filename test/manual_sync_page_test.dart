@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/sync/manual_sync_page.dart';
 import 'package:easy/sync/manual_sync_workspace.dart';
+import 'package:easy/sync/sync_folder_exchange.dart';
 import 'package:easy/ui_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -314,6 +315,71 @@ void main() {
       );
       expect(projection.staged, {_OutgoingRecorder.task});
       expect(saved, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'opening a shared folder bundle keeps review and workspace apply separate',
+    (tester) async {
+      final (local, folder, outgoing) = (await tester.runAsync(() async {
+        final local = await workspace('folder-local');
+        final remote = await workspace(
+          'folder-remote',
+          workspaceId: local.workspaceId,
+        );
+        await makePair(local, remote);
+        await remote.writeLocalChange(
+          record: _newNote,
+          kind: SyncChangeKind.patch,
+          fields: {'title': 'Review this note'},
+        );
+        final folder = await Directory.fromUri(temporary.uri.resolve('shared'))
+            .create();
+        final outgoing = SyncFolderExchange(
+          workspace: remote,
+          peerId: local.device.fingerprint,
+          path: folder.path,
+        );
+        await outgoing.send();
+        return (local, folder, outgoing);
+      }))!;
+      final projection = _ProjectionRecorder();
+      await screen(
+        tester,
+        ManualSyncPageHost(
+          openConfigured: () async => local,
+          enable: (_) => throw StateError('The device is already paired.'),
+          copyToken: (_) async {},
+          pasteToken: () async => null,
+          pickBundle: () => throw StateError('The folder is already selected.'),
+          saveBundle: (_, _) =>
+              throw StateError('The folder is already selected.'),
+          pickSharedFolder: () async => folder.path,
+        ),
+        projector: projection,
+      );
+      await _tap(tester, 'Paired device');
+      expect(find.text('Open from folder'), findsNothing);
+      await _tap(tester, 'Choose folder');
+      await _tap(tester, 'Open from folder');
+      await _waitFor(tester, find.text('Review this note'));
+      expect(await tester.runAsync(() => local.readRecord(_newNote)), isNull);
+      expect(await tester.runAsync(() => folder.list().length), 1);
+      await _tap(tester, 'Cancel');
+      await _tap(tester, 'Open from folder');
+      await _tap(tester, 'Save reviewed bundle');
+      await _waitFor(tester, find.text('Review workspace changes'));
+      expect(await tester.runAsync(() => folder.list().length), 1);
+      expect(projection.previews, 0);
+      await _tap(tester, 'Finish folder review');
+      await _waitFor(
+        tester,
+        find.text('Change bundle saved in the sync journal.'),
+      );
+      expect(await tester.runAsync(() => folder.list().length), 2);
+      expect(await tester.runAsync(outgoing.send), isNull);
+      expect(projection.applied, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );

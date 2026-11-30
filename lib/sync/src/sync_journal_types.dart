@@ -47,6 +47,7 @@ abstract interface class SyncJournal {
     required String recipientId,
     required SyncPairKey pairKey,
     SyncVersionVector known = const SyncVersionVector.empty(),
+    Uint8List? pending,
   });
 
   Future<SyncImportPreview> previewImport({
@@ -117,11 +118,13 @@ final class SyncJournalExport {
     required this.bytes,
     required this.changeCount,
     required this.hasMore,
+    this.retryOfPending = false,
   });
 
   final Uint8List bytes;
   final int changeCount;
   final bool hasMore;
+  final bool retryOfPending;
 }
 
 /// An immutable, session-scoped view of a specific prospective import.

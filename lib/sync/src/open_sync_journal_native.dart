@@ -51,7 +51,12 @@ enum _Command {
 }
 
 typedef _DraftRequest = (SyncRecordKey, SyncChangeKind, Map<String, Object?>);
-typedef _ExportRequest = (String, TransferableTypedData, SyncVersionVector);
+typedef _ExportRequest = (
+  String,
+  TransferableTypedData,
+  SyncVersionVector,
+  TransferableTypedData?,
+);
 typedef _PreviewRequest = (
   String,
   TransferableTypedData,
@@ -116,11 +121,18 @@ final class _NativeSyncJournal implements SyncJournal {
     required String recipientId,
     required SyncPairKey pairKey,
     SyncVersionVector known = const SyncVersionVector.empty(),
-  }) => _client.request(_Command.export, (
-    recipientId,
-    _transferSecret(pairKey.copyBytesForSecureStorage()),
-    known,
-  ));
+    Uint8List? pending,
+  }) async {
+    if (pending != null && pending.length > SyncEnvelopeCodec.maximumBytes) {
+      throw const FormatException('Invalid sync envelope length.');
+    }
+    return _client.request(_Command.export, (
+      recipientId,
+      _transferSecret(pairKey.copyBytesForSecureStorage()),
+      known,
+      pending == null ? null : TransferableTypedData.fromList([pending]),
+    ));
+  }
 
   @override
   Future<SyncImportPreview> previewImport({
@@ -355,13 +367,14 @@ Future<Object?> _execute(
       await journal.releaseRevision(data as String);
       return null;
     case _Command.export:
-      final (recipient, key, known) = data as _ExportRequest;
+      final (recipient, key, known, pending) = data as _ExportRequest;
       return _usePair(
         key,
         (pair) => journal.exportChanges(
           recipientId: recipient,
           pairKey: pair,
           known: known,
+          pending: pending?.materialize().asUint8List(),
         ),
       );
     case _Command.preview:

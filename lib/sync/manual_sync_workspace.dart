@@ -259,6 +259,7 @@ final class ManualSyncWorkspace {
     String recipientId, {
     SyncVersionVector known = const SyncVersionVector.empty(),
     String? peerProgress,
+    Uint8List? pending,
   }) async {
     final (keyId, key) = await _openPair(recipientId);
     try {
@@ -275,6 +276,7 @@ final class ManualSyncWorkspace {
         recipientId: recipientId,
         pairKey: key,
         known: delivered,
+        pending: pending,
       );
       await _verifyPair(recipientId, keyId);
       return encrypted;

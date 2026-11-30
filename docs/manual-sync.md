@@ -24,13 +24,21 @@ Import preview checks the workspace, sender, recipient, key, causal dependencies
 
 The supported records are standalone tasks, events and notes. Task dependencies and structured note links need their referenced records on the destination device or in the same selection. Recurring templates, mirrored or read-only calendar events, planner blocks, attachments, app settings, and records with unrecognized fields stay local. **Choose records** also offers removal of previously synced notes in Recently Deleted. The saved archive must match the version in the journal. Applying a received removal requires a matching local version and a review that preserves remaining references. Removed notes move to Recently Deleted on the receiving device, and competing versions stay in the journal for review.
 
+## Exchange through a shared folder
+
+On desktop, open an already paired device in Manual sync and choose an existing folder that both devices can access. The folder selection lasts while that device's screen is open. Use **Choose records**, then **Send to folder** on the sender. On the recipient, tap **Open from folder** to review the encrypted bundle. Save the reviewed bundle to the journal, then apply your workspace selection or tap **Finish folder review** to finish with the journal copy. Each of those finishing actions writes an authenticated progress receipt for the sender.
+
+Each direction uses one bounded bundle file and one bounded progress file, with filenames derived from the pairing. **Send to folder** preserves a valid pending bundle byte for byte until a receipt covers its changes. The sender can send the next page after that receipt appears. If writing the receipt fails, reopen the same folder bundle and continue with the saved records to retry. The receipt describes journal progress. Applying a change to the live workspace still requires workspace review.
+
+The exchange writes encrypted bundles and progress receipts. It stages each file inside the chosen folder, flushes its contents and publishes it with a same-filesystem rename. Use a filesystem with atomic rename semantics. The journal validates the contents before review, including after a failed or partial external copy. On mobile, transfer a bundle through the manual file controls.
+
 ## Validation
 
 ```sh
 flutter test test/sync_pairing_test.dart test/manual_sync_workspace_test.dart \
   test/manual_sync_page_test.dart test/manual_sync_installation_test.dart \
   test/sync_password_vault_test.dart test/sync_password_vault_prompt_test.dart \
-  test/sync_journal_test.dart test/workspace_sync_test.dart
+  test/sync_journal_test.dart test/workspace_sync_test.dart test/sync_folder_exchange_test.dart
 ```
 
 The tests exercise the code exchange, stale and competing approvals, locked-vault recovery, revoke-before-cleanup, ciphertext transfer and directional progress between synthetic native stores, and passphrase file reopening and corruption checks. They also cover phase-by-phase selection, linked records and protected deletions, retry after intervening edits, exact recovery in SQLite and the preference store, and release of the SQLite journal lock after a failed workspace commit. The paired-device and staging widgets run at 320 pixels with 135% text scaling. The system vault adapter is exercised through the plugin's test backend. Platform keychains and in-person token scanning need separate real-device validation.

@@ -13,6 +13,7 @@ final class ManualSyncPageHost {
     required this.pasteToken,
     required this.pickBundle,
     required this.saveBundle,
+    this.pickSharedFolder,
   });
 
   final Future<ManualSyncWorkspace?> Function() openConfigured;
@@ -22,6 +23,7 @@ final class ManualSyncPageHost {
   final Future<String?> Function() pasteToken;
   final Future<Uint8List?> Function() pickBundle;
   final Future<void> Function(Uint8List bytes, String filename) saveBundle;
+  final Future<String?> Function()? pickSharedFolder;
 }
 
 final class ManualSyncTransferCancelled implements Exception {

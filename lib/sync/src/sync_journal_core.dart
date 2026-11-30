@@ -217,9 +217,14 @@ final class SyncJournalCore implements SyncJournal {
     required String recipientId,
     required SyncPairKey pairKey,
     SyncVersionVector known = const SyncVersionVector.empty(),
+    Uint8List? pending,
   }) async {
     await _refresh();
     _checkPeer(recipientId);
+    if (pending != null) {
+      final retry = await _pendingPage(pending, recipientId, pairKey, known);
+      if (retry != null) return retry;
+    }
     final verified = <VerifiedSyncChange>[];
     var size = 1;
     final delivered = Map.of(known.counters);
@@ -252,6 +257,49 @@ final class SyncJournalCore implements SyncJournal {
       hasMore: _replica
           .changesAfter(SyncVersionVector(delivered), limit: 1)
           .isNotEmpty,
+    );
+  }
+
+  Future<SyncJournalExport?> _pendingPage(
+    Uint8List bytes,
+    String recipientId,
+    SyncPairKey pairKey,
+    SyncVersionVector known,
+  ) async {
+    final List<VerifiedSyncChange> changes;
+    try {
+      changes = await const SyncEnvelopeCodec().open(
+        envelope: bytes,
+        trust: _trust,
+        senderId: _local.fingerprint,
+        recipientId: recipientId,
+        key: pairKey,
+      );
+    } on FormatException {
+      return null;
+    } on SyncAuthenticationException {
+      return null;
+    }
+    if (_replica.previewBatch(changes).result.duplicates != changes.length) {
+      return null;
+    }
+    final delivered = Map.of(known.counters);
+    var unacknowledged = false;
+    for (final verified in changes) {
+      final dot = verified.change.dot;
+      if ((delivered[dot.deviceId] ?? 0) < dot.counter) {
+        delivered[dot.deviceId] = dot.counter;
+        unacknowledged = true;
+      }
+    }
+    if (!unacknowledged) return null;
+    return SyncJournalExport(
+      bytes: bytes,
+      changeCount: changes.length,
+      hasMore: _replica
+          .changesAfter(SyncVersionVector(delivered), limit: 1)
+          .isNotEmpty,
+      retryOfPending: true,
     );
   }
 

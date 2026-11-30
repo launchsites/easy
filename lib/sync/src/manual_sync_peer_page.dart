@@ -4,6 +4,7 @@ import '../../storage/workspace_store.dart';
 import '../../ui_theme.dart';
 import '../manual_sync_contracts.dart';
 import '../manual_sync_workspace.dart';
+import '../sync_folder_exchange.dart';
 import 'manual_sync_ui.dart';
 import 'sync_wire.dart' show maxLocalSyncBatchChanges;
 import 'workspace_sync_record.dart';
@@ -30,6 +31,8 @@ class ManualSyncPeerPage extends StatefulWidget {
 
 class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
   ({String message, bool error})? _feedback;
+  String? _folderPath;
+  SyncFolderExchange? _folder;
   SyncRevocationPreview? _pendingCleanup;
   var _busy = false;
   var _revoked = false;
@@ -127,17 +130,64 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
       senderId: widget.peerId,
     );
     if (!mounted) return;
+    await _showBundle(preview);
+  });
+
+  Future<void> _chooseFolder(Future<String?> Function() pick) => _run(() async {
+    final path = await pick();
+    if (path == null || !mounted) return;
+    setState(() {
+      _folderPath = path;
+      _folder = SyncFolderExchange(
+        workspace: widget.workspace,
+        peerId: widget.peerId,
+        path: path,
+      );
+    });
+  });
+
+  Future<void> _sendToFolder(SyncFolderExchange exchange) => _run(() async {
+    final bundle = await exchange.send();
+    if (bundle == null) {
+      _inform('No more changes to send to this device.');
+    } else if (bundle.retryOfPending) {
+      _inform('The current bundle is still waiting for the paired device.');
+    } else {
+      _inform(
+        '${_changes(bundle.changeCount)} saved in the exchange folder.'
+        '${bundle.hasMore ? ' Send again after the other device reviews it.' : ''}',
+      );
+    }
+  });
+
+  Future<void> _readFolder(SyncFolderExchange exchange) => _run(() async {
+    final preview = await exchange.reviewIncoming();
+    if (!mounted) return;
+    if (preview == null) {
+      _inform('This device has no bundle in the exchange folder.');
+      return;
+    }
+    await _showBundle(preview, exchange: exchange);
+  });
+
+  Future<void> _showBundle(
+    SyncImportPreview preview, {
+    SyncFolderExchange? exchange,
+  }) async {
     final imported = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => _BundleReview(
           workspace: widget.workspace,
           preview: preview,
           projector: widget.projector,
+          acknowledge: exchange == null
+              ? null
+              : (committed) => exchange.acknowledge(preview, committed),
         ),
       ),
     );
     if (imported == true) _inform('Change bundle saved in the sync journal.');
-  });
+  }
 
   Future<void> _revoke() => _run(() async {
     final reviewed = await widget.workspace.reviewRevocation(widget.peerId);
@@ -240,6 +290,53 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
                 child: const Text('Copy progress code'),
               ),
             ),
+            if (widget.host.pickSharedFolder case final pick?) ...[
+              const SizedBox(height: 16),
+              ManualSyncSurface(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Shared folder', style: sectionHeadingStyle),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Choose the same folder on both devices to exchange encrypted bundles. Each incoming bundle opens for review.',
+                      style: contentMetadataStyle,
+                    ),
+                    if (_folderPath case final path?) ...[
+                      const SizedBox(height: 8),
+                      Text(path, style: contentMetadataStyle),
+                    ],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (_folder case final exchange?) ...[
+                          FilledButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _sendToFolder(exchange),
+                            child: const Text('Send to folder'),
+                          ),
+                          OutlinedButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _readFolder(exchange),
+                            child: const Text('Open from folder'),
+                          ),
+                        ],
+                        TextButton(
+                          onPressed: _busy ? null : () => _chooseFolder(pick),
+                          child: Text(
+                            _folder == null ? 'Choose folder' : 'Change folder',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
           if (_feedback case final feedback?) ...[
             const SizedBox(height: 10),
@@ -273,11 +370,13 @@ class _BundleReview extends StatefulWidget {
     required this.workspace,
     required this.preview,
     required this.projector,
+    this.acknowledge,
   });
 
   final ManualSyncWorkspace workspace;
   final SyncImportPreview preview;
   final ManualSyncProjector? projector;
+  final Future<void> Function(SyncJournalStatus)? acknowledge;
 
   @override
   State<_BundleReview> createState() => _BundleReviewState();
@@ -313,8 +412,13 @@ class _BundleReviewState extends State<_BundleReview> {
             _WorkspaceProjectionReview(projector: projector, preview: preview),
       ),
     );
-    if (mounted && applied == true) Navigator.of(context).pop(true);
+    if (mounted && applied == true) await _finishCommitted();
   });
+
+  Future<void> _finishCommitted() async {
+    await widget.acknowledge?.call(_committed!);
+    if (mounted) Navigator.of(context).pop(true);
+  }
 
   Future<void> _run(Future<void> Function() work) async {
     if (_busy) return;
@@ -462,8 +566,16 @@ class _BundleReviewState extends State<_BundleReview> {
                   TextButton(
                     onPressed: _busy
                         ? null
-                        : () => Navigator.of(context).pop(committed),
-                    child: Text(committed ? 'Done' : 'Cancel'),
+                        : committed
+                        ? () => _run(_finishCommitted)
+                        : () => Navigator.of(context).pop(false),
+                    child: Text(
+                      committed
+                          ? widget.acknowledge == null
+                                ? 'Done'
+                                : 'Finish folder review'
+                          : 'Cancel',
+                    ),
                   ),
                 ],
               ),
