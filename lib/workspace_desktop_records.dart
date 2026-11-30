@@ -48,7 +48,7 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
         current != null &&
             (current.title != expected.title ||
                 current.body != expected.body)) {
-      throw StateError('This note changed elsewhere.');
+      throw const NoteEditConflict();
     }
     final trimmedTitle = title.trim();
     if (current == null && trimmedTitle.isEmpty && body.trim().isEmpty) {
@@ -59,12 +59,16 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
       body: body,
       updated: DateTime.now(),
     );
-    await _commitReviewedData(
-      previous,
-      previous.copyWith(
-        notes: _upsert(previous.notes, updated, (note) => note.id),
-      ),
-    );
+    try {
+      await _commitReviewedData(
+        previous,
+        previous.copyWith(
+          notes: _upsert(previous.notes, updated, (note) => note.id),
+        ),
+      );
+    } on WorkspaceRevisionConflict {
+      throw const NoteEditConflict();
+    }
     _newDesktopNoteIds.remove(updated.id);
     return updated;
   }
@@ -78,16 +82,7 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
     if (delete) {
       await _deleteRecord(current);
     } else {
-      final result = await _showEditor(
-        RecordEditor(
-          date: _today,
-          kind: RecordKind.note,
-          note: current,
-          noteTargets: _noteTargets(),
-          notePropertiesOnly: true,
-        ),
-      );
-      if (mounted && result is NoteItem) _saveRecord(result);
+      await _editWorkspaceNote(current, propertiesOnly: true);
     }
   }
 
@@ -95,6 +90,7 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
     final isNew = _newDesktopNoteIds.contains(note.id);
     final edits = _desktopNoteEdits ??= DesktopNoteEdits(
       save: _saveDesktopNote,
+      recovery: _noteDraftStore,
     );
     return Column(
       children: [
@@ -114,6 +110,8 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
             note: note,
             edits: edits,
             autofocus: isNew,
+            isNew: isNew,
+            onRecovery: _openNoteRecovery,
             targets: _noteTargets(),
             onOpenLink: _openNoteLink,
             actions: isNew
@@ -124,7 +122,10 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
                         _runNoteAction(note, delete: delete),
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: false, child: Text('Note details')),
-                      PopupMenuItem(value: true, child: Text('Delete note')),
+                      PopupMenuItem(
+                        value: true,
+                        child: Text('Move to Recently Deleted'),
+                      ),
                     ],
                   ),
           ),

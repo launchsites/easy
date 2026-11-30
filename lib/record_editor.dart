@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'calendar_page.dart';
 import 'categories/category_palette.dart';
 import 'list_pages.dart';
+import 'notes/note_drafts.dart';
 import 'notes/note_preview.dart';
 import 'ui_theme.dart' show accent, ink, line, muted, paper, raisedPaper;
 import 'workspace_data.dart' show spaceName;
@@ -23,8 +26,12 @@ class RecordEditor extends StatefulWidget {
     this.noteTargets = const [],
     this.initialTaskParentId,
     this.notePropertiesOnly = false,
+    this.notePersistence,
     super.key,
-  }) : assert(!notePropertiesOnly || (kind == RecordKind.note && note != null));
+  }) : assert(!notePropertiesOnly || (kind == RecordKind.note && note != null)),
+       assert(
+         notePersistence == null || (kind == RecordKind.note && note != null),
+       );
 
   final DateTime date;
   final RecordKind kind;
@@ -38,6 +45,7 @@ class RecordEditor extends StatefulWidget {
   final List<NoteTarget> noteTargets;
   final String? initialTaskParentId;
   final bool notePropertiesOnly;
+  final NoteEditPersistence? notePersistence;
 
   @override
   State<RecordEditor> createState() => _RecordEditorState();
@@ -64,6 +72,11 @@ class _RecordEditorState extends State<RecordEditor> {
   late bool _notePinned;
   bool _previewNote = false;
   bool _showNoteDetails = false;
+  var _noteSaving = false;
+  var _noteCheckpointPending = false;
+  var _noteCheckpointFailed = false;
+  var _noteCheckpointTicket = 0;
+  NoteEditSaveResult? _noteSaveError;
   late bool _allowSplit;
   late RecordKind _kind;
   late String _category;
@@ -411,7 +424,8 @@ class _RecordEditorState extends State<RecordEditor> {
     return false;
   }
 
-  void _save() {
+  Future<void> _save({bool asCopy = false}) async {
+    if (_noteSaving) return;
     if (!_form.currentState!.validate()) {
       _titleFocus.requestFocus();
       return;
@@ -481,16 +495,98 @@ class _RecordEditorState extends State<RecordEditor> {
           ),
         );
       case RecordKind.note:
-        Navigator.of(context).pop(_noteRecord(id: newId, updated: now));
+        final note = _noteRecord(id: newId, updated: now);
+        if (widget.notePersistence case final persistence?) {
+          FocusScope.of(context).unfocus();
+          setState(() {
+            _noteSaving = true;
+            _noteSaveError = null;
+          });
+          NoteEditSaveResult result;
+          try {
+            result = await persistence.save(note, asCopy: asCopy);
+          } catch (_) {
+            result = NoteEditSaveResult.failed;
+          }
+          if (!mounted) return;
+          setState(() {
+            _noteSaving = false;
+            _noteSaveError = result;
+          });
+          if (result != NoteEditSaveResult.saved) return;
+        }
+        if (mounted) Navigator.of(context).pop(note);
     }
   }
 
-  NoteItem _noteRecord({required String id, required DateTime updated}) {
+  void _checkpointNote() {
+    final persistence = widget.notePersistence;
+    if (persistence == null || _noteSaving) return;
+    final original = widget.note!;
+    final ticket = ++_noteCheckpointTicket;
+    if (!_noteCheckpointPending) setState(() => _noteCheckpointPending = true);
+    final note = _noteRecord(
+      id: original.id,
+      updated: original.updated,
+      trimTitle: false,
+    );
+    unawaited(
+      Future.sync(() => persistence.checkpoint(note)).then<void>(
+        (saved) => _finishNoteCheckpoint(ticket, saved),
+        onError: (Object _) => _finishNoteCheckpoint(ticket, false),
+      ),
+    );
+  }
+
+  void _finishNoteCheckpoint(int ticket, bool saved) {
+    if (!mounted || ticket != _noteCheckpointTicket) return;
+    setState(() {
+      _noteCheckpointPending = false;
+      _noteCheckpointFailed = !saved;
+    });
+  }
+
+  Future<void> _close() async {
+    if (_noteSaving || _noteCheckpointPending) return;
+    if (_noteCheckpointFailed) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Close without a saved draft?'),
+          content: const Text(
+            'Your latest changes could not be kept on this device.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep editing'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Close editor'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  NoteItem _noteRecord({
+    required String id,
+    required DateTime updated,
+    bool trimTitle = true,
+  }) {
     final existing = widget.note;
     final folder = _noteFolder.text.trim();
     return NoteItem(
       id: existing?.id ?? id,
-      title: widget.notePropertiesOnly ? existing!.title : _title.text.trim(),
+      title: widget.notePropertiesOnly
+          ? existing!.title
+          : trimTitle
+          ? _title.text.trim()
+          : _title.text,
       body: _body.text,
       updated: updated,
       category: _category.isEmpty ? null : _category,
@@ -519,7 +615,10 @@ class _RecordEditorState extends State<RecordEditor> {
       context: context,
       builder: (context) => _NoteTargetPicker(targets: choices),
     );
-    if (mounted && target != null) setState(() => _noteLinks.add(target.link));
+    if (mounted && target != null) {
+      setState(() => _noteLinks.add(target.link));
+      _checkpointNote();
+    }
   }
 
   String _dateLabel(DateTime date) =>
@@ -623,7 +722,10 @@ class _RecordEditorState extends State<RecordEditor> {
           categories: categories,
           selectedId: _category,
         );
-        if (mounted && id != null) setState(() => _category = id);
+        if (mounted && id != null) {
+          setState(() => _category = id);
+          _checkpointNote();
+        }
       },
     );
   }
@@ -1065,6 +1167,7 @@ class _RecordEditorState extends State<RecordEditor> {
       TextFormField(
         key: const ValueKey('note-markdown-source'),
         controller: _body,
+        onChanged: (_) => _checkpointNote(),
         decoration: _decoration('Note'),
         minLines: 4,
         maxLines: 12,
@@ -1113,13 +1216,17 @@ class _RecordEditorState extends State<RecordEditor> {
         contentPadding: const EdgeInsets.symmetric(horizontal: 13),
         title: const Text('Pin note'),
         value: _notePinned,
-        onChanged: (pinned) => setState(() => _notePinned = pinned),
+        onChanged: (pinned) {
+          setState(() => _notePinned = pinned);
+          _checkpointNote();
+        },
       ),
     ]),
     const SizedBox(height: 10),
     TextFormField(
       key: const ValueKey('note-folder'),
       controller: _noteFolder,
+      onChanged: (_) => _checkpointNote(),
       decoration: _decoration('Folder'),
       textInputAction: TextInputAction.next,
       textCapitalization: TextCapitalization.words,
@@ -1128,6 +1235,7 @@ class _RecordEditorState extends State<RecordEditor> {
     TextFormField(
       key: const ValueKey('note-tags'),
       controller: _noteTagText,
+      onChanged: (_) => _checkpointNote(),
       decoration: _decoration('Tags')
           .copyWith(hintText: 'Separate tags with commas'),
     ),
@@ -1149,7 +1257,10 @@ class _RecordEditorState extends State<RecordEditor> {
             subtitle: Text(link.kind.label),
             trailing: IconButton(
               tooltip: 'Remove ${link.kind.label.toLowerCase()} link',
-              onPressed: () => setState(() => _noteLinks.remove(link)),
+              onPressed: () {
+                setState(() => _noteLinks.remove(link));
+                _checkpointNote();
+              },
               icon: const Icon(Icons.close_rounded, size: 19),
             ),
           ),
@@ -1184,6 +1295,7 @@ class _RecordEditorState extends State<RecordEditor> {
             else ...[
               TextFormField(
                 controller: _title,
+                onChanged: (_) => _checkpointNote(),
                 focusNode: _titleFocus,
                 autofocus: !_editing,
                 decoration: _decoration('Title'),
@@ -1245,7 +1357,7 @@ class _RecordEditorState extends State<RecordEditor> {
           ),
           IconButton(
             tooltip: 'Close',
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: _noteSaving || _noteCheckpointPending ? null : _close,
             style: IconButton.styleFrom(
               backgroundColor: _wash,
               foregroundColor: muted,
@@ -1259,29 +1371,59 @@ class _RecordEditorState extends State<RecordEditor> {
   }
 
   Widget _footer(double inset, bool mobile) {
+    final conflict = _noteSaveError == NoteEditSaveResult.conflict;
+    final message = switch (_noteSaveError) {
+      NoteEditSaveResult.conflict =>
+        'The saved note changed. Save your edits as a copy.',
+      NoteEditSaveResult.failed =>
+        'Changes could not be saved. Your edits are still here.',
+      _ when _noteCheckpointFailed =>
+        'Draft storage is unavailable. Save before closing.',
+      _ => null,
+    };
     return DecoratedBox(
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: line)),
       ),
       child: Padding(
         padding: EdgeInsets.fromLTRB(inset, 11, inset, 13),
-        child: Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: SizedBox(
-            width: mobile ? double.infinity : null,
-            child: FilledButton(
-              onPressed: _save,
-              style: FilledButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(112, 46),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            if (message != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  message,
+                  style: const TextStyle(color: muted, fontSize: 13),
                 ),
               ),
-              child: Text(_editing ? 'Save changes' : 'Add ${_kind.name}'),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: SizedBox(
+                width: mobile ? double.infinity : null,
+                child: FilledButton(
+                  onPressed: _noteSaving ? null : () => _save(asCopy: conflict),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(112, 46),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: Text(switch (_noteSaveError) {
+                    _ when _noteSaving => 'Saving…',
+                    NoteEditSaveResult.conflict => 'Save as copy',
+                    NoteEditSaveResult.failed => 'Retry save',
+                    _ => _editing ? 'Save changes' : 'Add ${_kind.name}',
+                  }),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -1292,7 +1434,7 @@ class _RecordEditorState extends State<RecordEditor> {
     final mobile = MediaQuery.sizeOf(context).width < 720;
     final padding = MediaQuery.viewInsetsOf(context);
     final inset = mobile ? 20.0 : 25.0;
-    return AnimatedPadding(
+    final content = AnimatedPadding(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 160),
@@ -1313,7 +1455,10 @@ class _RecordEditorState extends State<RecordEditor> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final header = _header(inset);
-                  final fields = _editorFields(inset);
+                  final fields = AbsorbPointer(
+                    absorbing: _noteSaving,
+                    child: _editorFields(inset),
+                  );
                   final footer = _footer(inset, mobile);
                   final minHeight = MediaQuery.textScalerOf(context).scale(245);
                   if (constraints.maxHeight < minHeight) {
@@ -1340,6 +1485,11 @@ class _RecordEditorState extends State<RecordEditor> {
           ),
         ),
       ),
+    );
+    if (widget.notePersistence == null) return content;
+    return PopScope<Object>(
+      canPop: !_noteSaving && !_noteCheckpointPending && !_noteCheckpointFailed,
+      child: content,
     );
   }
 }

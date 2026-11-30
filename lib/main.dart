@@ -71,7 +71,10 @@ import 'list_pages.dart';
 import 'mobile_home.dart';
 import 'nutrition/android_meal_photo_recovery.dart';
 import 'notes/desktop_note_editor.dart';
+import 'notes/note_drafts.dart';
 import 'notes/note_preview.dart';
+import 'notes/note_recovery_dialog.dart';
+import 'notes/note_trash.dart';
 import 'nutrition/meal_vision_review.dart';
 import 'nutrition/nutrition.dart';
 import 'onboarding/workspace_setup.dart';
@@ -125,6 +128,8 @@ import 'workspace_data.dart';
 part 'workspace_chrome.dart';
 part 'workspace_calendar_context.dart';
 part 'workspace_desktop_records.dart';
+part 'workspace_note_recovery.dart';
+part 'workspace_note_trash.dart';
 part 'workspace_repeating_tasks.dart';
 part 'workspace_category_views.dart';
 part 'workspace_search.dart';
@@ -363,6 +368,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   Object? _inspected;
   _Destination? _inspectedReturnDestination;
   DesktopNoteEdits? _desktopNoteEdits;
+  NoteDraftWriter? _activeNoteDraft;
+  late final _noteDraftStore = openNoteDraftStore(
+    _legacyPreferences,
+    usePreferences: !identical(widget.openStore, openWorkspaceStore),
+  );
   final _newDesktopNoteIds = <String>{};
   bool _showWorkoutPlans = false;
   bool _confirmingWorkoutExit = false;
@@ -497,7 +507,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       return AppExitResponse.cancel;
     }
     final edits = _desktopNoteEdits;
-    final saved = edits == null || await edits.flush();
+    final saved =
+        (edits == null || await edits.flush() || await edits.checkpointPending()) &&
+        (await _activeNoteDraft?.ensurePersisted() ?? true);
     if (saved) await _pendingSave;
     return saved ? AppExitResponse.exit : AppExitResponse.cancel;
   }
@@ -511,6 +523,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) {
       _voiceTranscriber.cancel();
       if (_desktopNoteEdits case final edits?) unawaited(edits.flush());
+      if (_activeNoteDraft case final writer?) unawaited(writer.ensurePersisted());
     }
     if (state != AppLifecycleState.resumed) {
       _focusSuggestionBoundary?.cancel();
@@ -3098,6 +3111,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   }
 
   Future<void> _deleteRecord(Object record) async {
+    if (record is NoteItem) {
+      await _confirmMoveNoteToTrash(record);
+      return;
+    }
     if (record is CalendarEvent && record.isReadOnly) return;
     if (record is CalendarEvent && record.recurringSeriesId != null) {
       await _skipOccurrence(record);
@@ -3143,9 +3160,6 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                   if (task.id != id) detached[task.id] ?? task,
               ]
             : _data.tasks,
-        notes: record is NoteItem
-            ? _data.notes.where((item) => item.id != id).toList()
-            : _data.notes,
       ),
     );
     ScaffoldMessenger.of(context).showSnackBar(
@@ -3965,6 +3979,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       await _editRepeatingTask(row);
       return;
     }
+    if (existing is NoteItem) {
+      await _editWorkspaceNote(existing);
+      return;
+    }
     final result = await _showEditor(
       RecordEditor(
         date: _destination == _Destination.calendar ? _calendarDate : _today,
@@ -3972,8 +3990,6 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         event: existing is CalendarEvent ? existing : null,
         task: existing is TaskItem ? existing : null,
         taskItems: _data.tasks,
-        note: existing is NoteItem ? existing : null,
-        noteTargets: existing is NoteItem ? _noteTargets() : const [],
       ),
     );
     if (result != null && mounted) _saveRecord(result);
@@ -4752,6 +4768,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
               list: NotesPage(
                 notes: notes,
                 onNoteTap: _openRecord,
+                onOpenRecovery: _openNoteRecovery,
                 companion: focusedNote != null,
                 selectedNoteId: focusedNote?.id,
               ),

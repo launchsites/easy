@@ -704,6 +704,8 @@ class _RestorePreview extends StatelessWidget {
               ('Tasks', counts.tasks),
               ('Calendar events', counts.events),
               ('Notes', counts.notes),
+              if (counts.deletedNotes > 0)
+                ('Recently deleted notes', counts.deletedNotes),
               if (counts.captures > 0) ('Captures', counts.captures),
               if (counts.meals > 0) ('Meals', counts.meals),
               if (counts.foods > 0) ('Saved foods', counts.foods),

@@ -104,6 +104,7 @@ final class WorkspaceRecordCounts {
     required this.notes,
     required this.gymSessions,
     required this.workoutPlans,
+    this.deletedNotes = 0,
     this.captures = 0,
     this.meals = 0,
     this.foods = 0,
@@ -114,6 +115,7 @@ final class WorkspaceRecordCounts {
   final int events;
   final int tasks;
   final int notes;
+  final int deletedNotes;
   final int gymSessions;
   final int workoutPlans;
   final int captures;

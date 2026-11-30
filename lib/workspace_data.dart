@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'calendar_page.dart';
 import 'capture/capture_archive.dart';
 import 'list_pages.dart';
+import 'notes/note_trash.dart';
 import 'ui_theme.dart';
 
 export 'ui_theme.dart';
@@ -48,6 +49,9 @@ class WorkspaceData {
   final List<NoteItem> notes;
   final List<CaptureArchiveEntry> captures;
   final Map<String, Object?> sections;
+  late final List<NoteTrashEntry> noteTrash = readNoteTrash(
+    sections[deletedNotesSection],
+  );
 
   WorkspaceData copyWith({
     List<CalendarEvent>? events,
@@ -65,6 +69,20 @@ class WorkspaceData {
 
   WorkspaceData withSection(String key, Object? value) =>
       copyWith(sections: {...sections, key: value});
+
+  WorkspaceData withNoteTrash({
+    required Iterable<NoteItem> active,
+    required Iterable<NoteTrashEntry> deleted,
+  }) {
+    final entries = List.unmodifiable(deleted.map((entry) => entry.toJson()));
+    final updated = {...sections};
+    if (entries.isEmpty) {
+      updated.remove(deletedNotesSection);
+    } else {
+      updated[deletedNotesSection] = entries;
+    }
+    return copyWith(notes: List.unmodifiable(active), sections: updated);
+  }
 
   factory WorkspaceData.samples(DateTime today) {
     DateTime at(int hour, [int minute = 0, int days = 0]) =>

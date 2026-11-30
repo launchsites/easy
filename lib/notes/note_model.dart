@@ -122,10 +122,19 @@ class NoteItem {
     required String title,
     required String body,
     DateTime? updated,
+  }) => _copy(title: title, body: body, updated: updated);
+
+  NoteItem withId(String id) => _copy(id: id);
+
+  NoteItem _copy({
+    String? id,
+    String? title,
+    String? body,
+    DateTime? updated,
   }) => NoteItem(
-    id: id,
-    title: title,
-    body: body,
+    id: id ?? this.id,
+    title: title ?? this.title,
+    body: body ?? this.body,
     updated: updated ?? this.updated,
     category: category,
     noteToSelf: noteToSelf,

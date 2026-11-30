@@ -983,6 +983,8 @@ class _RecordDetails extends StatelessWidget {
                                     item is CalendarEvent &&
                                         item.recurringSeriesId != null
                                 ? 'Skip'
+                                : item is NoteItem
+                                ? 'Move to Recently Deleted'
                                 : 'Delete',
                           ),
                         ),

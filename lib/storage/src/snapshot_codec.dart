@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import '../../activities/activity_model.dart';
 import '../../capture/capture_archive.dart';
 import '../../notes/note_model.dart';
+import '../../notes/note_trash.dart';
 import '../../nutrition/nutrition_model.dart';
 import '../../workout_plan.dart';
 import 'contracts.dart';
@@ -95,6 +96,7 @@ WorkspaceRecordCounts validateSnapshot(WorkspaceSnapshot snapshot) {
   final events = _records(workspace, 'events');
   final tasks = _records(workspace, 'tasks');
   final notes = _records(workspace, 'notes');
+  final deletedNotes = readNoteTrash(workspace[deletedNotesSection]);
   final captures = workspace['captures'] == null
       ? const <Map<String, dynamic>>[]
       : _records(workspace, 'captures');
@@ -217,6 +219,7 @@ WorkspaceRecordCounts validateSnapshot(WorkspaceSnapshot snapshot) {
     events: events.length,
     tasks: tasks.length,
     notes: notes.length,
+    deletedNotes: deletedNotes.length,
     gymSessions: snapshot.gymSessionJson.length,
     workoutPlans: snapshot.workoutPlanJson.length,
     captures: captures.length,

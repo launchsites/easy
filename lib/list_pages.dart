@@ -701,6 +701,7 @@ class NotesPage extends StatefulWidget {
   const NotesPage({
     required this.notes,
     required this.onNoteTap,
+    this.onOpenRecovery,
     this.companion = false,
     this.selectedNoteId,
     super.key,
@@ -708,6 +709,7 @@ class NotesPage extends StatefulWidget {
 
   final List<NoteItem> notes;
   final ValueChanged<NoteItem> onNoteTap;
+  final VoidCallback? onOpenRecovery;
   final bool companion;
   final String? selectedNoteId;
 
@@ -845,15 +847,32 @@ class _NotesPageState extends State<NotesPage> {
   Widget build(BuildContext context) {
     final filtered = _filters.active || _search.text.trim().isNotEmpty;
     final notes = _matching;
+    final hasFilters = _folders.isNotEmpty || _tags.isNotEmpty || _hasPinned;
+    final actionCount =
+        1 + (hasFilters ? 1 : 0) + (widget.onOpenRecovery == null ? 0 : 1);
     return _ListPageLayout(
       title: 'Notes',
       companion: widget.companion,
       scrollKey: const PageStorageKey('notes-scroll'),
       inlineActions: true,
+      inlineActionsWidth: actionCount * 48 + (actionCount - 1) * 5,
       actions: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (_folders.isNotEmpty || _tags.isNotEmpty || _hasPinned) ...[
+          if (widget.onOpenRecovery case final open?) ...[
+            IconButton.outlined(
+              tooltip: 'Note recovery',
+              onPressed: open,
+              style: IconButton.styleFrom(
+                foregroundColor: ink,
+                backgroundColor: raisedPaper,
+                side: const BorderSide(color: line),
+              ),
+              icon: const Icon(Icons.history_rounded, size: 20),
+            ),
+            const SizedBox(width: 5),
+          ],
+          if (hasFilters) ...[
             IconButton.outlined(
               tooltip: _filters.active ? 'Filters applied' : 'Filter notes',
               onPressed: _changeFilters,
@@ -1203,6 +1222,7 @@ class _ListPageLayout extends StatelessWidget {
     required this.actions,
     required this.slivers,
     this.inlineActions = false,
+    this.inlineActionsWidth = 101,
     this.companion = false,
     this.desktopTasks = false,
   });
@@ -1212,6 +1232,7 @@ class _ListPageLayout extends StatelessWidget {
   final Widget actions;
   final List<Widget> Function(bool wide) slivers;
   final bool inlineActions;
+  final int inlineActionsWidth;
   final bool companion;
   final bool desktopTasks;
 
@@ -1261,7 +1282,7 @@ class _ListPageLayout extends StatelessWidget {
                 : titleStyle,
           ),
         );
-        // Allow space for both Notes action buttons before choosing a row.
+        // Keep the Notes actions visible alongside the heading when they fit.
         final notesActionsFit =
             inlineActions &&
             TextPainter.computeWidth(
@@ -1273,7 +1294,8 @@ class _ListPageLayout extends StatelessWidget {
                       textDirection: Directionality.of(context),
                       textScaler: MediaQuery.textScalerOf(context),
                     ) +
-                    117 <=
+                    16 +
+                    inlineActionsWidth <=
                 availableWidth;
         final head = wide || notesActionsFit || shortLandscape
             ? Row(

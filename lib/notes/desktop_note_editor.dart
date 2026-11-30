@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui_theme.dart';
+import 'note_drafts.dart';
 import 'note_model.dart';
 import 'note_preview.dart';
 
@@ -13,7 +14,11 @@ typedef DesktopNoteSave = Future<NoteItem> Function(
   String body,
 );
 
-enum _SaveStatus { idle, pending, saving, failed }
+class NoteEditConflict implements Exception {
+  const NoteEditConflict();
+}
+
+enum _SaveStatus { idle, pending, saving, failed, conflict }
 
 /// Owns drafts for the lifetime of the workspace, including when the editor
 /// goes offscreen or another note is selected during a save.
@@ -21,10 +26,12 @@ class DesktopNoteEdits extends ChangeNotifier {
   DesktopNoteEdits({
     required this._save,
     this._debounce = const Duration(milliseconds: 500),
+    this._recovery,
   });
 
   final DesktopNoteSave _save;
   final Duration _debounce;
+  final NoteDraftStore? _recovery;
   final _drafts = <String, _Draft>{};
   Future<void> _writes = Future.value();
   var _disposed = false;
@@ -47,17 +54,32 @@ class DesktopNoteEdits extends ChangeNotifier {
     final draft = _drafts[id];
     if (draft == null) return _SaveStatus.idle;
     if (draft.operation != null) return _SaveStatus.saving;
-    if (draft.failed) return _SaveStatus.failed;
+    if (draft.failure case final failure?) {
+      return failure is NoteEditConflict
+          ? _SaveStatus.conflict
+          : _SaveStatus.failed;
+    }
     return draft.dirty ? _SaveStatus.pending : _SaveStatus.idle;
   }
 
-  void _update(NoteItem note, String title, String body) {
+  void _update(
+    NoteItem note,
+    String title,
+    String body, {
+    required bool isNew,
+  }) {
     if (_disposed) return;
-    final draft = _drafts.putIfAbsent(note.id, () => _Draft(note));
+    final draft = _drafts.putIfAbsent(
+      note.id,
+      () => _Draft(note, recovery: _recovery, isNew: isNew),
+    );
     if (draft.title == title && draft.body == body) return;
     draft.title = title;
     draft.body = body;
-    draft.failed = false;
+    if (!draft.dirty || draft.failure is! NoteEditConflict) {
+      draft.failure = null;
+    }
+    draft.checkpoint();
     _schedule(draft);
     _notify();
   }
@@ -65,7 +87,7 @@ class DesktopNoteEdits extends ChangeNotifier {
   void _schedule(_Draft draft) {
     draft.timer?.cancel();
     draft.timer = null;
-    if (_disposed || !draft.dirty || draft.failed) return;
+    if (_disposed || !draft.dirty || draft.failure != null) return;
     draft.timer = Timer(_debounce, () {
       draft.timer = null;
       unawaited(_saveOnce(draft));
@@ -95,28 +117,33 @@ class DesktopNoteEdits extends ChangeNotifier {
     if (_disposed) return Future.value(false);
     if (draft.operation case final operation?) return operation;
     if (!draft.dirty) return Future.value(true);
+    if (draft.failure is NoteEditConflict) return Future.value(false);
 
     final operation = _writes
         .then((_) async {
           if (_disposed || !draft.dirty) return !draft.dirty;
           final title = draft.title;
           final body = draft.body;
-          draft.failed = false;
+          final checkpoint = draft.recovery?.current;
+          draft.failure = null;
           _notify();
           try {
             final saved = await _save(draft.persisted, title, body);
             if (saved.id != draft.persisted.id) {
               throw StateError('The saved note has another ID.');
             }
-            draft.persisted = saved;
+            draft.commit(saved);
             if (draft.title == title && draft.body == body) {
               draft.title = saved.title;
               draft.body = saved.body;
+            } else {
+              draft.checkpoint();
             }
+            await draft.recovery?.acknowledge(checkpoint);
             return true;
-          } catch (_) {
-            draft.failed = draft.dirty;
-            return !draft.failed;
+          } catch (error) {
+            draft.failure = draft.dirty ? error : null;
+            return draft.failure == null;
           }
         })
         .whenComplete(() {
@@ -124,6 +151,9 @@ class DesktopNoteEdits extends ChangeNotifier {
           if (!draft.dirty) {
             draft.timer?.cancel();
             draft.timer = null;
+            if (draft.recovery case final writer?) {
+              unawaited(writer.acknowledge(writer.current));
+            }
             if (identical(draft.persisted, draft.observed)) {
               _drafts.remove(draft.persisted.id);
             }
@@ -135,6 +165,43 @@ class DesktopNoteEdits extends ChangeNotifier {
     draft.operation = operation;
     _writes = operation.then((_) {});
     return operation;
+  }
+
+  Iterable<NoteDraft> get pendingRecovery sync* {
+    for (final draft in _drafts.values) {
+      if (draft.recovery?.current case final checkpoint?) yield checkpoint;
+    }
+  }
+
+  /// A clean exit can leave a recoverable draft if its normal save failed.
+  Future<bool> checkpointPending() async {
+    for (final draft in _drafts.values.toList()) {
+      if (draft.dirty &&
+          !await (draft.recovery?.ensurePersisted() ?? Future.value(false))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void resolveRecovery(NoteDraft checkpoint) {
+    final draft = _drafts[checkpoint.note.id];
+    final current = draft?.recovery?.current;
+    if (current?.id != checkpoint.id ||
+        current?.version != checkpoint.version) {
+      return;
+    }
+    draft!.timer?.cancel();
+    _drafts.remove(checkpoint.note.id);
+    _notify();
+  }
+
+  Future<void> settleRecovery(NoteDraft checkpoint) async {
+    final draft = _drafts[checkpoint.note.id];
+    if (draft?.recovery?.current?.id != checkpoint.id) return;
+    draft!.timer?.cancel();
+    draft.timer = null;
+    await draft.operation;
   }
 
   void _notify() {
@@ -152,20 +219,50 @@ class DesktopNoteEdits extends ChangeNotifier {
 }
 
 class _Draft {
-  _Draft(this.persisted)
+  _Draft(this.persisted, {NoteDraftStore? recovery, required bool isNew})
     : observed = persisted,
       title = persisted.title,
-      body = persisted.body;
+      body = persisted.body,
+      recovery = recovery == null
+          ? null
+          : NoteDraftWriter(recovery, NoteDraftKind.content),
+      _base = isNew || recovery == null
+          ? null
+          : NoteDraft.fingerprint(NoteDraftKind.content, persisted);
 
   NoteItem persisted;
   NoteItem observed;
   String title;
   String body;
-  bool failed = false;
+  final NoteDraftWriter? recovery;
+  String? _base;
+  Object? failure;
   Timer? timer;
   Future<bool>? operation;
 
   bool get dirty => title != persisted.title || body != persisted.body;
+
+  void checkpoint() {
+    final writer = recovery;
+    if (writer == null) return;
+    if (!dirty && operation == null) {
+      unawaited(writer.acknowledge(writer.current));
+      return;
+    }
+    unawaited(
+      writer.checkpoint(
+        observed.withContent(title: title, body: body),
+        base: _base,
+      ),
+    );
+  }
+
+  void commit(NoteItem saved) {
+    if (recovery != null && !identical(saved, persisted)) {
+      _base = NoteDraft.fingerprint(NoteDraftKind.content, saved);
+    }
+    persisted = saved;
+  }
 }
 
 class DesktopNoteEditor extends StatefulWidget {
@@ -176,6 +273,8 @@ class DesktopNoteEditor extends StatefulWidget {
     this.onOpenLink,
     this.actions,
     this.autofocus = false,
+    this.isNew = false,
+    this.onRecovery,
     super.key,
   });
 
@@ -185,6 +284,8 @@ class DesktopNoteEditor extends StatefulWidget {
   final ValueChanged<NoteLink>? onOpenLink;
   final Widget? actions;
   final bool autofocus;
+  final bool isNew;
+  final VoidCallback? onRecovery;
 
   @override
   State<DesktopNoteEditor> createState() => _DesktopNoteEditorState();
@@ -248,10 +349,15 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
   }
 
   void _updateStatus() {
-    if (mounted) setState(() {});
+    if (mounted) setState(_loadNote);
   }
 
-  void _edited() => widget.edits._update(widget.note, _title.text, _body.text);
+  void _edited() => widget.edits._update(
+    widget.note,
+    _title.text,
+    _body.text,
+    isNew: widget.isNew,
+  );
 
   void _flush() => unawaited(widget.edits.flush(widget.note.id));
 
@@ -495,11 +601,19 @@ class _DesktopNoteEditorState extends State<DesktopNoteEditor> {
                             _SaveStatus.pending => 'Changes pending',
                             _SaveStatus.saving => 'Saving…',
                             _SaveStatus.failed => 'Changes could not be saved.',
+                            _SaveStatus.conflict => 'The saved note changed. Your draft is still available.',
                           }, style: contentMetadataStyle),
                           if (status == _SaveStatus.failed)
                             TextButton(
                               onPressed: _flush,
                               child: const Text('Retry'),
+                            ),
+                          if (widget.onRecovery case final recover?
+                              when status == _SaveStatus.failed ||
+                                  status == _SaveStatus.conflict)
+                            TextButton(
+                              onPressed: recover,
+                              child: const Text('Review draft'),
                             ),
                         ],
                       ),
