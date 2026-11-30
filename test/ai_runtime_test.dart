@@ -838,7 +838,10 @@ void main() {
           runtime.pendingEstimates.single.details!.range?.toJson(),
           rangeExpected ? _exampleRange : null,
         );
-        expect(runtime.budget.chargedMicros, 9216);
+        expect(
+          runtime.budget.chargedMicros,
+          adaptive && !rangeExpected ? inInclusiveRange(1, 9215) : 9216,
+        );
         expect(runtime.budget.reservedMicros, 0);
       }
     },

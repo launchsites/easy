@@ -424,7 +424,14 @@ _Lead? _readLead(
     return _Lead(CaptureIntentKind.workout, body);
   }
   if (_taskVerb.hasMatch(text) ||
-      taskCategoryHint(text, const {'gym', 'study', 'work'}) != null) {
+      taskCategoryHint(text, const {
+            'gym',
+            'study',
+            'work',
+            'health',
+            'personal',
+          }) !=
+          null) {
     return _Lead(CaptureIntentKind.task, body);
   }
   if (_meetingPhrase.hasMatch(text) ||

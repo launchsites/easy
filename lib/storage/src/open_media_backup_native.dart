@@ -9,7 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'attachment_contracts.dart';
-import 'attachment_media.dart';
+import 'attachment_media_file.dart';
 import 'backup_password.dart';
 import 'contracts.dart';
 import 'media_backup_contracts.dart';

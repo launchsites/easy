@@ -15,8 +15,14 @@ export 'src/attachment_contracts.dart'
         StoredAttachment;
 export 'src/media_staging_contracts.dart';
 
+bool get platformMediaAttachmentsAvailable =>
+    implementation.mediaAttachmentsAvailable;
+
+bool get platformVoiceRecordingAvailable =>
+    implementation.voiceRecordingAvailable;
+
 /// Opens app-managed local attachment storage. A null result means the
-/// platform cannot persist these files. Browsers can still use text capture.
+/// platform cannot persist these files.
 Future<AttachmentStore?> openAttachmentStore({
   String? directoryPath,
   AttachmentLimits limits = const AttachmentLimits(),

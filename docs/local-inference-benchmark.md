@@ -243,6 +243,17 @@ TZ=Europe/London dart run tool/benchmark/provider_capture_bench.dart \
   tool/benchmark/provider_metadata_cases.json /tmp/easy-v2-metadata.json
 ```
 
+### Offline routing and model discovery
+
+The 30 November replay compared the exact `a7e6cae` interpreter with the updated rules using the same 19 synthetic inputs. Exact ready outcomes increased from 9 to 16, and model-eligible inputs fell from 11 to 4. Client billing, exam materials, training gear, family errands and personal health tasks accounted for the new offline routes. Both runs withheld every incomplete or unsupported control. The scoring compares intended fields and allows either offline or model provenance. [Paired routing results](benchmark-results/offline-capture-routing-20261130.json)
+
+With Qwen3-4B serving a separate duration workload on one logical CPU, the new Local settings discovery adapter read its advertised ID on five of five checks. Each check used the actual loopback HTTP client and took 0.94–1.65 ms. These timings measure discovery without model generation. [Real model discovery samples](benchmark-results/local-model-discovery-qwen4b-20261130.json)
+
+```sh
+TZ=Europe/London dart run tool/benchmark/offline_capture_routing.dart \
+  tool/benchmark/provider_metadata_cases.json /tmp/easy-offline-routing.json
+```
+
 ## Local task-duration estimates
 
 The duration provider at `4c329d2b80dfae8012646be2607bb32b7b979e05` estimated 12 synthetic tasks twice. Each pair reused its title and request identity. One request included the bounded sample durations and aggregate evidence computed by the production task-context index from completed tasks and linked timers. The other used the title alone. Two tasks had no prior records. Each fixture declares a held-out duration and tolerance. The order alternated between cases. These scores describe artificial fixtures and all model outputs still require review. [Task-duration cases](../tool/benchmark/provider_estimate_cases.json)

@@ -64,15 +64,15 @@ class _VoiceTranscriptionSettingsState
       _error = null;
     });
     try {
-      await widget.onSave(
-        clear
-            ? null
-            : VoiceTranscriptionConfig(
-                executable: _executable!,
-                model: _model!,
-              ),
-      );
+      final config = clear
+          ? null
+          : VoiceTranscriptionConfig(executable: _executable!, model: _model!);
+      if (config != null) await LocalTranscriber.checkInstallation(config);
+      if (!mounted) return;
+      await widget.onSave(config);
       if (mounted) Navigator.pop(context);
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _error = error.message);
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Transcription settings could not be saved.');

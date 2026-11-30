@@ -1,12 +1,13 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../storage/workspace_store.dart';
 import 'ai_runtime.dart';
+import 'src/open_device_store_native.dart'
+    if (dart.library.js_interop) 'src/open_device_store_web.dart'
+    as platform;
 
 /// A separate device database keeps reservations and settled usage intact when
 /// the user restores a workspace backup or changes an API endpoint.
@@ -23,23 +24,15 @@ class AiDeviceState {
     required SharedPreferencesAsync preferences,
     String? databasePath,
   }) async {
-    if (kIsWeb) {
-      throw UnsupportedError('Device AI state is unavailable on web.');
-    }
-    final path =
-        databasePath ??
-        (await getApplicationSupportDirectory()).uri
-            .resolve('easy/ai-device.sqlite3')
-            .toFilePath();
     return AiDeviceState(
-      await openWorkspaceStore(
+      await platform.openAiDeviceStore(
         preferences: preferences,
         readLegacy: () async => WorkspaceSnapshot(
           workspaceJson: jsonEncode(_empty),
           gymSessionJson: [],
           workoutPlanJson: [],
         ),
-        databasePath: path,
+        databasePath: databasePath,
       ),
     );
   }

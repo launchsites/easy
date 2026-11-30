@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -14,10 +15,13 @@ import '../vision/vision_image.dart';
 import 'capture_json_schema.dart';
 import 'http_client_portable.dart'
     if (dart.library.io) 'http_client_io.dart'
+    if (dart.library.js_interop) 'http_client_web.dart'
     as platform;
 import 'provider_config.dart';
+import 'voice_transcription.dart';
 
 export 'provider_config.dart';
+export 'voice_transcription.dart';
 
 /// Native calls use a direct connection, including configured loopback calls.
 http.Client createAiProviderHttpClient() => platform.createClient();
@@ -181,6 +185,27 @@ class AiProviderClient {
     }
   }
 
+  /// Bounds a point estimate to its serialized request plus a small margin
+  /// for provider-side chat framing. The configured ceilings still apply.
+  AiProviderConfig compactPaidEstimateConfig(
+    AiProviderConfig config,
+    Map<String, Object?> fields,
+  ) {
+    if (config.execution != AiExecution.paidApi) return config;
+    final bytes = _requestBytes(config, _estimateInstructions, fields).length;
+    return AiProviderConfig.paid(
+      baseUri: config.baseUri,
+      model: config.model,
+      credentialRef: config.credentialRef!,
+      price: config.price!,
+      maxInputTokens: math.min(config.maxInputTokens, bytes + 256),
+      maxOutputTokens: math.min(config.maxOutputTokens, 128),
+      allowEstimates: config.allowEstimates,
+      jsonObjectMode: config.jsonObjectMode,
+      tokenLimitField: config.tokenLimitField,
+    );
+  }
+
   Future<AiProviderResult<MealVisionReview>> mealVision({
     required AiProviderConfig config,
     required AiInferenceClaim claim,
@@ -318,6 +343,23 @@ class AiProviderClient {
     );
   }
 
+  Future<AiProviderResult<String>> transcribe({
+    required AiPaidVoiceConfig config,
+    required AiInferenceClaim claim,
+    required AiVoiceRecording recording,
+    required AiRevisionLookup currentRevision,
+  }) => _execute(
+    config: config.provider,
+    claim: claim,
+    currentRevision: currentRevision,
+    validInput: true,
+    oversizeInput: false,
+    instructions: '',
+    payload: () => const {},
+    parse: (text) => text,
+    voice: (config: config, recording: recording),
+  );
+
   Future<AiProviderResult<T>> _execute<T>({
     required AiProviderConfig config,
     required AiInferenceClaim claim,
@@ -330,6 +372,7 @@ class AiProviderClient {
     bool isCapture = false,
     AiVisionImage? image,
     int imageInputTokenCeiling = 0,
+    ({AiPaidVoiceConfig config, AiVoiceRecording recording})? voice,
   }) async {
     final request = claim.request;
     if (claim.requestStarted) {
@@ -366,11 +409,18 @@ class AiProviderClient {
         _fence(claim, currentRevision) ?? AiProviderFailure.stale,
       );
     }
-    final endpoint = config.completionsEndpoint;
+    final endpoint = voice == null
+        ? config.completionsEndpoint
+        : voice.config.endpoint;
     if (endpoint == null || config.execution != request.execution) {
       return stopBeforeDispatch(AiProviderFailure.invalidConfiguration);
     }
-    if (paid && !_matchesBudget(config, reservation!.request, request)) {
+    if (paid &&
+        !(voice == null
+            ? _matchesBudget(config, reservation!.request, request)
+            : request.work == AiWorkKind.interactive &&
+                  reservation!.request.fixedGbpMicros ==
+                      voice.config.maximumMicros)) {
       return stopBeforeDispatch(AiProviderFailure.budgetReservationRequired);
     }
     if (!validInput) {
@@ -383,27 +433,29 @@ class AiProviderClient {
       return stopBeforeDispatch(stopped);
     }
 
-    final List<int> bytes;
-    final int textBytes;
-    try {
-      final fields = payload();
-      final text = _requestBytes(
-        config,
-        instructions,
-        fields,
-        isCapture: isCapture,
-      );
-      textBytes = text.length;
-      bytes = image == null
-          ? text
-          : _requestBytes(config, instructions, fields, image: image);
-    } catch (_) {
-      return stopBeforeDispatch(AiProviderFailure.invalidRequest);
-    }
-    if (bytes.length >
-            (image == null ? _maxRequestBytes : _maxVisionRequestBytes) ||
-        textBytes > config.maxInputTokens - imageInputTokenCeiling) {
-      return stopBeforeDispatch(AiProviderFailure.requestTooLarge);
+    List<int>? bytes;
+    if (voice == null) {
+      final int textBytes;
+      try {
+        final fields = payload();
+        final text = _requestBytes(
+          config,
+          instructions,
+          fields,
+          isCapture: isCapture,
+        );
+        bytes = image == null
+            ? text
+            : _requestBytes(config, instructions, fields, image: image);
+        textBytes = text.length;
+      } catch (_) {
+        return stopBeforeDispatch(AiProviderFailure.invalidRequest);
+      }
+      if (bytes.length >
+              (image == null ? _maxRequestBytes : _maxVisionRequestBytes) ||
+          textBytes > config.maxInputTokens - imageInputTokenCeiling) {
+        return stopBeforeDispatch(AiProviderFailure.requestTooLarge);
+      }
     }
 
     String? credential;
@@ -444,6 +496,7 @@ class AiProviderClient {
       claim: claim,
       credential: credential,
       reservation: reservation,
+      voice: voice,
     );
     credential = null;
     if (response.failure == AiProviderFailure.budgetMonthChanged) {
@@ -505,34 +558,56 @@ class AiProviderClient {
 
   Future<_ProviderReply> _exchange({
     required Uri endpoint,
-    required List<int> body,
+    required List<int>? body,
     required AiInferenceClaim claim,
     required String? credential,
     required AiReservation? reservation,
+    required ({AiPaidVoiceConfig config, AiVoiceRecording recording})? voice,
   }) async {
     final gate = _ExchangeGate();
     final cancellation = claim.whenStopped.asStream().listen((reason) {
       gate.stop(_stopped(reason));
     });
     final timer = Timer(_timeout, () => gate.stop(AiProviderFailure.timedOut));
-    final request =
-        http.AbortableRequest(
-            'POST',
-            endpoint,
-            abortTrigger: gate.aborted.future,
-          )
-          ..followRedirects = false
-          ..maxRedirects = 0
-          ..headers.addAll({
-            'content-type': 'application/json; charset=utf-8',
-            'accept': 'application/json',
-            if (credential != null) 'authorization': 'Bearer $credential',
-          })
-          ..bodyBytes = body;
+    final http.BaseRequest request;
+    if (voice == null) {
+      request =
+          http.AbortableRequest(
+              'POST',
+              endpoint,
+              abortTrigger: gate.aborted.future,
+            )
+            ..headers['content-type'] = 'application/json; charset=utf-8'
+            ..bodyBytes = body!;
+    } else {
+      request =
+          http.AbortableMultipartRequest(
+              'POST',
+              endpoint,
+              abortTrigger: gate.aborted.future,
+            )
+            ..fields['model'] = voice.config.model
+            ..fields['response_format'] = 'json'
+            ..files.add(
+              http.MultipartFile.fromBytes(
+                'file',
+                voice.recording.wave,
+                filename: 'recording.wav',
+                contentType: http.MediaType('audio', 'wav'),
+              ),
+            );
+    }
+    request
+      ..followRedirects = false
+      ..maxRedirects = 0
+      ..headers.addAll({
+        'accept': 'application/json',
+        if (credential != null) 'authorization': 'Bearer $credential',
+      });
     try {
       return await Future.any([
         gate.result.future,
-        _receive(request, gate, reservation),
+        _receive(request, gate, reservation, transcription: voice != null),
       ]);
     } finally {
       timer.cancel();
@@ -541,10 +616,11 @@ class AiProviderClient {
   }
 
   Future<_ProviderReply> _receive(
-    http.AbortableRequest request,
+    http.BaseRequest request,
     _ExchangeGate gate,
-    AiReservation? reservation,
-  ) async {
+    AiReservation? reservation, {
+    required bool transcription,
+  }) async {
     try {
       if (reservation != null && !reservation.isInCurrentMonth) {
         return const _ProviderReply(
@@ -585,7 +661,7 @@ class AiProviderClient {
         object = null;
       }
       final status = response.statusCode;
-      final usage = _readUsage(object?['usage']);
+      final usage = transcription ? null : _readUsage(object?['usage']);
       if (status < 200 || status >= 300) {
         return _ProviderReply(
           failure: AiProviderFailure.providerRejected,
@@ -594,7 +670,7 @@ class AiProviderClient {
         );
       }
       return _ProviderReply(
-        content: _readContent(object),
+        content: transcription ? _readTranscript(object) : _readContent(object),
         statusCode: status,
         usage: usage,
       );
@@ -603,6 +679,16 @@ class AiProviderClient {
     }
   }
 }
+
+String? _readTranscript(Map<String, Object?>? object) {
+  final value = object?['text'];
+  if (value is! String || value.length > 12000) return null;
+  final text = value.trim();
+  if (text.isEmpty || _invalidTranscriptControl.hasMatch(text)) return null;
+  return text;
+}
+
+final _invalidTranscriptControl = RegExp(r'[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]');
 
 List<int> _requestBytes(
   AiProviderConfig config,

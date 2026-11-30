@@ -136,10 +136,11 @@ extension _WorkspaceNoteTrash on _WorkspaceState {
       await _commitReviewedData(previous, updated);
       return true;
     } on WorkspaceRevisionConflict {
-      if (mounted)
+      if (mounted) {
         _inform(
           'This workspace changed in another window. Reload to try again.',
         );
+      }
       return false;
     } on Object {
       if (mounted) {

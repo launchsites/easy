@@ -1,20 +1,19 @@
-import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'attachment_contracts.dart';
 
-AttachmentFormat inspectAttachment(File file, int length) {
-  final handle = file.openSync();
-  try {
-    return inspectAttachmentHandle(handle, length);
-  } finally {
-    handle.closeSync();
-  }
-}
+AttachmentFormat inspectAttachmentBytes(Uint8List bytes) =>
+    inspectAttachmentContent(
+      bytes.length,
+      (offset, count) => Uint8List.sublistView(bytes, offset, offset + count),
+    );
 
-AttachmentFormat inspectAttachmentHandle(RandomAccessFile handle, int length) {
-  final probe = _Probe(handle, length);
+AttachmentFormat inspectAttachmentContent(
+  int length,
+  Uint8List Function(int offset, int count) read,
+) {
+  final probe = _Probe(read, length);
   final first = probe.read(0, min(length, 12));
   if (_matches(first, const [0xff, 0xd8, 0xff])) {
     _checkJpeg(probe);
@@ -71,9 +70,9 @@ void checkAttachmentType(
 }
 
 class _Probe {
-  _Probe(this.handle, this.length);
+  _Probe(this.readRange, this.length);
 
-  final RandomAccessFile handle;
+  final Uint8List Function(int offset, int count) readRange;
   final int length;
   int _remainingBoxes = 4096;
 
@@ -81,8 +80,7 @@ class _Probe {
     if (offset < 0 || count < 0 || offset > length - count) {
       throw const FormatException('A media field exceeds the file size.');
     }
-    handle.setPositionSync(offset);
-    final result = handle.readSync(count);
+    final result = readRange(offset, count);
     if (result.length != count) {
       throw const FormatException('The media file ended unexpectedly.');
     }
@@ -101,7 +99,7 @@ class _Probe {
       final headerBytes = hasLargeSize ? 16 : 8;
       final size = switch (sizeField) {
         0 => end - position,
-        1 => ByteData.sublistView(read(position + 8, 8)).getUint64(0),
+        1 => _largeBoxSize(ByteData.sublistView(read(position + 8, 8))),
         _ => sizeField,
       };
       if (size < headerBytes || size > end - position) {
@@ -113,6 +111,14 @@ class _Probe {
       position = boxEnd;
     }
   }
+}
+
+int _largeBoxSize(ByteData field) {
+  // No supported attachment can contain a box above the 32-bit range.
+  if (field.getUint32(0) != 0) {
+    throw const FormatException('Invalid media container box size.');
+  }
+  return field.getUint32(4);
 }
 
 class _Box {

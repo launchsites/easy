@@ -1,0 +1,54 @@
+{
+  "run_at_utc": "2026-11-30T22:59:22.006873+00:00",
+  "baseline_source_revision": "a7e6cae772cfa023ce75ef2876d713732520a1b8",
+  "discovery_source_sha256": "d6b1ed4f966c7c243d58aa7574b1e25301c13ebcf26c7565c7e0f2b4cf3b1293",
+  "runtime": "llama.cpp b12657",
+  "model": "Qwen3-4B Q4_K_M",
+  "model_sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+  "cpu_affinity": [
+    0
+  ],
+  "concurrent_work": "Qwen3-4B duration requests on the same one-CPU runtime",
+  "samples": [
+    {
+      "status": "reachable",
+      "advertised_models": [
+        "duration-benchmark"
+      ],
+      "elapsed_ms": 1.653,
+      "dart_cpu_count": 5
+    },
+    {
+      "status": "reachable",
+      "advertised_models": [
+        "duration-benchmark"
+      ],
+      "elapsed_ms": 1.208,
+      "dart_cpu_count": 5
+    },
+    {
+      "status": "reachable",
+      "advertised_models": [
+        "duration-benchmark"
+      ],
+      "elapsed_ms": 1.426,
+      "dart_cpu_count": 5
+    },
+    {
+      "status": "reachable",
+      "advertised_models": [
+        "duration-benchmark"
+      ],
+      "elapsed_ms": 1.127,
+      "dart_cpu_count": 5
+    },
+    {
+      "status": "reachable",
+      "advertised_models": [
+        "duration-benchmark"
+      ],
+      "elapsed_ms": 0.938,
+      "dart_cpu_count": 5
+    }
+  ]
+}

@@ -89,7 +89,16 @@ class AiBudgetRequest {
     this.price,
     this.work = AiWorkKind.interactive,
     this.execution = AiExecution.paidApi,
-  });
+  }) : fixedGbpMicros = null;
+
+  /// A reserved price ceiling for work without compatible token accounting.
+  const AiBudgetRequest.fixedGbp({required this.id, required int maximumMicros})
+    : maxInputTokens = 0,
+      maxOutputTokens = 0,
+      price = null,
+      work = AiWorkKind.interactive,
+      execution = AiExecution.paidApi,
+      fixedGbpMicros = maximumMicros;
 
   final String id;
   final int maxInputTokens;
@@ -97,27 +106,43 @@ class AiBudgetRequest {
   final AiPrice? price;
   final AiWorkKind work;
   final AiExecution execution;
+  final int? fixedGbpMicros;
 
   Map<String, Object> _toJson() => {
     'id': id,
     'maxInputTokens': maxInputTokens,
     'maxOutputTokens': maxOutputTokens,
     if (price != null) 'price': price!._toJson(),
+    'fixedGbpMicros': ?fixedGbpMicros,
     'work': work.name,
     'execution': execution.name,
   };
 
-  factory AiBudgetRequest._fromJson(Map<String, dynamic> json) =>
-      AiBudgetRequest(
+  factory AiBudgetRequest._fromJson(Map<String, dynamic> json) {
+    if (json.containsKey('fixedGbpMicros')) {
+      if (json['maxInputTokens'] != 0 ||
+          json['maxOutputTokens'] != 0 ||
+          json['price'] != null ||
+          json['work'] != AiWorkKind.interactive.name ||
+          json['execution'] != AiExecution.paidApi.name) {
+        throw const FormatException('Invalid fixed GBP request.');
+      }
+      return AiBudgetRequest.fixedGbp(
         id: json['id'] as String,
-        maxInputTokens: json['maxInputTokens'] as int,
-        maxOutputTokens: json['maxOutputTokens'] as int,
-        price: json['price'] == null
-            ? null
-            : AiPrice._fromJson(json['price'] as Map<String, dynamic>),
-        work: AiWorkKind.values.byName(json['work'] as String),
-        execution: AiExecution.values.byName(json['execution'] as String),
+        maximumMicros: json['fixedGbpMicros'] as int,
       );
+    }
+    return AiBudgetRequest(
+      id: json['id'] as String,
+      maxInputTokens: json['maxInputTokens'] as int,
+      maxOutputTokens: json['maxOutputTokens'] as int,
+      price: json['price'] == null
+          ? null
+          : AiPrice._fromJson(json['price'] as Map<String, dynamic>),
+      work: AiWorkKind.values.byName(json['work'] as String),
+      execution: AiExecution.values.byName(json['execution'] as String),
+    );
+  }
 }
 
 class AiBudgetMonth {
@@ -343,8 +368,15 @@ class AiBudgetLedger {
   }
 
   (int, AiBudgetDenial?) _quote(AiBudgetRequest request) {
-    if (request.id.trim().isEmpty ||
-        !_validInteger(request.maxInputTokens) ||
+    if (request.id.trim().isEmpty) return (0, AiBudgetDenial.invalidRequest);
+    if (request.fixedGbpMicros case final cost?) {
+      if (cost == 0 || !_validInteger(cost)) {
+        return (0, AiBudgetDenial.invalidPrice);
+      }
+      if (currency != 'GBP') return (0, AiBudgetDenial.currencyMismatch);
+      return (cost, null);
+    }
+    if (!_validInteger(request.maxInputTokens) ||
         !_validInteger(request.maxOutputTokens) ||
         request.maxOutputTokens == 0) {
       return (0, AiBudgetDenial.invalidRequest);
@@ -369,7 +401,10 @@ class AiBudgetLedger {
     if (previous == null || previous.state != AiReservationState.reserved) {
       return previous;
     }
-    final validUsage = actual?.valid == true ? actual : null;
+    final validUsage =
+        previous.request.fixedGbpMicros == null && actual?.valid == true
+        ? actual
+        : null;
     final price = previous.request.price;
     final charge = validUsage == null
         ? previous.reservedMicros
@@ -545,6 +580,7 @@ class AiBudgetLedger {
                 entry.state != AiReservationState.abandoned) ||
             (actualBasis && entry.state != AiReservationState.settled) ||
             actualBasis != (usage != null) ||
+            (actualBasis && entry.request.fixedGbpMicros != null) ||
             (usage != null &&
                 (!usage.valid || entry.chargedMicros != actualCost)) ||
             entry.exceededTokenLimits != exceedsTokens ||

@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'contracts.dart';
 import 'history_selection.dart';
-import 'indexed_db_strings.dart';
+import 'indexed_db_records.dart';
 import 'snapshot_codec.dart';
 
 const _headKey = 'head';
@@ -25,7 +25,7 @@ Future<WorkspaceHistoryStore> openIndexedDbWorkspaceStore({
   Future<PreferenceWorkspaceMigration?> Function()? readPreferences,
   String databaseName = 'easy.workspace.v3',
 }) async {
-  final database = await openIndexedDbStrings(databaseName);
+  final database = await openIndexedDbRecords(databaseName);
   final store = _IndexedDbWorkspaceStore(database);
   try {
     await store._initialize(readLegacy, readPreferences);
@@ -39,7 +39,7 @@ Future<WorkspaceHistoryStore> openIndexedDbWorkspaceStore({
 class _IndexedDbWorkspaceStore implements WorkspaceHistoryStore {
   const _IndexedDbWorkspaceStore(this._database);
 
-  final IndexedDbStrings _database;
+  final IndexedDbRecords _database;
 
   Future<void> _initialize(
     Future<WorkspaceSnapshot> Function() readLegacy,
@@ -371,7 +371,7 @@ String _encodeHead(List<_Version> versions) => jsonEncode({
 });
 
 void _head<T>(
-  IndexedDbStringTransaction<T> transaction,
+  IndexedDbRecordTransaction<T> transaction,
   void Function(List<_Version>) receive,
 ) {
   transaction.get(_headKey, (raw) {
@@ -417,7 +417,7 @@ _Version _findPoint(List<_Version> versions, int revision) =>
     (throw const WorkspaceStoreException('This history point is unavailable.'));
 
 void _version<T>(
-  IndexedDbStringTransaction<T> transaction,
+  IndexedDbRecordTransaction<T> transaction,
   _Version version,
   void Function(WorkspaceRevision) receive,
 ) {
@@ -439,7 +439,7 @@ void _version<T>(
 }
 
 void _retainHistory<T>(
-  IndexedDbStringTransaction<T> transaction,
+  IndexedDbRecordTransaction<T> transaction,
   List<_Version> versions,
 ) {
   final retained = <_Version>[versions.first];

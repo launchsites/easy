@@ -8,12 +8,15 @@ import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'attachment_contracts.dart';
-import 'attachment_media.dart';
+import 'attachment_media_file.dart';
 import 'media_staging_contracts.dart';
 import 'media_staging_native.dart';
 
 const _payloadName = 'payload';
 const _blockBytes = 64 * 1024;
+
+const mediaAttachmentsAvailable = true;
+const voiceRecordingAvailable = true;
 
 Future<AttachmentStore> openDefaultAttachmentStore({
   String? directoryPath,

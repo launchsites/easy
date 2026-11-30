@@ -4,10 +4,95 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../local_transcriber.dart' show parseWhisperOutput;
-import '../voice_recording.dart' show VoiceSamples;
+import '../voice_samples.dart';
 
 bool get supported =>
     Platform.isLinux || Platform.isMacOS || Platform.isWindows;
+
+const _maxModelBytes = 4 * 1024 * 1024 * 1024;
+const _whisperWeightsMagic = 0x67676d6c;
+final _linuxCpuList = RegExp(
+  r'^Cpus_allowed_list:[ \t]*([\d,-]+)$',
+  multiLine: true,
+);
+
+Future<int> _threadCount() async {
+  final ceiling = Platform.numberOfProcessors.clamp(1, 4);
+  if (!Platform.isLinux || ceiling == 1) return ceiling;
+  try {
+    final status = await File('/proc/self/status').readAsString();
+    final cpuList = _linuxCpuList.firstMatch(status)?.group(1);
+    if (cpuList == null) return ceiling;
+    var count = 0;
+    for (final part in cpuList.split(',')) {
+      final bounds = part.split('-');
+      final start = int.tryParse(bounds.first);
+      final end = int.tryParse(bounds.last);
+      if (bounds.length > 2 || start == null || end == null || end < start) {
+        return ceiling;
+      }
+      count += end - start + 1;
+    }
+    return count.clamp(1, ceiling);
+  } on FileSystemException {
+    return ceiling;
+  }
+}
+
+Future<void> checkInstallation(String executable, String model) async {
+  await _installation(executable, model);
+}
+
+Future<({String executable, String model})> _installation(
+  String executable,
+  String model,
+) async {
+  if (!supported) {
+    throw UnsupportedError('Local transcription is unavailable.');
+  }
+  final tool = await _localFile(
+    executable,
+    'Choose an existing whisper.cpp executable.',
+  );
+  final weights = await _localFile(
+    model,
+    'Choose an existing Whisper model file.',
+  );
+  if (!Platform.isWindows && (await tool.stat()).mode & 0x49 == 0) {
+    throw const FormatException('The whisper.cpp file is not executable.');
+  }
+  final handle = await weights.open();
+  try {
+    final length = await handle.length();
+    if (length > _maxModelBytes) {
+      throw const FormatException('Choose a model under 4 GB.');
+    }
+    final magic = await handle.read(4);
+    if (length <= 4 ||
+        magic.length != 4 ||
+        ByteData.sublistView(magic).getUint32(0, Endian.little) !=
+            _whisperWeightsMagic) {
+      throw const FormatException('Choose a whisper.cpp GGML model file.');
+    }
+  } finally {
+    await handle.close();
+  }
+  return (executable: tool.path, model: weights.path);
+}
+
+Future<File> _localFile(String path, String message) async {
+  final file = File(path);
+  if (!file.isAbsolute || !await file.exists()) {
+    throw FormatException(message);
+  }
+  final resolved = File(await file.resolveSymbolicLinks());
+  final stat = await resolved.stat();
+  final ordinaryFile = Platform.isWindows || stat.mode & 0xf000 == 0x8000;
+  if (stat.type != FileSystemEntityType.file || !ordinaryFile) {
+    throw FormatException(message);
+  }
+  return resolved;
+}
 
 class Transcriber {
   var _running = false;
@@ -30,27 +115,24 @@ class Transcriber {
     final generation = ++_generation;
     Directory? scratch;
     try {
-      final tool = await _localFile(executable);
-      final weights = await _localFile(model);
-      if (await File(weights).length() > 4 * 1024 * 1024 * 1024) {
-        throw const FormatException('Choose a model under 4 GB.');
-      }
+      final installation = await _installation(executable, model);
       scratch = await Directory.systemTemp.createTemp('easy-voice-');
       final audio = File.fromUri(scratch.uri.resolve('recording.wav'));
       await audio.writeAsBytes(wave, flush: true);
+      final threads = await _threadCount();
       _checkGeneration(generation);
       final prefix = scratch.uri.resolve('transcript').toFilePath();
       final process = await Process.start(
-        tool,
+        installation.executable,
         [
           '--model',
-          weights,
+          installation.model,
           '--file',
           audio.path,
           '--language',
           'auto',
           '--threads',
-          Platform.numberOfProcessors.clamp(1, 4).toString(),
+          threads.toString(),
           '--processors',
           '1',
           '--no-gpu',
@@ -119,16 +201,6 @@ class Transcriber {
       }
       _running = false;
     }
-  }
-
-  Future<String> _localFile(String path) async {
-    final file = File(path);
-    if (!file.isAbsolute || !await file.exists()) {
-      throw const FormatException(
-        'Choose an existing local runtime and model.',
-      );
-    }
-    return file.resolveSymbolicLinks();
   }
 
   void _checkGeneration(int generation) {

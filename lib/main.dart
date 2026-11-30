@@ -508,7 +508,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
     final edits = _desktopNoteEdits;
     final saved =
-        (edits == null || await edits.flush() || await edits.checkpointPending()) &&
+        (edits == null ||
+            await edits.flush() ||
+            await edits.checkpointPending()) &&
         (await _activeNoteDraft?.ensurePersisted() ?? true);
     if (saved) await _pendingSave;
     return saved ? AppExitResponse.exit : AppExitResponse.cancel;
@@ -523,7 +525,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) {
       _voiceTranscriber.cancel();
       if (_desktopNoteEdits case final edits?) unawaited(edits.flush());
-      if (_activeNoteDraft case final writer?) unawaited(writer.ensurePersisted());
+      if (_activeNoteDraft case final writer?) {
+        unawaited(writer.ensurePersisted());
+      }
     }
     if (state != AppLifecycleState.resumed) {
       _focusSuggestionBoundary?.cancel();
@@ -605,7 +609,6 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     if (!_requiresWorkspaceSetup) _queueReminderSync(data, force: true);
     if (!_allows(EasyFeature.ai)) _ai?.setForeground(false);
     if (!_requiresWorkspaceSetup &&
-        !kIsWeb &&
         identical(widget.openStore, openWorkspaceStore)) {
       if (_allows(EasyFeature.ai)) unawaited(_prepareAi());
       if (_canRecoverMealPhoto && _mealPhotoRecovery == null) {
@@ -1183,7 +1186,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                       subtitle: 'Pair devices and exchange encrypted files',
                       onTap: _openManualSync,
                     ),
-                  if (!kIsWeb && features.allows(EasyFeature.ai))
+                  if (features.allows(EasyFeature.ai))
                     SettingsItem(
                       icon: Icons.auto_awesome_outlined,
                       title: 'AI assistance',
@@ -1238,7 +1241,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           if (!next.allows(EasyFeature.captureMedia)) {
             _voiceTranscriber.cancel();
           }
-          if (next.allows(EasyFeature.ai) && _ai == null && !kIsWeb) {
+          if (next.allows(EasyFeature.ai) && _ai == null) {
             unawaited(_prepareAi());
           }
           _lastEstimateCheck = null;
@@ -1252,14 +1255,15 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   Future<AiRuntime?> _prepareAi() => _preparingAi ??= _loadAi();
 
   Future<AiRuntime?> _loadAi() async {
-    if (kIsWeb) return null;
     try {
       final state = await (_aiState ??= AiDeviceState.open(
         preferences: _legacyPreferences,
       ));
       if (!mounted) return null;
       const linuxVault = AiLinuxCredentialVault();
-      final vault = defaultTargetPlatform == TargetPlatform.linux
+      final vault = kIsWeb
+          ? AiSessionCredentialVault()
+          : defaultTargetPlatform == TargetPlatform.linux
           ? await linuxVault.available()
                 ? linuxVault
                 : AiSessionCredentialVault()
@@ -1268,6 +1272,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       final runtime = AiRuntime(
         read: state.read,
+        host: kIsWeb ? AiRuntimeHost.browser : AiRuntimeHost.native,
         compareAndSwap: state.compareAndSwap,
         vault: vault,
         foreground:
@@ -1864,9 +1869,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           recipes: nutrition.recipes,
           onChanged: (values) =>
               _update(_data.withSection(_nutritionKey, values.toJson())),
-          onAttachPhoto: kIsWeb || !_allows(EasyFeature.captureMedia)
-              ? null
-              : _attachMealPhoto,
+          onAttachPhoto:
+              platformMediaAttachmentsAvailable &&
+                  _allows(EasyFeature.captureMedia)
+              ? _attachMealPhoto
+              : null,
           onViewPhoto: _allows(EasyFeature.captureMedia)
               ? _viewMealPhoto
               : null,
@@ -3262,7 +3269,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         categories: _categories(),
         noteToSelf: noteToSelf,
         allowReview: !noteToSelf,
-        allowVoice: !noteToSelf && !kIsWeb && _allows(EasyFeature.captureMedia),
+        allowVoice:
+            !noteToSelf &&
+            platformVoiceRecordingAvailable &&
+            _allows(EasyFeature.captureMedia),
       ),
     );
     if (result == null || !mounted) return;
@@ -3443,7 +3453,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   }) async {
     if (_reviewSaving ||
         _recordingVoice ||
-        kIsWeb ||
+        !platformVoiceRecordingAvailable ||
         !_allows(EasyFeature.captureMedia)) {
       return;
     }
@@ -3563,7 +3573,8 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       defaultCategory: _reviewDefaultCategory,
       onInspectWorkout: _inspectWorkoutCapture,
       initialDraft: draft,
-      offerVoice: offerVoice && mediaAvailable && !kIsWeb,
+      offerVoice:
+          offerVoice && mediaAvailable && platformVoiceRecordingAvailable,
       onPlayDraft: mediaAvailable ? _playVoiceDraft : null,
       onAiReview: aiAvailable ? _reviewCaptureWithAi : null,
       onCancelAi: aiAvailable ? runtime.cancelCurrent : null,
@@ -3585,6 +3596,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
             enableDrag: false,
             backgroundColor: paper,
             builder: (_) => sheet,
+      onCloudTranscribe:
+          mediaAvailable && aiAvailable && runtime.canTranscribeVoiceInCloud
+          ? _transcribeDraftInCloud
+          : null,
+      onCancelCloudTranscription: runtime?.cancelCurrent,
           )
         : await showDialog<CaptureReviewVoiceRequest>(
             context: context,
@@ -3638,6 +3654,59 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         for (final task in _captureTaskMatches(source.capturedAt))
           CaptureRecordRef(
             id: task.id,
+  Future<({CaptureArchiveEntry? draft, String? message})>
+  _transcribeDraftInCloud(
+    BuildContext sheetContext,
+    CaptureArchiveEntry draft,
+  ) async {
+    final runtime = _ai;
+    final ref = draft.audio;
+    const unavailable = 'The recording is saved. Transcription is unavailable.';
+    if (runtime == null || ref == null || !_allows(EasyFeature.ai)) {
+      return (draft: null, message: unavailable);
+    }
+    AiCaptureRevision? live(String id) {
+      if (!mounted || !sheetContext.mounted || id != draft.id) return null;
+      final entry = _data.captures.where((item) => item.id == id).firstOrNull;
+      return entry != null &&
+              entry.audio?.id == ref.id &&
+              !entry.applied &&
+              entry.text.trim().isEmpty
+          ? (sourceRevision: entry.revision, contextRevision: 0)
+          : null;
+    }
+
+    final store = await _openAttachments();
+    final audio = await store?.read(ref.id);
+    if (!sheetContext.mounted || audio == null) {
+      return (draft: null, message: unavailable);
+    }
+    final outcome = await runtime.runVoiceTranscription(
+      source: CaptureInput(
+        id: draft.id,
+        revision: draft.revision,
+        text: '',
+        context: CaptureContext(anchor: draft.capturedAt),
+      ),
+      wave: audio.bytes,
+      currentRevision: live,
+      authorize: (preview) =>
+          showAiCloudTranscriptionDialog(sheetContext, preview),
+    );
+    if (outcome.status == AiRunStatus.declined) {
+      return (draft: null, message: null);
+    }
+    final text = outcome.value;
+    if (text == null) {
+      return (draft: null, message: outcome.message ?? unavailable);
+    }
+    if (live(draft.id)?.sourceRevision != draft.revision) {
+      return (draft: null, message: 'The recording draft changed. Reopen it.');
+    }
+    final updated = await _saveCaptureDraft(draftId: draft.id, text: text);
+    return (draft: updated, message: null);
+  }
+
             kind: CaptureIntentKind.task,
             title: task.title,
             revision: _contentRevision,
@@ -4846,12 +4915,12 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                                 child: HoldCaptureButton(
                                   onTap: _capture,
                                   onHeldRecord:
-                                      kIsWeb ||
-                                          !_allows(EasyFeature.captureMedia)
-                                      ? null
-                                      : (action) => _openVoiceCapture(
+                                      platformVoiceRecordingAvailable &&
+                                          _allows(EasyFeature.captureMedia)
+                                      ? (action) => _openVoiceCapture(
                                           heldAction: action,
-                                        ),
+                                        )
+                                      : null,
                                 ),
                               ),
                               Positioned.fill(

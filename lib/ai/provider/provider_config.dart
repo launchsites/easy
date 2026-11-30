@@ -59,7 +59,7 @@ class AiProviderConfig {
         work: work,
       );
 
-  /// The only endpoint generated from this configuration.
+  /// Endpoint for text and image chat requests.
   Uri? get completionsEndpoint {
     final uri = baseUri;
     if (!uri.hasAuthority ||
@@ -109,6 +109,39 @@ class AiProviderConfig {
     AiTokenLimitField.maxTokens => 'max_tokens',
     AiTokenLimitField.maxCompletionTokens => 'max_completion_tokens',
   };
+}
+
+class AiPaidVoiceConfig {
+  const AiPaidVoiceConfig({
+    required this.provider,
+    required this.model,
+    required this.maximumMicros,
+  });
+
+  final AiProviderConfig provider;
+  final String model;
+  final int maximumMicros;
+
+  Uri? get endpoint {
+    final chat = provider.completionsEndpoint;
+    if (provider.execution != AiExecution.paidApi ||
+        chat == null ||
+        !_modelName.hasMatch(model) ||
+        maximumMicros <= 0 ||
+        maximumMicros > aiMaxExactInteger) {
+      return null;
+    }
+    return chat.replace(
+      pathSegments: [
+        ...chat.pathSegments.take(chat.pathSegments.length - 2),
+        'audio',
+        'transcriptions',
+      ],
+    );
+  }
+
+  AiBudgetRequest budgetRequest(String id) =>
+      AiBudgetRequest.fixedGbp(id: id, maximumMicros: maximumMicros);
 }
 
 final _modelName = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$');

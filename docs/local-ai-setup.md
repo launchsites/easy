@@ -38,7 +38,9 @@ Use these settings in Easy. If you chose a different unused port, enter it in **
 | Request limits → Maximum input tokens | `3072` |
 | Request limits → Maximum output tokens | `256` |
 
-The **Local** route accepts literal `127.0.0.1` and `[::1]` HTTP addresses. Easy adds `/chat/completions` to the base URL and sends no API credential. Select **Save settings**. In capture review, enter a short synthetic item and choose **Review with AI**. **Confirm local requests** shows the fields being sent before dispatch. **Include optional context** separately allows fields such as custom category labels and eligible timing history.
+The **Local** route accepts literal `127.0.0.1` and `[::1]` HTTP addresses. Easy adds `/chat/completions` to the base URL and sends no API credential. After entering the base URL, use **Check connection** to read the runtime's advertised IDs. This sends a single `GET /models` to the configured loopback base. Choose a listed model or enter its ID yourself, then select **Save settings**.
+
+In capture review, enter a short synthetic item and choose **Review with AI**. **Confirm local requests** shows the fields being sent before dispatch. **Include optional context** separately allows fields such as custom category labels and eligible timing history.
 
 **Structured capture replies** requests JSON Schema from compatible local servers such as the pinned llama.cpp build. Existing Local settings leave this option off. It narrows capture replies to the offered fields, and Easy still asks you to review the result and confirm each suggested change. Turn the option off if your server rejects the format.
 
@@ -48,9 +50,25 @@ Local duration requests ask for a single estimate by default. Enable **Suggest d
 
 **Use estimate** saves the reviewed point value. **Timing history** can offer a median from recent comparable completed work and shows the observed range using records on the device.
 
-On the paid API route, explicit duration requests and adaptive automatic estimates with capacity for multiple daily attempts can request a planning range within the existing reservation. Easy validates any returned range and shows it alongside the proposed point.
+On the paid API route, explicit duration requests can ask for a planning range. Adaptive automatic estimates ask for a range when the accrued allowance can support at least three full requests a day. With less headroom, Easy requests a point estimate with a lower token ceiling and reserves less. Eligibility still uses the full request quotation, the accrued allowance and the monthly forecast. Easy validates any returned range and shows it alongside the point estimate.
 
 The supplied Qwen checkpoint accepts text. Meal photo suggestions require a separate compatible vision model. The capture validator can discard model replies that omit evidence or use an unsupported shape. The saved capture remains available for manual review. [Capture and estimate results](local-inference-benchmark.md)
+
+## Offline voice on desktop
+
+Open **Settings → Voice transcription** and select the extracted `whisper-cli` executable and a Whisper GGML `.bin` model. Easy checks the paths and model header when saving and launches the executable when you choose to transcribe a recording. Keep the libraries next to the executable in the extracted runtime. Transcription puts editable text in the capture for review. [Verified runtime and model files](local-inference-benchmark.md#offline-speech-pilot)
+
+## Optional cloud transcription
+
+In **AI assistance**, select **API** and configure an OpenAI-compatible HTTPS base URL, chat model, API key and GBP allowance. Enable **Cloud transcription** and enter the audio model and the highest price the provider can charge for one five-minute WAV request. The provider must accept the same API key at the base URL's `/audio/transcriptions` endpoint and return a JSON `text` field. Easy counts the full configured amount once a request leaves the device, even if no transcript arrives. Use the provider's account controls for an independent billing limit.
+
+After saving a recording, select **Transcribe with API** and review the endpoint, model, audio duration and charge allowance. The resulting text stays in the recording draft until you review and add any tasks, notes or events. A configured local transcriber remains available from the same draft. Both use the saved recording, so you can play it first or type a transcript yourself. Only the chosen recording's WAV and model request fields go to the API. The test fixtures exercised these checks with a mock provider.
+
+## Browser text gateway
+
+The browser starts in **Offline** mode. For text capture and duration estimates, enter the base URL of an HTTPS gateway you control in **AI assistance**. Easy appends `/chat/completions`. The gateway needs a compatible chat JSON contract and should allow the app's exact origin to make `POST` requests with `Authorization` and `Content-Type` headers. Set the model name, GBP rates, and monthly limit for that gateway. Use a short-lived token your gateway issued. Keep the upstream provider's private key and authoritative billing limits on your gateway.
+
+Easy keeps the token in memory for the current tab and discards it when the tab reloads, the gateway changes or you switch to Offline. The gateway settings and GBP ledger persist in the browser on that origin. Browser requests omit cookies and referrer, skip the browser cache, and stop at redirects. Review still shows the gateway, model, fields and quote before an interactive request. Automatic foreground estimates require separate approval and pause until the tab has a token. Local inference and provider photo and voice analysis are available through the installed app.
 
 ## Native lifecycle evidence
 

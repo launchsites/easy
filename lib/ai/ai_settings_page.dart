@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ui_theme.dart';
 import 'ai_runtime.dart';
+import 'local_model_connection_check.dart';
 
 Future<bool> showAiTransmissionDialog(
   BuildContext context,
@@ -70,7 +71,7 @@ Future<bool> showAiAutomaticDialog(
               preview.adaptiveEstimatePacing
                   ? preview.route == AiRoute.api
                         ? 'Up to 12 estimates a day as your forecast allows. '
-                              'Requests pause when there is no room in the monthly limit.'
+                              'Tighter budgets use smaller requests for point estimates.'
                         : 'At least 20 minutes between estimates, up to six a day while Easy is active.'
                   : 'Up to one request in each clock hour while Easy is active.',
             ),
@@ -80,7 +81,7 @@ Future<bool> showAiAutomaticDialog(
               const Text('Prior durations and grouped timing ranges'),
             if (preview.reserveMicros case final reserve?) ...[
               const SizedBox(height: 10),
-              Text('Reserve ${formatPoundsMicros(reserve)} per request'),
+              Text('Reserve up to ${formatPoundsMicros(reserve)} per request'),
               Text(
                 'Monthly limit ${formatPoundsMicros(preview.monthlyCapMicros)}',
               ),
@@ -100,6 +101,51 @@ Future<bool> showAiAutomaticDialog(
       ),
     ) ??
     false;
+
+Future<bool> showAiCloudTranscriptionDialog(
+  BuildContext context,
+  AiVoiceTranscriptionPreview preview,
+) async {
+  final elapsed = preview.duration;
+  final seconds = elapsed.inMilliseconds / 1000;
+  final duration = seconds < 1
+      ? 'Under 1 second'
+      : '${elapsed.inMinutes}:${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}';
+  return await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Send this recording?'),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('One saved voice recording'),
+              Text(duration, style: const TextStyle(color: muted)),
+              const SizedBox(height: 12),
+              SelectableText(preview.endpoint.toString()),
+              Text(preview.model, style: const TextStyle(color: muted)),
+              const SizedBox(height: 12),
+              Text(
+                'Count ${formatPoundsMicros(preview.reserveMicros)} '
+                'against this device’s AI allowance.',
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Send recording'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+}
 
 class AiSettingsPage extends StatefulWidget {
   const AiSettingsPage({required this.runtime, super.key});
@@ -122,6 +168,8 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   final _inputTokens = TextEditingController();
   final _outputTokens = TextEditingController();
   final _imageTokens = TextEditingController();
+  final _voiceModel = TextEditingController();
+  final _voiceCost = TextEditingController();
   bool _loading = true;
   bool _saving = false;
   bool _hasKey = false;
@@ -134,6 +182,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   bool _automatic = false;
   bool _adaptive = false;
   bool _mealVision = false;
+  bool _cloudTranscription = false;
   bool _completionTokens = true;
   String? _error;
 
@@ -161,6 +210,8 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       _inputTokens,
       _outputTokens,
       _imageTokens,
+      _voiceModel,
+      _voiceCost,
     ]) {
       field.dispose();
     }
@@ -187,6 +238,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       _automatic = settings.automaticEstimates;
       _adaptive = settings.adaptiveEstimatePacing;
       _mealVision = settings.allowMealVision;
+      _cloudTranscription = settings.allowCloudTranscription;
       _completionTokens = settings.apiUsesCompletionTokenLimit;
       _apiUrl.text = settings.apiBaseUrl;
       _apiModel.text = settings.apiModel;
@@ -198,6 +250,8 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       _inputTokens.text = '${settings.maxInputTokens}';
       _outputTokens.text = '${settings.maxOutputTokens}';
       _imageTokens.text = settings.imageInputTokenCeiling?.toString() ?? '';
+      _voiceModel.text = settings.cloudTranscriptionModel;
+      _voiceCost.text = _poundsValue(settings.cloudTranscriptionMaxMicros);
       _hasKey = key;
     });
   }
@@ -226,6 +280,8 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
     final prior = _runtime.settings;
     final paid = _route == AiRoute.api;
     final local = _route == AiRoute.local;
+    final media = _runtime.host.supportsMedia;
+    final browser = _runtime.host == AiRuntimeHost.browser;
     final cap = parsePoundsMicros(_cap.text);
     final inputRate = paid
         ? parsePoundsMicros(_inputRate.text)
@@ -252,10 +308,11 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       setState(() => _error = 'Enter positive token limits.');
       return;
     }
-    final imageCeiling = paid && _mealVision
+    final imageCeiling = paid && media && _mealVision
         ? int.tryParse(_imageTokens.text.trim())
         : prior.imageInputTokenCeiling;
     if (paid &&
+        media &&
         _mealVision &&
         (imageCeiling == null ||
             imageCeiling < 1 ||
@@ -263,6 +320,17 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       setState(
         () => _error = 'Enter an image token limit below the input limit.',
       );
+      return;
+    }
+    final cloudVoice = paid && media && _cloudTranscription;
+    final voiceCost = cloudVoice
+        ? parsePoundsMicros(_voiceCost.text)
+        : prior.cloudTranscriptionMaxMicros;
+    if (cloudVoice &&
+        (_voiceModel.text.trim().isEmpty ||
+            voiceCost == null ||
+            voiceCost <= 0)) {
+      setState(() => _error = 'Enter a transcription model and cost ceiling.');
       return;
     }
     final next = AiRuntimeSettings(
@@ -287,8 +355,13 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       allowEstimates: _estimates,
       automaticEstimates: _automatic,
       adaptiveEstimatePacing: _automatic && _adaptive,
-      allowMealVision: _mealVision,
+      allowMealVision: media && _mealVision,
       imageInputTokenCeiling: imageCeiling,
+      allowCloudTranscription: cloudVoice,
+      cloudTranscriptionModel: paid
+          ? _voiceModel.text.trim()
+          : prior.cloudTranscriptionModel,
+      cloudTranscriptionMaxMicros: voiceCost,
       apiUsesCompletionTokenLimit: _completionTokens,
     );
     setState(() {
@@ -317,7 +390,9 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
         AiSettingsSaveStatus.storageUnavailable =>
           'Reload AI settings before saving.',
         AiSettingsSaveStatus.vaultUnavailable =>
-          'The selected vault could not save this key.',
+          browser
+              ? 'Add a session token for this gateway.'
+              : 'The selected vault could not save this key.',
         AiSettingsSaveStatus.authorizationRequired =>
           'Review the automatic estimate details to enable it.',
       };
@@ -330,10 +405,11 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   }
 
   Future<void> _deleteKey() async {
+    final browser = _runtime.host == AiRuntimeHost.browser;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove API key?'),
+        title: Text(browser ? 'Remove session token?' : 'Remove API key?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -351,7 +427,11 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
     if (!mounted) return;
     setState(() {
       if (removed) _hasKey = false;
-      _error = removed ? null : 'The key could not be removed.';
+      _error = removed
+          ? null
+          : browser
+          ? 'The token could not be removed.'
+          : 'The key could not be removed.';
     });
   }
 
@@ -418,6 +498,8 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   Widget _settingsContent() {
     final api = _route == AiRoute.api;
     final local = _route == AiRoute.local;
+    final browser = _runtime.host == AiRuntimeHost.browser;
+    final media = _runtime.host.supportsMedia;
     final existingKey =
         _hasKey && _apiUrl.text.trim() == _runtime.settings.apiBaseUrl;
     return ListView(
@@ -429,7 +511,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
           children: [
             for (final (route, label) in [
               (AiRoute.offline, 'Offline'),
-              (AiRoute.local, 'Local'),
+              if (_runtime.host.supportsLocal) (AiRoute.local, 'Local'),
               (AiRoute.api, 'API'),
             ])
               ChoiceChip(
@@ -447,7 +529,11 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
         if (api || local) ...[
           const SizedBox(height: 20),
           Text(
-            api ? 'API provider' : 'Loopback runtime',
+            api
+                ? browser
+                      ? 'HTTPS gateway'
+                      : 'API provider'
+                : 'Loopback runtime',
             style: sectionHeadingStyle,
           ),
           const SizedBox(height: 8),
@@ -459,12 +545,22 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                 ? (_) => setState(() {})
                 : (_) => _resetLocalEstimateRanges(),
             decoration: InputDecoration(
-              labelText: 'Base URL',
-              hintText: api
+              labelText: browser ? 'Gateway base URL' : 'Base URL',
+              hintText: browser
+                  ? null
+                  : api
                   ? 'https://provider.example/v1'
                   : 'http://127.0.0.1:11434/v1',
             ),
           ),
+          if (browser) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Use a gateway you control that allows this app’s origin and '
+              'enforces its own billing limit.',
+              style: TextStyle(color: muted),
+            ),
+          ],
           const SizedBox(height: 10),
           TextField(
             controller: api ? _apiModel : _localModel,
@@ -472,6 +568,16 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             onChanged: local ? (_) => _resetLocalEstimateRanges() : null,
             decoration: const InputDecoration(labelText: 'Model'),
           ),
+          if (local)
+            LocalModelConnectionCheck(
+              baseUrl: _localUrl,
+              model: _localModel,
+              onModelSelected: (model) {
+                if (_localModel.text.trim() == model) return;
+                _localModel.text = model;
+                _resetLocalEstimateRanges();
+              },
+            ),
         ],
         if (api) ...[
           const SizedBox(height: 10),
@@ -482,7 +588,13 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,
             decoration: InputDecoration(
-              labelText: existingKey ? 'Replace API key' : 'API key',
+              labelText: browser
+                  ? existingKey
+                        ? 'Replace session token'
+                        : 'Session token'
+                  : existingKey
+                  ? 'Replace API key'
+                  : 'API key',
             ),
           ),
           Padding(
@@ -491,7 +603,10 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
               children: [
                 Expanded(
                   child: Text(
-                    _runtime.persistentVault
+                    browser
+                        ? 'Use a short-lived token from your gateway. '
+                              'It is cleared when this page reloads.'
+                        : _runtime.persistentVault
                         ? 'System vault'
                         : 'Key lasts for this session',
                     style: const TextStyle(color: muted),
@@ -500,7 +615,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                 if (existingKey)
                   TextButton(
                     onPressed: _deleteKey,
-                    child: const Text('Remove key'),
+                    child: Text(browser ? 'Remove token' : 'Remove key'),
                   ),
               ],
             ),
@@ -567,7 +682,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             onChanged: (value) =>
                 setState(() => _localCaptureJsonSchema = value),
           ),
-        if (api || local)
+        if (media && (api || local))
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _mealVision,
@@ -575,7 +690,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             subtitle: const Text('Review the image before sending'),
             onChanged: (value) => setState(() => _mealVision = value),
           ),
-        if (api && _mealVision)
+        if (api && media && _mealVision)
           TextField(
             controller: _imageTokens,
             keyboardType: TextInputType.number,
@@ -585,6 +700,29 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
               helperMaxLines: 2,
             ),
           ),
+        if (api && media)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _cloudTranscription,
+            title: const Text('Cloud transcription'),
+            subtitle: const Text('Approve each recording before sending it'),
+            onChanged: (value) => setState(() => _cloudTranscription = value),
+          ),
+        if (api && media && _cloudTranscription) ...[
+          TextField(
+            controller: _voiceModel,
+            autocorrect: false,
+            decoration: const InputDecoration(labelText: 'Transcription model'),
+          ),
+          const SizedBox(height: 10),
+          _money(_voiceCost, 'Maximum cost per recording'),
+          const SizedBox(height: 4),
+          const Text(
+            'Use the provider’s highest price for a five-minute recording. '
+            'Easy counts the full amount once sent.',
+            style: TextStyle(color: muted),
+          ),
+        ],
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: _estimates,

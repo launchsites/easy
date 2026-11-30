@@ -7,6 +7,19 @@ import 'provider/ai_provider.dart';
 
 enum AiRoute { offline, local, api }
 
+enum AiRuntimeHost {
+  native,
+  browser;
+
+  bool get supportsLocal => this == native;
+  bool get supportsMedia => this == native;
+
+  bool permits(AiRuntimeSettings settings) =>
+      (supportsLocal || settings.route != AiRoute.local) &&
+      (supportsMedia ||
+          (!settings.allowMealVision && !settings.allowCloudTranscription));
+}
+
 abstract interface class AiWritableCredentialVault
     implements AiCredentialVault {
   bool get persistent;
@@ -58,6 +71,8 @@ class AiSessionCredentialVault implements AiWritableCredentialVault {
   Future<void> delete(String reference) async {
     _keys.remove(reference);
   }
+
+  void clear() => _keys.clear();
 }
 
 class AiRuntimeSettings {
@@ -81,6 +96,9 @@ class AiRuntimeSettings {
     this.adaptiveEstimatePacing = false,
     this.allowMealVision = false,
     this.imageInputTokenCeiling,
+    this.allowCloudTranscription = false,
+    this.cloudTranscriptionModel = '',
+    this.cloudTranscriptionMaxMicros,
     this.apiUsesCompletionTokenLimit = true,
   });
 
@@ -103,6 +121,9 @@ class AiRuntimeSettings {
   final bool adaptiveEstimatePacing;
   final bool allowMealVision;
   final int? imageInputTokenCeiling;
+  final bool allowCloudTranscription;
+  final String cloudTranscriptionModel;
+  final int? cloudTranscriptionMaxMicros;
   final bool apiUsesCompletionTokenLimit;
 
   bool get valid =>
@@ -126,6 +147,9 @@ class AiRuntimeSettings {
               (route != AiRoute.api ||
                   (imageInputTokenCeiling != null &&
                       imageInputTokenCeiling! < maxInputTokens)))) &&
+      (cloudTranscriptionMaxMicros == null ||
+          _nonnegative(cloudTranscriptionMaxMicros!)) &&
+      (!allowCloudTranscription || cloudVoiceProvider != null) &&
       (route == AiRoute.offline || provider != null);
 
   AiProviderConfig? get provider => switch (route) {
@@ -133,6 +157,23 @@ class AiRuntimeSettings {
     AiRoute.local => _localProvider,
     AiRoute.api => _apiProvider,
   };
+
+  AiPaidVoiceConfig? get cloudVoiceProvider {
+    final maximum = cloudTranscriptionMaxMicros;
+    final provider = this.provider;
+    if (route != AiRoute.api ||
+        !allowCloudTranscription ||
+        provider == null ||
+        maximum == null) {
+      return null;
+    }
+    final voice = AiPaidVoiceConfig(
+      provider: provider,
+      model: cloudTranscriptionModel.trim(),
+      maximumMicros: maximum,
+    );
+    return voice.endpoint == null ? null : voice;
+  }
 
   /// Opaque reference scoped to the original endpoint. A changed URL requires
   /// its own vault entry.
@@ -231,6 +272,9 @@ class AiRuntimeSettings {
     'adaptiveEstimatePacing': adaptiveEstimatePacing,
     'allowMealVision': allowMealVision,
     'imageInputTokenCeiling': imageInputTokenCeiling,
+    'allowCloudTranscription': allowCloudTranscription,
+    'cloudTranscriptionModel': cloudTranscriptionModel.trim(),
+    'cloudTranscriptionMaxMicros': cloudTranscriptionMaxMicros,
     'apiUsesCompletionTokenLimit': apiUsesCompletionTokenLimit,
   };
 
@@ -256,6 +300,10 @@ class AiRuntimeSettings {
     adaptiveEstimatePacing: values['adaptiveEstimatePacing'] as bool? ?? false,
     allowMealVision: values['allowMealVision'] as bool? ?? false,
     imageInputTokenCeiling: values['imageInputTokenCeiling'] as int?,
+    allowCloudTranscription:
+        values['allowCloudTranscription'] as bool? ?? false,
+    cloudTranscriptionModel: values['cloudTranscriptionModel'] as String? ?? '',
+    cloudTranscriptionMaxMicros: values['cloudTranscriptionMaxMicros'] as int?,
     apiUsesCompletionTokenLimit: values['apiUsesCompletionTokenLimit'] as bool,
   );
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
 
@@ -7,7 +8,7 @@ import 'contracts.dart';
 
 const _objectStore = 'records';
 
-Future<IndexedDbStrings> openIndexedDbStrings(String name) async {
+Future<IndexedDbRecords> openIndexedDbRecords(String name) async {
   final ready = Completer<web.IDBDatabase>();
   late final web.IDBOpenDBRequest request;
   try {
@@ -39,11 +40,11 @@ Future<IndexedDbStrings> openIndexedDbStrings(String name) async {
       ready.complete(database);
     }
   }).toJS;
-  return IndexedDbStrings._(await ready.future);
+  return IndexedDbRecords._(await ready.future);
 }
 
-class IndexedDbStrings {
-  IndexedDbStrings._(this._database) {
+class IndexedDbRecords {
+  IndexedDbRecords._(this._database) {
     _database.onversionchange = ((web.Event _) => unawaited(close())).toJS;
   }
 
@@ -52,7 +53,7 @@ class IndexedDbStrings {
   bool _closed = false;
 
   Future<T> transact<T>(
-    void Function(IndexedDbStringTransaction<T>) run, {
+    void Function(IndexedDbRecordTransaction<T>) run, {
     bool write = false,
   }) async {
     if (_closed) {
@@ -72,7 +73,7 @@ class IndexedDbStrings {
         'The browser could not start a workspace transaction.',
       );
     }
-    final operation = IndexedDbStringTransaction<T>._(transaction);
+    final operation = IndexedDbRecordTransaction<T>._(transaction);
     final pending = operation._result.future.then<void>(
       (_) {},
       onError: (_) {},
@@ -97,8 +98,8 @@ class IndexedDbStrings {
 
 /// Callbacks enqueue their next requests synchronously in the same IndexedDB
 /// event. An asynchronous callback can outlive the active transaction on Safari.
-class IndexedDbStringTransaction<T> {
-  IndexedDbStringTransaction._(this._transaction) {
+class IndexedDbRecordTransaction<T> {
+  IndexedDbRecordTransaction._(this._transaction) {
     _transaction.oncomplete = ((web.Event _) {
       if (_finished) {
         _result.complete(_value);
@@ -137,20 +138,39 @@ class IndexedDbStringTransaction<T> {
     }
   }
 
-  void get(String key, void Function(String?) receive) {
+  void _get<Value>(
+    String key,
+    Value Function(JSAny) decode,
+    void Function(Value?) receive,
+  ) {
     final request = _store.get(key.toJS);
     request.onsuccess = ((web.Event _) {
       _guard(() {
         final value = request.result;
-        if (value != null && !value.isA<JSString>()) {
-          throw const FormatException('Invalid browser workspace data.');
-        }
-        receive((value as JSString?)?.toDart);
+        receive(value == null ? null : decode(value));
       });
     }).toJS;
   }
 
+  void get(String key, void Function(String?) receive) => _get(key, (value) {
+    if (!value.isA<JSString>()) {
+      throw const FormatException('Invalid browser workspace data.');
+    }
+    return (value as JSString).toDart;
+  }, receive);
+
+  void getBytes(String key, void Function(Uint8List?) receive) =>
+      _get(key, (value) {
+        if (!value.isA<JSUint8Array>()) {
+          throw const FormatException('Invalid browser attachment data.');
+        }
+        return (value as JSUint8Array).toDart;
+      }, receive);
+
   void put(String key, String value) => _store.put(value.toJS, key.toJS);
+
+  void putBytes(String key, Uint8List value) =>
+      _store.put(value.toJS, key.toJS);
 
   void delete(String key) => _store.delete(key.toJS);
 

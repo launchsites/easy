@@ -5,7 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../storage/attachment_store.dart';
-import '../../storage/src/attachment_media.dart';
+import '../../storage/src/attachment_media_file.dart';
 import '../nutrition_model.dart';
 
 /// Recovers the result of Easy's explicit Android meal-photo picker.

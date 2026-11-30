@@ -54,6 +54,8 @@ class CaptureReviewSheet extends StatefulWidget {
     this.onCancelAi,
     this.onTranscribe,
     this.onCancelTranscription,
+    this.onCloudTranscribe,
+    this.onCancelCloudTranscription,
     this.defaultTaskDate,
     this.defaultCategory,
     this.onInspectWorkout,
@@ -72,6 +74,12 @@ class CaptureReviewSheet extends StatefulWidget {
   final VoidCallback? onCancelAi;
   final Future<CaptureArchiveEntry> Function(CaptureArchiveEntry)? onTranscribe;
   final VoidCallback? onCancelTranscription;
+  final Future<({CaptureArchiveEntry? draft, String? message})> Function(
+    BuildContext context,
+    CaptureArchiveEntry draft,
+  )?
+  onCloudTranscribe;
+  final VoidCallback? onCancelCloudTranscription;
   final DateTime? Function(DateTime)? defaultTaskDate;
   final String? Function(CaptureProposal)? defaultCategory;
   final CaptureWorkoutPreview? Function(CaptureReview, CaptureProposal)?
@@ -92,6 +100,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   var _working = false;
   var _usingAi = false;
   var _transcribing = false;
+  VoidCallback? _stopTranscription;
   final _selected = <CaptureProposal>{};
   var _workouts = <CaptureProposal, CaptureWorkoutPreview>{};
   final _completedWorkouts = <CaptureProposal>{};
@@ -221,22 +230,37 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
     });
   }
 
-  Future<void> _transcribe() async {
+  Future<void> _transcribe({bool cloud = false}) async {
     final draft = _selectedDraft;
-    if (_working || draft?.audio == null || widget.onTranscribe == null) return;
+    if (_working ||
+        draft == null ||
+        draft.audio == null ||
+        (cloud
+            ? widget.onCloudTranscribe == null
+            : widget.onTranscribe == null)) {
+      return;
+    }
     // The transcript is separate from any text already entered by the user.
     if (_controller.text.trim().isNotEmpty) return;
     setState(() {
       _working = true;
       _transcribing = true;
+      _stopTranscription = cloud
+          ? widget.onCancelCloudTranscription
+          : widget.onCancelTranscription;
       _error = null;
     });
     try {
-      final transcript = await widget.onTranscribe!(draft!);
+      final result = cloud
+          ? await widget.onCloudTranscribe!(context, draft)
+          : (draft: await widget.onTranscribe!(draft), message: null);
       if (!mounted) return;
       setState(() {
-        _selectedDraft = transcript;
-        _controller.text = transcript.text;
+        _error = result.message;
+        if (result.draft case final transcript?) {
+          _selectedDraft = transcript;
+          _controller.text = transcript.text;
+        }
       });
     } catch (_) {
       if (mounted) {
@@ -250,6 +274,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
         setState(() {
           _working = false;
           _transcribing = false;
+          _stopTranscription = null;
         });
       }
     }
@@ -312,32 +337,40 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  if (selectedDraft?.audio != null &&
-                      widget.onPlayDraft != null)
+                  if (selectedDraft?.audio != null)
                     Wrap(
                       spacing: 8,
                       children: [
-                        TextButton.icon(
-                          onPressed: _working
-                              ? null
-                              : () => widget.onPlayDraft!(selectedDraft!),
-                          icon: const Icon(
-                            Icons.play_circle_outline_rounded,
-                            size: 18,
+                        if (widget.onPlayDraft != null)
+                          TextButton.icon(
+                            onPressed: _working
+                                ? null
+                                : () => widget.onPlayDraft!(selectedDraft!),
+                            icon: const Icon(
+                              Icons.play_circle_outline_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Play recording'),
                           ),
-                          label: const Text('Play recording'),
-                        ),
                         if (_transcribing)
                           TextButton(
-                            onPressed: widget.onCancelTranscription,
+                            onPressed: _stopTranscription,
                             child: const Text('Stop transcription'),
                           )
-                        else if (widget.onTranscribe != null &&
-                            _controller.text.trim().isEmpty)
-                          TextButton(
-                            onPressed: _working ? null : _transcribe,
-                            child: const Text('Transcribe locally'),
-                          ),
+                        else if (_controller.text.trim().isEmpty) ...[
+                          if (widget.onTranscribe != null)
+                            TextButton(
+                              onPressed: _working ? null : _transcribe,
+                              child: const Text('Transcribe locally'),
+                            ),
+                          if (widget.onCloudTranscribe != null)
+                            TextButton(
+                              onPressed: _working
+                                  ? null
+                                  : () => _transcribe(cloud: true),
+                              child: const Text('Transcribe with API'),
+                            ),
+                        ],
                       ],
                     ),
                   TextField(

@@ -14,6 +14,56 @@ void main() {
     expect(taskCategoryHint('Go for a run', {'work'}), isNull);
   });
 
+  test('clear domain cues route immediately and competing cues stay open', () {
+    for (final (title, category) in [
+      ('Draft a customer contract for the retainer', 'work'),
+      ('Summarise my lecture notes from class', 'study'),
+      ('Replace my wrist wraps for my workout', 'gym'),
+      ('Buy an anniversary gift for my partner', 'personal'),
+      ('Email my optometrist about the letter', 'health'),
+      ('Refill my prescription', 'health'),
+      ('Send the client invoice for my coursework', null),
+      ('Run website tests', null),
+      ('Buy a gift for the team', null),
+      ('Buy gym shoes for my cousin', null),
+      ('Call the doctor about a client project', null),
+    ]) {
+      expect(taskCategoryHint(title, choices), category, reason: title);
+    }
+    expect(taskCategoryHint('Refill my prescription', {'work'}), isNull);
+  });
+
+  test('confirmed domain cues stay local and explicit capture scopes win', () {
+    final input = CaptureInput(
+      id: 'domain-routing',
+      revision: 1,
+      text:
+          'Refill my prescription; Draft a customer contract; '
+          'Task in Work: Summarise my lecture notes; '
+          'Note: Review my lecture notes',
+      context: CaptureContext(
+        anchor: DateTime(2026, 11, 30),
+        focusCategory: 'gym',
+      ),
+    );
+    final review = interpretCapture(input);
+    expect(review.proposals.map((proposal) => proposal.draft.category), [
+      'health',
+      'work',
+      'work',
+      null,
+    ]);
+    expect(review.proposals.first.suggestedCategory, isNull);
+    expect(
+      review.proposals[2].evidence['category']?.provenance,
+      CaptureProvenance.explicit,
+    );
+    expect(review.proposals.last.draft.kind, CaptureIntentKind.note);
+    expect(captureEnrichmentChoices(input).map((clause) => clause['clause']), [
+      3,
+    ]);
+  });
+
   test('review keeps explicit categories and grounds workout speech', () {
     final review = interpretCapture(
       CaptureInput(

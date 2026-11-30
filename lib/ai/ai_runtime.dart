@@ -77,6 +77,20 @@ class AiTransmissionPreview {
   final int? reserveMicros;
 }
 
+class AiVoiceTranscriptionPreview {
+  const AiVoiceTranscriptionPreview._({
+    required this.endpoint,
+    required this.model,
+    required this.duration,
+    required this.reserveMicros,
+  });
+
+  final Uri endpoint;
+  final String model;
+  final Duration duration;
+  final int reserveMicros;
+}
+
 class AiAutomaticPreview {
   const AiAutomaticPreview._({
     required this.route,
@@ -125,17 +139,22 @@ class AiRuntime extends ChangeNotifier {
   AiRuntime({
     required this._read,
     required this._compareAndSwap,
+    AiRuntimeHost host = AiRuntimeHost.native,
     AiWritableCredentialVault? vault,
     http.Client? transport,
     DateTime Function()? clock,
     this._foreground = true,
-  }) : _vault = vault ?? AiSessionCredentialVault(),
+  }) : host = kIsWeb ? AiRuntimeHost.browser : host,
+       _vault = kIsWeb || host == AiRuntimeHost.browser
+           ? AiSessionCredentialVault()
+           : vault ?? AiSessionCredentialVault(),
        _transport = transport ?? createAiProviderHttpClient(),
        _ownsTransport = transport == null,
        _clock = clock ?? DateTime.now;
 
   final AiRuntimeRead _read;
   final AiRuntimeCompareAndSwap _compareAndSwap;
+  final AiRuntimeHost host;
   final AiWritableCredentialVault _vault;
   final http.Client _transport;
   final bool _ownsTransport;
@@ -153,11 +172,12 @@ class AiRuntime extends ChangeNotifier {
   bool _storageReady = false;
   bool _busy = false;
   bool _savingSettings = false;
-  bool _automaticInFlight = false;
+  bool _cancelOnBackground = false;
   bool _disposed = false;
   bool _cancelRequested = false;
   int _revision = 0;
   String? _durableValue;
+  String? _browserCredentialReference;
   AiInferenceQueue? _queue;
   String? _runningId;
   int _serial = 0;
@@ -168,7 +188,14 @@ class AiRuntime extends ChangeNotifier {
   bool get storageReady => _storageReady;
   bool get persistentVault => _vault.persistent;
   bool get canRunMealVision =>
-      _storageReady && _settings.allowMealVision && _settings.provider != null;
+      host.supportsMedia &&
+      _storageReady &&
+      _settings.allowMealVision &&
+      _settings.provider != null;
+  bool get canTranscribeVoiceInCloud =>
+      host.supportsMedia &&
+      _storageReady &&
+      _settings.cloudVoiceProvider != null;
   List<AiPendingEstimate> get pendingEstimates => _enrichment.pending;
 
   bool get automaticEstimateOpportunity {
@@ -192,6 +219,8 @@ class AiRuntime extends ChangeNotifier {
     if (!_storageReady ||
         !_foreground ||
         !_settings.automaticEstimates ||
+        (host == AiRuntimeHost.browser &&
+            _browserCredentialReference == null) ||
         _enrichment.pending.length >= 32) {
       return null;
     }
@@ -279,6 +308,7 @@ class AiRuntime extends ChangeNotifier {
       _ => throw const FormatException('Invalid enrichment state.'),
     };
     if (!settings.valid ||
+        !host.permits(settings) ||
         ledger.currency != 'GBP' ||
         ledger.monthlyCapMicros != settings.monthlyCapMicros) {
       throw const FormatException('Invalid AI state.');
@@ -287,6 +317,7 @@ class AiRuntime extends ChangeNotifier {
   }
 
   void _adoptState(_AiDurableState state, AiStoredState? stored) {
+    _reconcileBrowserCredential(state.settings);
     _settings = state.settings;
     _ledger = state.ledger;
     _enrichment = state.enrichment;
@@ -323,6 +354,10 @@ class AiRuntime extends ChangeNotifier {
     }
     final reference = next.apiCredentialReference;
     if (!next.valid ||
+        !host.permits(next) ||
+        (host == AiRuntimeHost.browser &&
+            apiKey != null &&
+            next.route != AiRoute.api) ||
         (apiKey != null && (reference == null || !validAiKey(apiKey)))) {
       return AiSettingsSaveStatus.invalid;
     }
@@ -363,7 +398,7 @@ class AiRuntime extends ChangeNotifier {
         return AiSettingsSaveStatus.storageUnavailable;
       }
     }
-    if (apiKey != null) {
+    if (apiKey != null && host == AiRuntimeHost.native) {
       if (!await _readHead() || _disposed) {
         return AiSettingsSaveStatus.storageUnavailable;
       }
@@ -395,6 +430,13 @@ class AiRuntime extends ChangeNotifier {
       _ledger.setMonthlyCapMicros(previousCap);
       return AiSettingsSaveStatus.storageUnavailable;
     }
+    if (host == AiRuntimeHost.browser && !_disposed) {
+      _reconcileBrowserCredential(next);
+      if (apiKey != null) {
+        await _vault.write(reference!, apiKey);
+        _browserCredentialReference = reference;
+      }
+    }
     _settings = next;
     _notify();
     return AiSettingsSaveStatus.saved;
@@ -406,7 +448,11 @@ class AiRuntime extends ChangeNotifier {
     final reference = _settings.apiCredentialReference;
     if (_disposed || _busy || reference == null) return false;
     try {
-      await _vault.delete(reference);
+      if (host == AiRuntimeHost.browser) {
+        _clearBrowserCredential();
+      } else {
+        await _vault.delete(reference);
+      }
       _notify();
       return true;
     } catch (_) {
@@ -414,10 +460,24 @@ class AiRuntime extends ChangeNotifier {
     }
   });
 
+  void _reconcileBrowserCredential(AiRuntimeSettings settings) {
+    if (host == AiRuntimeHost.browser &&
+        _browserCredentialReference != null &&
+        (settings.route != AiRoute.api ||
+            _browserCredentialReference != settings.apiCredentialReference)) {
+      _clearBrowserCredential();
+    }
+  }
+
+  void _clearBrowserCredential() {
+    (_vault as AiSessionCredentialVault).clear();
+    _browserCredentialReference = null;
+  }
+
   void setForeground(bool foreground) {
     _foreground = foreground;
     _queue?.setForeground(foreground);
-    if (!foreground && _automaticInFlight) cancelCurrent();
+    if (!foreground && _cancelOnBackground) cancelCurrent();
     if (!foreground && _busy && _queue == null) _cancelRequested = true;
   }
 
@@ -514,7 +574,7 @@ class AiRuntime extends ChangeNotifier {
       work: AiWorkKind.interactive,
       fallback: () => null,
       payload: (_) => {'requestId': requestId},
-      routeBlock: (settings) => settings.allowMealVision
+      routeBlock: (settings) => host.supportsMedia && settings.allowMealVision
           ? null
           : 'Enable meal photo suggestions in AI settings.',
       execute: (config, claim, settings, _) => _provider.mealVision(
@@ -527,6 +587,55 @@ class AiRuntime extends ChangeNotifier {
       ),
       convert: (review) => review,
       vision: (image: image, requestId: requestId),
+    );
+  }
+
+  Future<AiRuntimeOutcome<String>> runVoiceTranscription({
+    required CaptureInput source,
+    required Uint8List wave,
+    required AiRevisionLookup currentRevision,
+    required Future<bool> Function(AiVoiceTranscriptionPreview) authorize,
+  }) async {
+    if (!host.supportsMedia) {
+      return AiRuntimeOutcome._(
+        status: AiRunStatus.blocked,
+        source: settings.route,
+        message: 'Cloud transcription is available in the installed app.',
+      );
+    }
+    final recording = AiVoiceRecording.tryRead(wave);
+    if (recording == null) {
+      return AiRuntimeOutcome._(
+        status: AiRunStatus.blocked,
+        source: settings.route,
+        message: 'This recording is unavailable in the supported WAV format.',
+      );
+    }
+    return _run(
+      source: source,
+      currentRevision: currentRevision,
+      authorize: (preview) => authorize(
+        AiVoiceTranscriptionPreview._(
+          endpoint: preview.endpoint,
+          model: preview.model,
+          duration: recording.duration,
+          reserveMicros: preview.reserveMicros!,
+        ),
+      ),
+      work: AiWorkKind.interactive,
+      fallback: () => null,
+      payload: (_) => const {},
+      routeBlock: (settings) => settings.cloudVoiceProvider == null
+          ? 'Enable cloud transcription in AI settings.'
+          : null,
+      execute: (_, claim, settings, _) => _provider.transcribe(
+        config: settings.cloudVoiceProvider!,
+        claim: claim,
+        recording: recording,
+        currentRevision: currentRevision,
+      ),
+      convert: (text) => text,
+      voice: recording,
     );
   }
 
@@ -632,6 +741,7 @@ class AiRuntime extends ChangeNotifier {
     AiEnrichmentCandidate? automatic,
     Future<bool> Function(T result)? persistReview,
     ({AiVisionImage image, String requestId})? vision,
+    AiVoiceRecording? voice,
   }) async {
     final ready = await load();
     AiRuntimeOutcome<T> status(AiRunStatus state, [String? message]) =>
@@ -663,6 +773,7 @@ class AiRuntime extends ChangeNotifier {
     if (_busy || _savingSettings) return status(AiRunStatus.busy);
     if (!_current(source, currentRevision)) return status(AiRunStatus.stale);
     final activeSettings = settings;
+    if (!host.permits(activeSettings)) return status(AiRunStatus.blocked);
     final automaticLocal =
         automatic != null && activeSettings.route == AiRoute.local;
     final pace = automatic == null ? null : _automaticPace();
@@ -684,7 +795,8 @@ class AiRuntime extends ChangeNotifier {
     if (!_foreground) return status(AiRunStatus.blocked);
 
     _busy = true;
-    _automaticInFlight = automatic != null;
+    _cancelOnBackground =
+        host == AiRuntimeHost.browser || automatic != null || voice != null;
     _cancelRequested = false;
     _notify();
     try {
@@ -692,20 +804,31 @@ class AiRuntime extends ChangeNotifier {
       if (!_current(source, currentRevision)) return status(AiRunStatus.stale);
       if (_cancelRequested || !_foreground) return status(AiRunStatus.declined);
 
-      final config = activeSettings.provider;
-      final endpoint = config?.completionsEndpoint;
-      if (config == null || endpoint == null) {
+      final configured = activeSettings.provider;
+      final voiceConfig = voice == null
+          ? null
+          : activeSettings.cloudVoiceProvider;
+      final endpoint = voiceConfig?.endpoint ?? configured?.completionsEndpoint;
+      if (configured == null || endpoint == null) {
         return localReview('Configure a valid provider to use this route.');
       }
       if (routeBlock(activeSettings) case final message?) {
         return localReview(message);
       }
       final fields = payload(activeSettings);
+      final compactEstimate =
+          activeSettings.route == AiRoute.api &&
+          automatic != null &&
+          pace!.adaptive &&
+          pace.dailyAttempts < 3;
+      final config = compactEstimate
+          ? _provider.compactPaidEstimateConfig(configured, fields)
+          : configured;
       final wantsEstimateRange = switch (activeSettings.route) {
         AiRoute.offline => false,
         AiRoute.local => activeSettings.localEstimateRanges,
         AiRoute.api =>
-          automatic == null || (pace!.adaptive && pace.dailyAttempts > 1),
+          automatic == null || (pace!.adaptive && !compactEstimate),
       };
       final includeEstimateRange =
           discretionary &&
@@ -717,21 +840,29 @@ class AiRuntime extends ChangeNotifier {
             estimate: true,
             estimateRange: true,
           );
-      final fits = vision == null
-          ? includeEstimateRange ||
-                _provider.fitsRequest(config, fields, estimate: discretionary)
-          : _provider.fitsMealVision(
-              config,
-              requestId: vision.requestId,
-              image: vision.image,
-              imageInputTokenCeiling: _imageTokenCeiling(activeSettings),
-            );
+      final fits =
+          voice != null ||
+          (vision == null
+              ? includeEstimateRange ||
+                    _provider.fitsRequest(
+                      config,
+                      fields,
+                      estimate: discretionary,
+                    )
+              : _provider.fitsMealVision(
+                  config,
+                  requestId: vision.requestId,
+                  image: vision.image,
+                  imageInputTokenCeiling: _imageTokenCeiling(activeSettings),
+                ));
       if (!fits) {
         return localReview('This input exceeds the configured request limit.');
       }
       final paid = config.execution == AiExecution.paidApi;
       final id = _requestId();
-      final budgetRequest = config.budgetRequest(id, work: work);
+      final budgetRequest =
+          voiceConfig?.budgetRequest(id) ??
+          config.budgetRequest(id, work: work);
       final maximum = paid ? _ledger.maximumCost(budgetRequest) : null;
       if (paid) {
         final available = discretionary
@@ -749,7 +880,9 @@ class AiRuntime extends ChangeNotifier {
         }
         if (!await _keyAvailable(config.credentialRef)) {
           return localReview(
-            'Add an API key for this endpoint in AI settings.',
+            host == AiRuntimeHost.browser
+                ? 'Add a session token for this gateway in AI settings.'
+                : 'Add an API key for this endpoint in AI settings.',
           );
         }
       }
@@ -764,7 +897,7 @@ class AiRuntime extends ChangeNotifier {
                 AiTransmissionPreview._(
                   route: activeSettings.route,
                   endpoint: endpoint,
-                  model: config.model,
+                  model: voiceConfig?.model ?? config.model,
                   fields: fields,
                   reserveMicros: maximum,
                 ),
@@ -904,7 +1037,9 @@ class AiRuntime extends ChangeNotifier {
         if (!remembered) return status(AiRunStatus.storageUnavailable);
       }
       return localReview(
-        vision == null
+        voice != null
+            ? 'The provider could not transcribe this recording.'
+            : vision == null
             ? 'Review this input using the offline tools.'
             : 'The provider could not review this photo.',
       );
@@ -912,7 +1047,7 @@ class AiRuntime extends ChangeNotifier {
       _queue = null;
       _runningId = null;
       _busy = false;
-      _automaticInFlight = false;
+      _cancelOnBackground = false;
       _notify();
     }
   }
@@ -1071,6 +1206,7 @@ class AiRuntime extends ChangeNotifier {
     if (_disposed) return;
     cancelCurrent();
     _disposed = true;
+    if (host == AiRuntimeHost.browser) _clearBrowserCredential();
     if (_ownsTransport) _transport.close();
     super.dispose();
   }

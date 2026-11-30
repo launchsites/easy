@@ -1,0 +1,352 @@
+{
+  "baseline_source_revision": "a7e6cae772cfa023ce75ef2876d713732520a1b8",
+  "candidate_source_sha256": {
+    "lib/capture/capture_interpreter.dart": "4b500741e5984f3bb0b61ff6ddab6731861f150d0d10c8d701ec1a3628c839e9",
+    "lib/capture/task_category_hint.dart": "f2f9e27b6c88934744ffcf0b952a60e154bafc602f67b654232cf9462fb5be7a"
+  },
+  "synthetic_only": true,
+  "profiles": {
+    "before": {
+      "run_at_utc": "2026-11-30T23:02:40.359718Z",
+      "fixture_sha256": "dce6f5fcfd0e5c6cfb1fed1f6bb971079ea0ca28de73c949efa3463e1f078065",
+      "exact_ready_cases": 9,
+      "model_eligible_cases": 11,
+      "unexpected_ready_cases": 0,
+      "cases": [
+        {
+          "id": "running_from_work",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "gym"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "running_the_tests",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "biology_homework",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "study"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "client_follow_up",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "social_campaign",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "work"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "library_exam",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "workout_supplies",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "family_birthday",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "meal_tracker",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "health_appointment",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "explicit_scope_kept",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "personal"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "bulk_destruction_held",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "appointment_missing_times",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "question_no_draft",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "opaque_task",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "quoted_unknown_record",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "literal_note_body",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "literal_untyped_study_note",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "known_two_actions",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 2,
+          "category_ids": [
+            null,
+            null
+          ],
+          "unexpected_ready_draft": false
+        }
+      ]
+    },
+    "after": {
+      "run_at_utc": "2026-11-30T23:02:40.371713Z",
+      "fixture_sha256": "dce6f5fcfd0e5c6cfb1fed1f6bb971079ea0ca28de73c949efa3463e1f078065",
+      "exact_ready_cases": 16,
+      "model_eligible_cases": 4,
+      "unexpected_ready_cases": 0,
+      "cases": [
+        {
+          "id": "running_from_work",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "gym"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "running_the_tests",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "biology_homework",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "study"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "client_follow_up",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "work"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "social_campaign",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "work"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "library_exam",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "study"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "workout_supplies",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "gym"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "family_birthday",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "personal"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "meal_tracker",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "health"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "health_appointment",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "health"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "explicit_scope_kept",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "personal"
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "bulk_destruction_held",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "appointment_missing_times",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "question_no_draft",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "opaque_task",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "quoted_unknown_record",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "literal_note_body",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [
+            null
+          ],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "literal_untyped_study_note",
+          "exact_ready_drafts": false,
+          "eligible_clauses": 1,
+          "category_ids": [],
+          "unexpected_ready_draft": false
+        },
+        {
+          "id": "known_two_actions",
+          "exact_ready_drafts": true,
+          "eligible_clauses": 0,
+          "category_ids": [
+            "study",
+            "work"
+          ],
+          "unexpected_ready_draft": false
+        }
+      ]
+    }
+  }
+}

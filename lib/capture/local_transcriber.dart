@@ -32,6 +32,9 @@ class LocalTranscriber {
   static bool get supported => platform.supported;
   final _native = platform.Transcriber();
 
+  static Future<void> checkInstallation(VoiceTranscriptionConfig config) =>
+      platform.checkInstallation(config.executable, config.model);
+
   Future<String> transcribe(VoiceTranscriptionConfig config, Uint8List wave) =>
       _native.transcribe(config.executable, config.model, wave);
 

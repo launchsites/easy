@@ -3,9 +3,15 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:easy/storage/src/indexed_db_strings.dart';
+import 'package:crypto/crypto.dart';
+import 'package:easy/ai/ai_device_state.dart';
+import 'package:easy/capture/voice_recording.dart';
+import 'package:easy/storage/attachment_store.dart';
+import 'package:easy/storage/src/indexed_db_records.dart';
 import 'package:easy/storage/src/indexed_db_workspace_store.dart';
+import 'package:easy/storage/src/open_attachment_web.dart';
 import 'package:easy/storage/src/preference_store.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,7 +44,105 @@ WorkspaceSnapshot _note(String body) => WorkspaceSnapshot(
 WorkspaceMutation _change(String body) =>
     WorkspaceMutation.workspace(_note(body).workspaceJson);
 
+SharedPreferencesAsync _testPreferences() {
+  final previous = SharedPreferencesAsyncPlatform.instance;
+  SharedPreferencesAsyncPlatform.instance =
+      InMemorySharedPreferencesAsync.empty();
+  addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+  return SharedPreferencesAsync();
+}
+
 void main() {
+  test('browser device ledger survives workspace restores and concurrent reservations', () async {
+    final preferences = _testPreferences();
+    final first = await AiDeviceState.open(preferences: preferences);
+    addTearDown(first.close);
+    final second = await AiDeviceState.open(preferences: preferences);
+    addTearDown(second.close);
+    final baseline = await first.read();
+    expect(baseline, isNull);
+    final results = await Future.wait([
+      first.compareAndSwap(0, 'from first tab'),
+      second.compareAndSwap(0, 'from second tab'),
+    ]);
+    final winner = results.whereType<int>().single;
+    expect(results.where((result) => result == null), hasLength(1));
+    final observed = await first.read();
+    expect(observed?.revision, winner);
+    expect((await second.read())?.value, observed?.value);
+
+    final workspace = await openIndexedDbWorkspaceStore(
+      readLegacy: () async => _note('initial workspace'),
+      databaseName: _testDatabase(),
+    );
+    addTearDown(workspace.close);
+    final backup = await workspace.previewBackup(
+      await workspace.createBackup(),
+    );
+    await workspace.save(_change('edit'), expectedRevision: 1);
+    await workspace.restoreBackup(backup, expectedRevision: 2);
+    expect((await first.read())?.value, observed?.value);
+    expect((await second.read())?.revision, winner);
+  });
+
+  test(
+    'browser originals persist independently and verify content on read',
+    () async {
+      final databaseName = _testDatabase();
+      Future<AttachmentStore> open() => openBrowserAttachmentStore(
+        limits: const AttachmentLimits(
+          maxPhotoBytes: 1024,
+          maxAudioBytes: 8192,
+        ),
+        databaseName: databaseName,
+      );
+      final audio = VoiceSamples()..add(Uint8List(VoiceSamples.minimumBytes));
+      final wav = audio.toWav();
+      final id = sha256.convert(wav).toString();
+      final jpeg = base64Decode('/9j/wAALCAABAAEBAREA/9k=');
+      final first = await open();
+      addTearDown(first.close);
+      final uploaded = await first.putStream(
+        Stream.fromIterable([wav.sublist(0, 1024), wav.sublist(1024)]),
+        kind: AttachmentKind.audio,
+        declaredMimeType: 'audio/wav',
+        expectedContentId: id,
+        expectedLength: wav.length,
+      );
+      final photo = await first.putBytes(jpeg, kind: AttachmentKind.photo);
+      expect(uploaded.id, id);
+      expect(photo.format, AttachmentFormat.jpeg);
+      await first.close();
+
+      final reopened = await open();
+      addTearDown(reopened.close);
+      expect((await reopened.read(uploaded.id)).bytes, orderedEquals(wav));
+      expect((await reopened.read(photo.id)).bytes, orderedEquals(jpeg));
+      await expectLater(
+        reopened.putStream(
+          Stream.value(Uint8List(8193)),
+          kind: AttachmentKind.audio,
+        ),
+        throwsFormatException,
+      );
+      await expectLater(
+        reopened.putBytes(jpeg, kind: AttachmentKind.audio),
+        throwsFormatException,
+      );
+      final raw = await openIndexedDbRecords(databaseName);
+      addTearDown(raw.close);
+      final altered = Uint8List.fromList(wav)..[wav.length - 1] = 7;
+      await raw.transact<void>((transaction) {
+        transaction.putBytes(uploaded.id, altered);
+        transaction.finish(null);
+      }, write: true);
+      await expectLater(
+        reopened.read(uploaded.id),
+        throwsA(isA<AttachmentStoreException>()),
+      );
+    },
+  );
+
   test(
     'two connections migrate once and reject competing stale writes',
     () async {
@@ -102,13 +206,7 @@ void main() {
   test(
     'legacy migration retains the revision, idempotency, and restore backup',
     () async {
-      final originalPreferences = SharedPreferencesAsyncPlatform.instance;
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
-      addTearDown(
-        () => SharedPreferencesAsyncPlatform.instance = originalPreferences,
-      );
-      final preferences = SharedPreferencesAsync();
+      final preferences = _testPreferences();
       final legacy = await openPreferenceWorkspaceStore(
         preferences: preferences,
         readLegacy: () async => _note('first note'),
@@ -209,7 +307,7 @@ void main() {
   test(
     'an aborted IndexedDB write does not leave any partial values',
     () async {
-      final db = await openIndexedDbStrings(_testDatabase());
+      final db = await openIndexedDbRecords(_testDatabase());
       addTearDown(db.close);
       await db.transact<void>((transaction) {
         transaction.put('original', 'present');
