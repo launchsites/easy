@@ -63,7 +63,10 @@ jobs:
         env:
           CHROME_EXECUTABLE: /usr/bin/google-chrome
           TZ: Europe/London
-        run: flutter test --no-pub --platform chrome test/storage_browser_test.dart
+        run: |
+          flutter test --no-pub --platform chrome --concurrency=1 \
+            test/storage_browser_test.dart test/manual_sync_browser_test.dart \
+            test/storage_media_backup_browser_test.dart test/ai_browser_transport_test.dart
 
       - name: Check offline browser release updates
         run: node --test test/easy_offline_worker_test.cjs

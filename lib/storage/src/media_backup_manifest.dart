@@ -165,3 +165,61 @@ final class _ReferenceSet {
   List<AttachmentRef> sorted() =>
       _byId.values.toList()..sort((a, b) => a.id.compareTo(b.id));
 }
+
+void verifyMediaManifestReferences(
+  String workspace,
+  MediaBackupManifest manifest,
+  WorkspaceMediaBackupLimits limits,
+) {
+  final refs = snapshotMediaReferences(workspace, limits);
+  if (refs.length != manifest.attachments.length) {
+    throw const FormatException(
+      'The media manifest does not match the workspace records.',
+    );
+  }
+  for (var index = 0; index < refs.length; index++) {
+    if (!sameMediaReference(refs[index], manifest.attachments[index])) {
+      throw const FormatException(
+        'The media manifest does not match the workspace records.',
+      );
+    }
+  }
+}
+
+Future<void> copyVerifiedMediaBytes(
+  Stream<List<int>> source, {
+  required int length,
+  required String digest,
+  required Future<void> Function(List<int>) write,
+}) async {
+  final result = _DigestSink();
+  final hasher = sha256.startChunkedConversion(result);
+  var count = 0;
+  try {
+    await for (final bytes in source) {
+      if (bytes.length > length - count) {
+        throw const FormatException(
+          'Media backup data exceeds its declared size.',
+        );
+      }
+      count += bytes.length;
+      hasher.add(bytes);
+      await write(bytes);
+    }
+  } finally {
+    hasher.close();
+  }
+  if (count != length || result.digest.toString() != digest) {
+    throw const FormatException('A media backup checksum does not match.');
+  }
+}
+
+final class _DigestSink implements Sink<Digest> {
+  Digest? digest;
+
+  @override
+  void add(Digest value) => digest = value;
+
+  @override
+  void close() {}
+}

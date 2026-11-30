@@ -8,7 +8,7 @@ const cachePrefix = `easy-offline-v1:${scope.href}:`;
 const stateCacheName = `${cachePrefix}state`;
 const expectedEntry = new URL(self.location.href).searchParams.get('entry');
 const byteLimit = 64 * 1024 * 1024;
-const deliveryPaths = /^(?:(?:assets|canvaskit|icons)\/|(?:index\.html|manifest\.json|version\.json|favicon\.png|flutter(?:_bootstrap)?\.js|main\.dart[.\w-]*\.(?:js|mjs|wasm))$)/;
+const deliveryPaths = /^(?:(?:assets|canvaskit|icons)\/|(?:index\.html|manifest\.json|version\.json|favicon\.png|easy_backup_kdf_worker\.js|flutter(?:_bootstrap)?\.js|main\.dart[.\w-]*\.(?:js|mjs|wasm))$)/;
 const immutablePath = /\.[a-f0-9]{8}\./;
 let activeState;
 

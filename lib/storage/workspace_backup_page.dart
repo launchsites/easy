@@ -18,7 +18,7 @@ final class BackupExportCancelled implements Exception {
   const BackupExportCancelled();
 }
 
-/// Native file and attachment adapters for portable backups with media.
+/// File and attachment adapters for portable backups with media.
 final class WorkspaceMediaBackupUiSupport {
   const WorkspaceMediaBackupUiSupport({
     required this.loadAttachments,
@@ -26,6 +26,8 @@ final class WorkspaceMediaBackupUiSupport {
     required this.saveMediaArchive,
     this.limits = const WorkspaceMediaBackupLimits(),
     this.scratchDirectory,
+    this.allowTemporaryFileReview = true,
+    this.maximumArchiveBytes,
   });
 
   final Future<AttachmentStore?> Function() loadAttachments;
@@ -33,6 +35,8 @@ final class WorkspaceMediaBackupUiSupport {
   final Future<void> Function(WorkspaceMediaBackupFile) saveMediaArchive;
   final WorkspaceMediaBackupLimits limits;
   final String? scratchDirectory;
+  final bool allowTemporaryFileReview;
+  final int? maximumArchiveBytes;
 }
 
 class WorkspaceBackupPage extends StatefulWidget {
@@ -257,6 +261,12 @@ class _WorkspaceBackupPageState extends State<WorkspaceBackupPage> {
     WorkspaceMediaBackupUiSupport support,
   ) async {
     if (!mounted) return;
+    if (support.maximumArchiveBytes case final maximum?
+        when await file.length() > maximum) {
+      throw const WorkspaceMediaBackupException(
+        'The media backup exceeds the browser limit of 128 MB.',
+      );
+    }
     final password = (await _passphrase(export: false))?.passphrase;
     if (!mounted || password == null) return;
     final preview = await previewWorkspaceMediaBackup(
@@ -527,7 +537,8 @@ class _WorkspaceBackupPageState extends State<WorkspaceBackupPage> {
                                   : null,
                             ),
                           ],
-                          if (widget.media case final support?) ...[
+                          if (widget.media case final support?
+                              when support.allowTemporaryFileReview) ...[
                             const Divider(),
                             _BackupAction(
                               title: 'Temporary media files',

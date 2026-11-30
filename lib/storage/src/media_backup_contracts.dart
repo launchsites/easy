@@ -20,6 +20,7 @@ final class WorkspaceMediaBackupLimits {
 
   static const maximumMediaBytes = 16 * 1024 * 1024 * 1024;
   static const maximumAttachments = 16384;
+  static const maximumBrowserArchiveBytes = 128 * 1024 * 1024;
 
   final int mediaBytes;
   final int attachments;
@@ -35,8 +36,8 @@ final class WorkspaceMediaBackupLimits {
 }
 
 abstract interface class WorkspaceMediaBackupFile {
-  /// Local encrypted file path, available until this handle is closed.
-  String get nativePath;
+  /// Local encrypted file path on native platforms, while this handle is open.
+  String? get nativePath;
   int get byteLength;
   String get suggestedName;
   Stream<List<int>> openRead();

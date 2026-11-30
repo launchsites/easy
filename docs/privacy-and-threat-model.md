@@ -1,6 +1,6 @@
 # Privacy and threat model
 
-Easy opens a local workspace without an account. Workspace records, saved history, and original recordings and photos stay in app storage. Native workspace backups are made on request. Apple Calendar, a model, and a paired device each have their own setup and approval. [Workspace storage](storage-validation.md) · [Native offline validation](native-performance-benchmark.md)
+Easy opens a local workspace without an account. Workspace records, saved history, and original recordings and photos stay in app storage. Encrypted workspace backups are made on request. Apple Calendar, a model, and a paired device each have their own setup and approval. [Workspace storage](storage-validation.md) · [Native offline validation](native-performance-benchmark.md)
 
 ## Model requests
 
@@ -24,13 +24,15 @@ A copy to Apple Calendar requires choosing a writable calendar and confirming th
 
 ## Backups and transfers
 
-Backup export uses a passphrase. Native media backups use Argon2id key derivation and authenticated AES-GCM frames. They optionally include originals referenced by the workspace records. Format validation may stage one decrypted original at a time under a private temporary directory. A completed review retains an encrypted archive. Interrupted operations may leave temporary files for the cleanup review. Restoring records checks the reviewed revision and saves a recovery point. Earlier versions can still retain records removed from the current workspace. [Backup and staging validation](storage-validation.md)
+Backup export uses a passphrase. Media backups use Argon2id key derivation and authenticated AES-GCM frames. They include the selected workspace's referenced originals. Native format validation may stage one decrypted original at a time under a private temporary directory. Interrupted native operations may leave temporary files for the cleanup review. Browser format validation stays in memory and uses a same-origin worker for key computation when available. Browser media backups have a 128 MiB limit and use the same archive format as native. A completed review retains the encrypted archive until it is closed. Restoring records checks the reviewed revision and saves a recovery point. Earlier versions can still retain records removed from the current workspace. [Backup and staging validation](storage-validation.md)
 
 Manual sync pairs two devices by a code you verify on both screens. Encrypted change files travel by the transfer method you choose. Each recipient reviews the merge and chooses which records to apply to the workspace. Revocation stops future accepted transfers from the revoked peer. Earlier files and records can remain on that peer's device. [Manual sync](manual-sync.md)
 
 ## Device and service boundaries
 
 Workspace SQLite files and stored originals depend on the operating system and local profile for access protection. Workspace export encryption protects the backup file with its passphrase. Someone with access to the unlocked device or its app files may be able to read records, history, and originals. Periodic automatic estimates and interactive review use the submitted provider's own retention and billing policies. [Native storage implementation](../lib/storage/src/open_native.dart) · [Attachment storage](../lib/storage/src/open_attachment_native.dart)
+
+Browser workspace records, drafts, and original media are stored in IndexedDB on the app origin. Clearing site data or deleting the browser profile can remove that local copy. Keep an encrypted archive outside the browser for recovery from those events and from profile loss. [Browser storage implementation](../lib/storage/src/indexed_db_workspace_store.dart) · [Browser media backups](../lib/storage/src/open_media_backup_web.dart)
 
 When Android returns a meal photo from an interrupted picker session, Easy first verifies a private staged copy. It can retry after a storage error and keeps one draft for review. An AI request still requires a separate photo review and approval. [Android recovery implementation](../lib/nutrition/src/android_meal_photo_recovery_native.dart)
 

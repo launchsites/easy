@@ -1774,13 +1774,17 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           pickBackup: _pickBackup,
           exportBackup: _exportBackup,
           onRestored: _loadRevision,
-          media: kIsWeb
-              ? null
-              : WorkspaceMediaBackupUiSupport(
+          media: platformMediaAttachmentsAvailable
+              ? WorkspaceMediaBackupUiSupport(
                   loadAttachments: _openAttachments,
                   pickBackupFile: () => openFile(),
                   saveMediaArchive: _saveMediaBackup,
-                ),
+                  allowTemporaryFileReview: !kIsWeb,
+                  maximumArchiveBytes: kIsWeb
+                      ? WorkspaceMediaBackupLimits.maximumBrowserArchiveBytes
+                      : null,
+                )
+              : null,
         ),
       ),
     );
@@ -1810,12 +1814,26 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   Future<void> _exportFile(Uint8List bytes, String filename, String mimeType) =>
       _saveOrShareFile(XFile.fromData(bytes, mimeType: mimeType), filename);
 
-  Future<void> _saveMediaBackup(WorkspaceMediaBackupFile archive) =>
-      _saveOrShareFile(
-        XFile(archive.nativePath, mimeType: 'application/octet-stream'),
+  Future<void> _saveMediaBackup(WorkspaceMediaBackupFile archive) async {
+    if (archive.nativePath case final path?) {
+      return _saveOrShareFile(
+        XFile(path, mimeType: 'application/octet-stream'),
         archive.suggestedName,
         retainFilename: true,
       );
+    }
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in archive.openRead()) {
+      if (chunk.length > archive.byteLength - bytes.length) {
+        throw const FormatException('The backup exceeds its declared size.');
+      }
+      bytes.add(chunk);
+    }
+    if (bytes.length != archive.byteLength) {
+      throw const FormatException('The backup ended before its declared size.');
+    }
+    return _exportBackup(bytes.takeBytes(), archive.suggestedName);
+  }
 
   Future<void> _saveOrShareFile(
     XFile file,

@@ -15,6 +15,7 @@ import 'contracts.dart';
 import 'media_backup_contracts.dart';
 import 'media_backup_frames.dart';
 import 'media_backup_manifest.dart';
+import 'media_frame_writer_file.dart';
 import 'media_staging_contracts.dart';
 import 'media_staging_native.dart';
 import 'snapshot_codec.dart';
@@ -42,14 +43,14 @@ Future<WorkspaceMediaBackupFile> createMediaBackup({
   try {
     final filename = _mediaBackupFilename(DateTime.now());
     final output = _within(stage.content, filename);
-    final writer = await MediaFrameWriter.open(output, passphrase);
+    final writer = await openMediaFrameFile(output, passphrase);
     try {
       final size = ByteData(4)..setUint32(0, encodedManifest.length);
       await writer.add(size.buffer.asUint8List());
       await writer.add(encodedManifest);
       await writer.add(backup);
       for (final reference in manifest.attachments) {
-        await _copyVerified(
+        await copyVerifiedMediaBytes(
           _attachmentBytes(attachments, reference),
           length: reference.byteLength,
           digest: reference.id,
@@ -98,7 +99,7 @@ Future<WorkspaceMediaBackupPreview> previewMediaBackup({
 
       final workspace = Uint8List(manifest.backupLength);
       var offset = 0;
-      await _copyVerified(
+      await copyVerifiedMediaBytes(
         reader.take(workspace.length),
         length: workspace.length,
         digest: manifest.backupDigest,
@@ -108,11 +109,7 @@ Future<WorkspaceMediaBackupPreview> previewMediaBackup({
         },
       );
       backup = await store.previewBackup(workspace);
-      await _verifyManifestRefs(
-        backup.snapshot.workspaceJson,
-        manifest,
-        limits,
-      );
+      await _verifyManifestRefs(backup.snapshot.workspaceJson, manifest, limits);
       for (final attachment in manifest.attachments) {
         await _validateAttachment(reader, stage.content, attachment);
       }
@@ -212,7 +209,7 @@ Future<void> _publishAttachments(
         'The reviewed archive changed. Open the backup again.',
       );
     }
-    await _copyVerified(
+    await copyVerifiedMediaBytes(
       reader.take(manifest.backupLength),
       length: manifest.backupLength,
       digest: manifest.backupDigest,
@@ -307,21 +304,10 @@ Future<void> _verifyManifestRefs(
   String workspace,
   MediaBackupManifest manifest,
   WorkspaceMediaBackupLimits limits,
-) => Isolate.run(() {
-  final refs = snapshotMediaReferences(workspace, limits);
-  if (refs.length != manifest.attachments.length) {
-    throw const FormatException(
-      'The media manifest does not match the workspace records.',
-    );
-  }
-  for (var index = 0; index < refs.length; index++) {
-    if (!sameMediaReference(refs[index], manifest.attachments[index])) {
-      throw const FormatException(
-        'The media manifest does not match the workspace records.',
-      );
-    }
-  }
-}, debugName: 'easy-media-backup-references');
+) => Isolate.run(
+  () => verifyMediaManifestReferences(workspace, manifest, limits),
+  debugName: 'easy-media-backup-references',
+);
 
 Stream<List<int>> _attachmentBytes(
   AttachmentStore store,
@@ -375,7 +361,7 @@ Future<void> _validateAttachment(
   try {
     final destination = await file.open(mode: FileMode.writeOnly);
     try {
-      await _copyVerified(
+      await copyVerifiedMediaBytes(
         reader.take(expected.byteLength),
         length: expected.byteLength,
         digest: expected.id,
@@ -402,44 +388,6 @@ Future<AttachmentFormat> _verifyMediaFile(String path, int bytes) =>
       () => inspectAttachment(File(path), bytes),
       debugName: 'easy-media-backup-inspect',
     );
-
-Future<void> _copyVerified(
-  Stream<List<int>> source, {
-  required int length,
-  required String digest,
-  required Future<void> Function(List<int>) write,
-}) async {
-  final result = _DigestSink();
-  final hasher = sha256.startChunkedConversion(result);
-  var count = 0;
-  try {
-    await for (final bytes in source) {
-      if (bytes.length > length - count) {
-        throw const FormatException(
-          'Media backup data exceeds its declared size.',
-        );
-      }
-      count += bytes.length;
-      hasher.add(bytes);
-      await write(bytes);
-    }
-  } finally {
-    hasher.close();
-  }
-  if (count != length || result.digest.toString() != digest) {
-    throw const FormatException('A media backup checksum does not match.');
-  }
-}
-
-final class _DigestSink implements Sink<Digest> {
-  Digest? digest;
-
-  @override
-  void add(Digest value) => digest = value;
-
-  @override
-  void close() {}
-}
 
 final class _MediaBackupFile implements WorkspaceMediaBackupFile {
   _MediaBackupFile(

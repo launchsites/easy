@@ -7,6 +7,7 @@ import 'package:easy/storage/attachment_store.dart';
 import 'package:easy/storage/encrypted_backup.dart';
 import 'package:easy/storage/media_backup.dart';
 import 'package:easy/storage/src/media_backup_frames.dart';
+import 'package:easy/storage/src/media_frame_writer_file.dart';
 import 'package:easy/storage/src/media_backup_manifest.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -547,7 +548,7 @@ Future<File> _syntheticArchive(
       attachments: sorted,
     ).encode(),
   );
-  final writer = await MediaFrameWriter.open(file, _password);
+  final writer = await openMediaFrameFile(file, _password);
   try {
     await writer.add(
       (ByteData(4)..setUint32(0, manifest.length)).buffer.asUint8List(),
