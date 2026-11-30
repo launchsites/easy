@@ -68,6 +68,9 @@ jobs:
       - name: Check offline browser release updates
         run: node --test test/easy_offline_worker_test.cjs
 
+      - name: Compile the browser release
+        run: python3 tool/build_web.py
+
       - name: Check daylight-saving transitions
         run: |
           TZ=America/New_York flutter test --no-pub --concurrency=2 \

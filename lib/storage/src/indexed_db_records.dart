@@ -101,6 +101,7 @@ class IndexedDbRecords {
 class IndexedDbRecordTransaction<T> {
   IndexedDbRecordTransaction._(this._transaction) {
     _transaction.oncomplete = ((web.Event _) {
+      if (_result.isCompleted) return;
       if (_finished) {
         _result.complete(_value);
       } else {
@@ -112,6 +113,7 @@ class IndexedDbRecordTransaction<T> {
       }
     }).toJS;
     _transaction.onabort = ((web.Event _) {
+      if (_result.isCompleted) return;
       _result.completeError(
         _failure ?? _databaseError(_transaction.error),
         _failureStack,
@@ -134,7 +136,13 @@ class IndexedDbRecordTransaction<T> {
     } catch (error, stack) {
       _failure = error;
       _failureStack = stack;
-      _transaction.abort();
+      try {
+        _transaction.abort();
+      } catch (_) {
+        // Browser-initiated abort can deactivate the transaction before the
+        // callback learns about it. Keep that original failure on the Future.
+        if (!_result.isCompleted) _result.completeError(error, stack);
+      }
     }
   }
 

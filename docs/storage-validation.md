@@ -18,7 +18,7 @@ Browser version history keeps up to 16 prior automatic points and 16 named check
 
 `flutter test --platform chrome test/storage_browser_test.dart` checks concurrent database connections, one-time migration, retained operation IDs and recovery backups, named history, selected note restoration, and transaction rollback in Chromium. [Browser storage tests](../test/storage_browser_test.dart)
 
-Build with `flutter build web --release --no-web-resources-cdn --web-content-hash` to support opening Easy offline after its first online visit. The browser needs a secure origin and time to finish verifying the release files. Only app assets enter the offline cache. Workspace records are stored separately in IndexedDB. Updates become the offline version after all their expected files pass integrity checks. If a download fails, the previous offline version is preserved. [Offline worker tests](../test/easy_offline_worker_test.cjs)
+Build with `python3 tool/build_web.py` after restoring the locked Flutter dependencies. The script writes a versioned release and prepares the recorder asset for its stable URL. Easy can open offline after the browser finishes verifying the release files during its first visit to a secure origin. Only app assets enter the offline cache. Workspace records are stored separately in IndexedDB. If an update fails verification, the previous offline version is preserved. [Offline worker tests](../test/easy_offline_worker_test.cjs)
 
 ## Native workspace scale
 

@@ -1271,8 +1271,8 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       if (!mounted) return null;
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       final runtime = AiRuntime(
-        read: state.read,
         host: kIsWeb ? AiRuntimeHost.browser : AiRuntimeHost.native,
+        read: state.read,
         compareAndSwap: state.compareAndSwap,
         vault: vault,
         foreground:
@@ -3582,6 +3582,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           ? _transcribeDraft
           : null,
       onCancelTranscription: _voiceTranscriber.cancel,
+      onCloudTranscribe:
+          mediaAvailable && aiAvailable && runtime.canTranscribeVoiceInCloud
+          ? _transcribeDraftInCloud
+          : null,
+      onCancelCloudTranscription: runtime?.cancelCurrent,
       disabledKinds: {
         if (!_allows(EasyFeature.nutrition)) CaptureIntentKind.meal,
         if (!_allows(EasyFeature.workouts)) CaptureIntentKind.workout,
@@ -3596,11 +3601,6 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
             enableDrag: false,
             backgroundColor: paper,
             builder: (_) => sheet,
-      onCloudTranscribe:
-          mediaAvailable && aiAvailable && runtime.canTranscribeVoiceInCloud
-          ? _transcribeDraftInCloud
-          : null,
-      onCancelCloudTranscription: runtime?.cancelCurrent,
           )
         : await showDialog<CaptureReviewVoiceRequest>(
             context: context,
@@ -3640,20 +3640,6 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     return _saveCaptureDraft(draftId: draft.id, text: transcript);
   }
 
-  CaptureInput _captureInput(CaptureArchiveEntry source) => CaptureInput(
-    id: source.id,
-    revision: source.revision,
-    text: source.text,
-    context: CaptureContext(
-      anchor: source.capturedAt,
-      revision: _contentRevision,
-      focusCategory: _preferredFocusCategory,
-      selectedRecordId: _inspected == null ? null : _recordId(_inspected!),
-      categories: _categories(),
-      records: [
-        for (final task in _captureTaskMatches(source.capturedAt))
-          CaptureRecordRef(
-            id: task.id,
   Future<({CaptureArchiveEntry? draft, String? message})>
   _transcribeDraftInCloud(
     BuildContext sheetContext,
@@ -3707,6 +3693,20 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     return (draft: updated, message: null);
   }
 
+  CaptureInput _captureInput(CaptureArchiveEntry source) => CaptureInput(
+    id: source.id,
+    revision: source.revision,
+    text: source.text,
+    context: CaptureContext(
+      anchor: source.capturedAt,
+      revision: _contentRevision,
+      focusCategory: _preferredFocusCategory,
+      selectedRecordId: _inspected == null ? null : _recordId(_inspected!),
+      categories: _categories(),
+      records: [
+        for (final task in _captureTaskMatches(source.capturedAt))
+          CaptureRecordRef(
+            id: task.id,
             kind: CaptureIntentKind.task,
             title: task.title,
             revision: _contentRevision,
