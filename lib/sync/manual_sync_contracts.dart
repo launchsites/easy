@@ -58,7 +58,13 @@ final class ManualSyncProjectionPreview {
   final List<ManualSyncProjectionRecord> records;
 }
 
-enum ManualSyncProjectionAction { add, update, remove, resolveConflict }
+enum ManualSyncProjectionAction {
+  add,
+  update,
+  remove,
+  acknowledge,
+  resolveConflict,
+}
 
 final class ManualSyncProjectionRecord {
   const ManualSyncProjectionRecord({

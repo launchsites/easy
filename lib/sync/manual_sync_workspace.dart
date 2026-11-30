@@ -14,6 +14,7 @@ export 'sync_password_vault.dart';
 
 typedef ManualSyncLocalRecord = ({
   SyncRecordKey key,
+  SyncChangeKind kind,
   Map<String, Object?> fields,
 });
 
@@ -204,7 +205,7 @@ final class ManualSyncWorkspace {
     );
   }
 
-  /// Commits the explicitly selected local patches as one journal entry.
+  /// Commits the explicitly selected local changes as one journal entry.
   Future<SyncJournalStatus> writeLocalRecords({
     required List<ManualSyncLocalRecord> records,
     required int expectedRevision,
@@ -233,7 +234,7 @@ final class ManualSyncWorkspace {
         dot: (deviceId: author, counter: counter),
         context: watermark,
         record: record.key,
-        kind: SyncChangeKind.patch,
+        kind: record.kind,
         fields: record.fields,
       );
       final entry = await _identity.sign(change);

@@ -36,12 +36,22 @@ final class WorkspaceSyncRecord {
         record.hasFieldConflict(workspaceRecordField)) {
       throw _unsupported;
     }
+    return WorkspaceSyncRecord.fromJournalVersion(
+      record.key,
+      versions.first.value,
+    );
+  }
+
+  factory WorkspaceSyncRecord.fromJournalVersion(
+    SyncRecordKey key,
+    Object? value,
+  ) {
     final normalized = WorkspaceSyncRecord._parse(
-      record.key.kind,
-      _map(versions.first.value),
+      key.kind,
+      _map(value),
       portable: true,
     );
-    if (normalized.key != record.key) throw _unsupported;
+    if (normalized.key != key) throw _unsupported;
     return normalized;
   }
 

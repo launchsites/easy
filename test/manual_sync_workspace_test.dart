@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:easy/notes/note_trash.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/sync/manual_sync_contracts.dart';
 import 'package:easy/sync/manual_sync_workspace.dart';
@@ -638,6 +639,7 @@ void main() {
     ManualSyncWorkspace receiver,
     WorkspaceManualSyncProjector target, {
     bool approveRemovals = false,
+    bool approveConflicts = false,
   }) async {
     final bytes = (await sender.exportFor(receiver.device.fingerprint))!.bytes;
     final imported = await receiver.previewIncoming(
@@ -647,6 +649,7 @@ void main() {
     final committed = await receiver.commitIncoming(
       imported,
       approveDestructiveChanges: approveRemovals,
+      approveConflicts: approveConflicts,
     );
     return target.previewIncoming(
       sync: receiver,
@@ -912,6 +915,245 @@ void main() {
         later.snapshot.workspaceJson,
       );
       expect(await destination.readRecoveryBackup(), isNull);
+    },
+  );
+
+  test(
+    'an unapplied peer edit cannot be replaced by staging a stale note',
+    () async {
+      final (sender, receiver) = await pair();
+      final original = _noteRow(body: 'Shared original');
+      final source = await localStore('source', _snapshot(notes: [original]));
+      final destination = await localStore(
+        'destination',
+        _snapshot(notes: [original]),
+      );
+      final exporter = WorkspaceManualSyncProjector(store: source);
+      final importer = WorkspaceManualSyncProjector(store: destination);
+
+      await exporter.stageOutgoing(
+        await exporter.previewOutgoing(sync: sender),
+        selected: {_note},
+      );
+      final matching = await receive(sender, receiver, importer);
+      expect(
+        matching.records.single.action,
+        ManualSyncProjectionAction.acknowledge,
+      );
+      final confirmed = await importer.applyIncoming(
+        matching,
+        selected: {_note},
+      );
+      expect((jsonDecode(confirmed.snapshot.workspaceJson) as Map)['notes'], [
+        original,
+      ]);
+
+      await source.save(
+        WorkspaceMutation.workspace(
+          _snapshot(notes: [_noteRow(body: 'Newer peer edit')]).workspaceJson,
+        ),
+      );
+      await exporter.stageOutgoing(
+        await exporter.previewOutgoing(sync: sender),
+        selected: {_note},
+      );
+      final newer = await receive(sender, receiver, importer);
+      final journal = await receiver.status();
+      final stale = await importer.previewOutgoing(sync: receiver);
+      await expectLater(
+        importer.stageOutgoing(stale, selected: {_note}),
+        throwsA(
+          isA<SyncJournalException>().having(
+            (e) => e.message,
+            'message',
+            contains('newer paired version'),
+          ),
+        ),
+      );
+      expect((await receiver.status()).revision, journal.revision);
+      expect(
+        (await destination.read()).snapshot.workspaceJson,
+        confirmed.snapshot.workspaceJson,
+      );
+
+      final applied = await importer.applyIncoming(newer, selected: {_note});
+      final updated = jsonDecode(applied.snapshot.workspaceJson) as Map;
+      updated['notes'] = [
+        _noteRow(body: 'Edited after reviewing the peer version'),
+      ];
+      await destination.save(WorkspaceMutation.workspace(jsonEncode(updated)));
+
+      await receiver.close();
+      final reopenedReceiver = await open(receiver.workspaceId, isSecond: true);
+      final reopenedStore = await localStore('destination', _snapshot());
+      final reopenedImporter = WorkspaceManualSyncProjector(
+        store: reopenedStore,
+      );
+      expect(
+        await reopenedImporter.stageOutgoing(
+          await reopenedImporter.previewOutgoing(sync: reopenedReceiver),
+          selected: {_note},
+        ),
+        1,
+      );
+      final returned = await receive(reopenedReceiver, sender, exporter);
+      final finalWorkspace = await exporter.applyIncoming(
+        returned,
+        selected: {_note},
+      );
+      expect(
+        (jsonDecode(finalWorkspace.snapshot.workspaceJson) as Map)['notes'],
+        [_noteRow(body: 'Edited after reviewing the peer version')],
+      );
+    },
+  );
+
+  test(
+    'selected note deletion moves to Recently Deleted on its peer once',
+    () async {
+      final (sender, receiver) = await pair();
+      final original = _noteRow(body: 'Shared text safe in Recently Deleted');
+      final source = await localStore('source', _snapshot(notes: [original]));
+      final destination = await localStore('destination', _snapshot());
+      final exporter = WorkspaceManualSyncProjector(store: source);
+      final importer = WorkspaceManualSyncProjector(store: destination);
+
+      await exporter.stageOutgoing(
+        await exporter.previewOutgoing(sync: sender),
+        selected: {_note},
+      );
+      final first = await receive(sender, receiver, importer);
+      await importer.applyIncoming(first, selected: {_note});
+
+      Future<void> archive(Map<String, Object?> note) async {
+        final deleted = _snapshot(
+          sections: {
+            deletedNotesSection: [
+              _archivedNote('archived-shared', note),
+              _archivedNote('archived-private', _noteRow(id: 'private')),
+            ],
+          },
+        );
+        await source.save(WorkspaceMutation.workspace(deleted.workspaceJson));
+      }
+
+      await archive(_noteRow(body: 'A different version'));
+      final staleDeletion = await exporter.previewOutgoing(sync: sender);
+      final originalJournal = await sender.status();
+      await expectLater(
+        exporter.stageOutgoing(staleDeletion, selected: {_note}),
+        throwsA(
+          isA<SyncJournalException>().having(
+            (error) => error.message,
+            'message',
+            contains('changed this note'),
+          ),
+        ),
+      );
+      expect((await sender.status()).revision, originalJournal.revision);
+      expect((await sender.readRecord(_note))?.state, SyncRecordState.active);
+
+      await archive(original);
+      final outgoing = await exporter.previewOutgoing(sync: sender);
+      expect(outgoing.records.single.key, _note);
+      expect(outgoing.records.single.details, contains('Recently Deleted'));
+      expect(await exporter.stageOutgoing(outgoing, selected: {_note}), 1);
+      expect((await sender.readRecord(_note))?.state, SyncRecordState.deleted);
+      expect((await exporter.previewOutgoing(sync: sender)).records, isEmpty);
+
+      final pending = await receive(
+        sender,
+        receiver,
+        importer,
+        approveRemovals: true,
+      );
+      expect(pending.records.single.action, ManualSyncProjectionAction.remove);
+      final before = jsonDecode(
+        (await destination.read()).snapshot.workspaceJson,
+      ) as Map<String, dynamic>;
+      expect(before['notes'], [original]);
+      expect(before[deletedNotesSection], isNull);
+      final applied = await importer.applyIncoming(pending, selected: {_note});
+      final after =
+          jsonDecode(applied.snapshot.workspaceJson) as Map<String, dynamic>;
+      expect(after['notes'], isEmpty);
+      final archived = readNoteTrash(after[deletedNotesSection]).single;
+      expect(archived.note.id, _note.id);
+      expect(archived.note.body, original['body']);
+      expect(archived.note.title, original['title']);
+
+      final retry = await importer.applyIncoming(pending, selected: {_note});
+      expect(retry.revision, applied.revision);
+      expect(retry.snapshot.workspaceJson, applied.snapshot.workspaceJson);
+      final replay = await receive(sender, receiver, importer);
+      expect(replay.records, isEmpty);
+    },
+  );
+
+  test(
+    'a concurrent portable note edit and removal retain the competing text',
+    () async {
+      final (sender, receiver) = await pair();
+      final original = _noteRow(body: 'Version before the partition');
+      final edited = _noteRow(body: 'Undelivered device edit');
+      final source = await localStore('source', _snapshot(notes: [original]));
+      final destination = await localStore('destination', _snapshot());
+      final exporter = WorkspaceManualSyncProjector(store: source);
+      final importer = WorkspaceManualSyncProjector(store: destination);
+      await exporter.stageOutgoing(
+        await exporter.previewOutgoing(sync: sender),
+        selected: {_note},
+      );
+      final first = await receive(sender, receiver, importer);
+      final adopted = await importer.applyIncoming(first, selected: {_note});
+
+      await source.save(
+        WorkspaceMutation.workspace(
+          _snapshot(
+            sections: {
+              deletedNotesSection: [_archivedNote('archived', original)],
+            },
+          ).workspaceJson,
+        ),
+      );
+      final local =
+          jsonDecode(adopted.snapshot.workspaceJson) as Map<String, dynamic>;
+      local['notes'] = [edited];
+      await destination.save(WorkspaceMutation.workspace(jsonEncode(local)));
+      await importer.stageOutgoing(
+        await importer.previewOutgoing(sync: receiver),
+        selected: {_note},
+      );
+      await exporter.stageOutgoing(
+        await exporter.previewOutgoing(sync: sender),
+        selected: {_note},
+      );
+
+      final conflict = await receive(
+        sender,
+        receiver,
+        importer,
+        approveRemovals: true,
+        approveConflicts: true,
+      );
+      final row = conflict.records.single;
+      expect(row.action, ManualSyncProjectionAction.resolveConflict);
+      expect(row.selectable, isFalse);
+      expect(row.details, contains('A deletion conflicts with a saved edit'));
+      expect(row.incomingDetails, contains(edited['body']));
+      await expectLater(
+        importer.applyIncoming(conflict, selected: {_note}),
+        throwsA(isA<SyncJournalException>()),
+      );
+      expect(
+        (jsonDecode((await destination.read()).snapshot.workspaceJson)
+            as Map)['notes'],
+        [edited],
+      );
+      expect(
+        (await receiver.readRecord(_note))?.state,
+        SyncRecordState.deleteConflict,
+      );
     },
   );
 
@@ -1209,6 +1451,12 @@ Map<String, Object?> _noteRow({
   'body': body,
   'updated': '2026-11-24T10:00:00.000Z',
   'links': ?links,
+};
+
+Map<String, Object?> _archivedNote(String id, Map<String, Object?> note) => {
+  'id': id,
+  'deletedAt': '2026-11-24T11:00:00.000Z',
+  'note': note,
 };
 
 WorkspaceSnapshot _snapshot({

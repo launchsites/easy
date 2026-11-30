@@ -90,7 +90,7 @@ class _OutgoingReviewState extends State<_OutgoingReview> {
             padding: manualSyncPadding,
             children: [
               const Text(
-                'Stage tasks, events and notes for your paired devices. Export creates an encrypted file with the journal changes this device is missing.',
+                'Stage selected changes for the shared sync workspace. Export sends this paired device an encrypted file with the changes it is missing.',
                 style: contentMetadataStyle,
               ),
               const SizedBox(height: 14),
@@ -140,7 +140,7 @@ class _OutgoingReviewState extends State<_OutgoingReview> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
                     child: Text(
-                      'No saved tasks, events or notes match this search.',
+                      'No saved records or paired note removals match this search.',
                       style: contentMetadataStyle,
                     ),
                   ),

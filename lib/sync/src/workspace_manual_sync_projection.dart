@@ -1,6 +1,36 @@
 part of '../workspace_manual_sync.dart';
 
 const _maximumOutgoingReviewRows = 120;
+const _projectionBasesSection = 'manualSyncProjectionBases';
+
+typedef _ProjectionOwner = ({String workspace, String device});
+
+String _baseKey(SyncRecordKey key) => '${key.kind.name}/${key.id}';
+
+Map<String, String> _projectionBases(
+  Map<String, dynamic> document,
+  _ProjectionOwner owner,
+) {
+  final saved = document[_projectionBasesSection];
+  if (saved is! Map ||
+      saved['version'] != 1 ||
+      saved['workspace'] != owner.workspace ||
+      saved['device'] != owner.device ||
+      saved['records'] is! Map) {
+    return {};
+  }
+  return {
+    for (final entry in (saved['records'] as Map).entries)
+      if (entry.key is String && entry.value is String)
+        entry.key as String: entry.value as String,
+  };
+}
+
+bool _authoredHere(SyncRecord record, String device) =>
+    record.fields[workspaceRecordField]?.any(
+      (entry) => entry.dot.deviceId == device,
+    ) ??
+    false;
 
 typedef _ProjectionRow = ({
   ManualSyncProjectionRecord review,
@@ -48,16 +78,7 @@ class _WorkspaceIndex {
     if (!supports(key)) return null;
     return _parsed.putIfAbsent(key, () {
       final json = records[key];
-      if (json == null) return null;
-      try {
-        return WorkspaceSyncRecord.fromSaved(key.kind, json);
-      } on FormatException {
-        return null;
-      } on TypeError {
-        return null;
-      } on ArgumentError {
-        return null;
-      }
+      return json == null ? null : _readSavedRecord(key.kind, json);
     });
   }
 }
@@ -86,41 +107,109 @@ WorkspaceSyncRecord? _readJournalRecord(SyncRecord record) {
   }
 }
 
-({List<WorkspaceSyncRecord> records, bool hasMore}) _reviewOutgoing(
-  (WorkspaceSnapshot, String) request,
-) {
-  final (snapshot, query) = request;
+Iterable<WorkspaceSyncRecord> _readJournalVersions(SyncRecord record) sync* {
+  final variants = <String>{};
+  for (final version in record.fields[workspaceRecordField] ?? const []) {
+    try {
+      final candidate = WorkspaceSyncRecord.fromJournalVersion(
+        record.key,
+        version.value,
+      );
+      if (variants.add(candidate.canonical)) yield candidate;
+    } on FormatException {
+      continue;
+    } on TypeError {
+      continue;
+    } on ArgumentError {
+      continue;
+    }
+  }
+}
+
+({
+  List<WorkspaceSyncRecord> records,
+  List<WorkspaceSyncRecord> deletions,
+  bool hasMore,
+  Map<String, String> bases,
+})
+_reviewOutgoing((WorkspaceSnapshot, String, _ProjectionOwner) request) {
+  final (snapshot, query, owner) = request;
   final index = _WorkspaceIndex(snapshot);
+  final bases = _projectionBases(index.document, owner);
   final search = query.trim().toLowerCase();
-  final records = <WorkspaceSyncRecord>[];
-  for (final key in index.records.keys) {
-    if (search.isNotEmpty) {
-      final row = index.records[key]!;
-      if (!['title', 'category', 'body', 'notes', 'description', 'location']
+  bool matches(Map<String, Object?> row) =>
+      search.isEmpty ||
+      ['title', 'category', 'body', 'notes', 'description', 'location']
           .map((field) => row[field])
           .whereType<String>()
-          .any((value) => value.toLowerCase().contains(search))) {
-        continue;
-      }
-    }
+          .any((value) => value.toLowerCase().contains(search));
+  final records = <WorkspaceSyncRecord>[];
+  for (final key in index.records.keys) {
+    if (!matches(index.records[key]!)) continue;
     final record = index.read(key);
     if (record == null ||
         !record.references.every((target) => index.read(target) != null)) {
       continue;
     }
     if (records.length == _maximumOutgoingReviewRows) {
-      return (records: records, hasMore: true);
+      return (
+        records: records,
+        deletions: const [],
+        hasMore: true,
+        bases: bases,
+      );
     }
     records.add(record);
   }
-  return (records: records, hasMore: false);
+  final archived = readNoteTrash(index.document[deletedNotesSection]).toList()
+    ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+  final seen = <String>{};
+  final deletions = <WorkspaceSyncRecord>[];
+  for (final entry in archived) {
+    final key = (kind: SyncRecordKind.note, id: entry.note.id);
+    if (!seen.add(key.id) ||
+        index.records.containsKey(key) ||
+        !index.supports(key)) {
+      continue;
+    }
+    final json = entry.note.toJson();
+    if (!matches(json)) continue;
+    final record = _readSavedRecord(key.kind, json);
+    if (record == null) continue;
+    if (deletions.length == _maximumOutgoingReviewRows) {
+      return (
+        records: records,
+        deletions: deletions,
+        hasMore: true,
+        bases: bases,
+      );
+    }
+    deletions.add(record);
+  }
+  return (records: records, deletions: deletions, hasMore: false, bases: bases);
+}
+
+WorkspaceSyncRecord? _readSavedRecord(
+  SyncRecordKind kind,
+  Map<String, dynamic> json,
+) {
+  try {
+    return WorkspaceSyncRecord.fromSaved(kind, json);
+  } on FormatException {
+    return null;
+  } on TypeError {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
 }
 
 List<_ProjectionRow> _reviewIncoming(
-  (WorkspaceSnapshot, List<SyncRecordChange>) request,
+  (WorkspaceSnapshot, List<SyncRecordChange>, _ProjectionOwner) request,
 ) {
-  final (snapshot, changes) = request;
+  final (snapshot, changes, owner) = request;
   final index = _WorkspaceIndex(snapshot);
+  final bases = _projectionBases(index.document, owner);
   final rows = <_ProjectionRow>[];
   final seen = <SyncRecordKey>{};
   for (final change in changes) {
@@ -133,30 +222,41 @@ List<_ProjectionRow> _reviewIncoming(
     final saved = index.records[key];
     final title = local?.title ?? fromPeer?.title ?? 'Unavailable record';
 
-    void blocked(String reason) {
+    void blocked(String reason, {String? proposedTitle, String? details}) {
       rows.add((
         review: ManualSyncProjectionRecord(
           key: key,
-          title: title,
+          title: proposedTitle ?? title,
           details: reason,
           action: ManualSyncProjectionAction.resolveConflict,
           localDetails: local?.details,
-          incomingDetails: fromPeer?.details,
+          incomingDetails: details ?? fromPeer?.details,
         ),
         replacement: null,
       ));
     }
 
-    if (!index.supports(key) ||
-        fromPeer == null ||
-        (saved != null && local == null)) {
+    if (!index.supports(key) || (saved != null && local == null)) {
       blocked('This record falls outside local task, event and note sync.');
       continue;
     }
     if (after.hasConflicts) {
+      final variants = _readJournalVersions(after).take(4).toList();
       blocked(
-        'Review the competing journal changes before applying this record.',
+        after.state == SyncRecordState.deleteConflict
+            ? 'A deletion conflicts with a saved edit. Both remain in the journal.'
+            : 'Competing edits remain in the journal.',
+        proposedTitle: local?.title ?? variants.firstOrNull?.title,
+        details: variants.isEmpty
+            ? null
+            : variants
+                  .map((record) => '${record.title} · ${record.details}')
+                  .join('\n'),
       );
+      continue;
+    }
+    if (fromPeer == null) {
+      blocked('This record falls outside local task, event and note sync.');
       continue;
     }
     final removing = after.state == SyncRecordState.deleted;
@@ -167,21 +267,30 @@ List<_ProjectionRow> _reviewIncoming(
       );
       continue;
     }
-    if (!removing && local?.canonical == fromPeer.canonical) continue;
+    final matching = !removing && local?.canonical == fromPeer.canonical;
+    if (matching &&
+        (_authoredHere(after, owner.device) ||
+            bases[_baseKey(key)] == digestText(fromPeer.canonical))) {
+      continue;
+    }
     rows.add((
       review: ManualSyncProjectionRecord(
         key: key,
         title: fromPeer.title,
         action: removing
             ? ManualSyncProjectionAction.remove
+            : matching
+            ? ManualSyncProjectionAction.acknowledge
             : local == null
             ? ManualSyncProjectionAction.add
             : ManualSyncProjectionAction.update,
-        details: switch ((removing, local != null)) {
-          (true, _) => 'Remove this record from the local workspace.',
-          (false, true) =>
+        details: switch ((removing, matching, local != null)) {
+          (true, _, _) => 'Remove this record from the local workspace.',
+          (false, true, _) =>
+            'Confirm this saved version for future sync edits.',
+          (false, false, true) =>
             'Replace the saved local version with the incoming version.',
-          (false, false) => 'Add this record to the local workspace.',
+          (false, false, false) => 'Add this record to the local workspace.',
         },
         localDetails: local == null
             ? null
@@ -195,12 +304,14 @@ List<_ProjectionRow> _reviewIncoming(
 }
 
 WorkspaceBackupPreview _projectRecords(
-  (WorkspaceRevision, List<_ProjectionRow>) request,
+  (WorkspaceRevision, List<_ProjectionRow>, _ProjectionOwner, DateTime) request,
 ) {
-  final (base, rows) = request;
+  final (base, rows, owner, reviewedAt) = request;
   final index = _WorkspaceIndex(base.snapshot);
   final replacements = {
-    for (final row in rows) row.review.key: row.replacement,
+    for (final row in rows)
+      if (row.review.action != ManualSyncProjectionAction.acknowledge)
+        row.review.key: row.replacement,
   };
   final removals = {
     for (final row in rows)
@@ -280,6 +391,36 @@ WorkspaceBackupPreview _projectRecords(
   }
 
   final document = index.document;
+  final deletedNotes = [
+    for (final key in removals)
+      if (key.kind == SyncRecordKind.note)
+        NoteTrashEntry(
+          id: 'sync-deletion-${digestText(jsonEncode([owner.workspace, owner.device, base.revision, key.id]))}',
+          note: NoteItem.fromJson(index.records[key]!),
+          deletedAt: reviewedAt,
+        ),
+  ];
+  if (deletedNotes.isNotEmpty) {
+    document[deletedNotesSection] = [
+      for (final entry in deletedNotes) entry.toJson(),
+      ...(document[deletedNotesSection] as List? ?? const []),
+    ];
+  }
+  final bases = _projectionBases(document, owner);
+  for (final row in rows) {
+    final key = _baseKey(row.review.key);
+    if (row.replacement case final record?) {
+      bases[key] = digestText(record.canonical);
+    } else {
+      bases.remove(key);
+    }
+  }
+  document[_projectionBasesSection] = {
+    'version': 1,
+    'workspace': owner.workspace,
+    'device': owner.device,
+    'records': bases,
+  };
   for (final collection in workspaceRecordCollections.entries) {
     if (replacements.keys.any((key) => key.kind == collection.key)) {
       document[collection.value] = [

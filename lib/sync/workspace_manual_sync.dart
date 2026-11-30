@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../notes/note_model.dart';
+import '../notes/note_trash.dart';
 import '../storage/src/snapshot_codec.dart';
 import '../storage/workspace_store.dart';
 import '../task_model.dart';
@@ -42,9 +44,14 @@ final class WorkspaceManualSyncProjector
     sync.verifyCommittedImport(imported, committed);
     await _verifyJournal(sync, committed.revision);
     final saved = await _read();
+    final owner = (
+      workspace: committed.workspaceId.value,
+      device: committed.localDeviceId,
+    );
     final rows = await compute(_reviewIncoming, (
       saved.snapshot,
       imported.records,
+      owner,
     ));
     await _verifyJournal(sync, committed.revision);
     final preview = ManualSyncProjectionPreview(
@@ -55,6 +62,8 @@ final class WorkspaceManualSyncProjector
     );
     _incoming[preview] = (
       session: sync,
+      owner: owner,
+      reviewedAt: DateTime.now().toUtc(),
       base: saved,
       operations: {
         for (final row in rows)
@@ -88,6 +97,8 @@ final class WorkspaceManualSyncProjector
     final backup = await compute(_projectRecords, (
       plan.base,
       [for (final key in keys) plan.operations[key]!],
+      plan.owner,
+      plan.reviewedAt,
     ));
     Future<WorkspaceRevision> publish() => _store.restoreBackup(
       backup,
@@ -110,24 +121,45 @@ final class WorkspaceManualSyncProjector
   }) async {
     final saved = await _read();
     final journal = await sync.status();
-    final result = await compute(_reviewOutgoing, (saved.snapshot, query));
+    final result = await compute(_reviewOutgoing, (
+      saved.snapshot,
+      query,
+      (workspace: journal.workspaceId.value, device: journal.localDeviceId),
+    ));
+    final candidates = {
+      for (final record in result.records)
+        record.key: (record: record, kind: SyncChangeKind.patch),
+    };
+    var hasMore = result.hasMore;
+    for (final record in result.deletions) {
+      final current = await sync.readRecord(record.key);
+      if (current == null || current.state == SyncRecordState.deleted) continue;
+      if (candidates.length == _maximumOutgoingReviewRows) {
+        hasMore = true;
+        break;
+      }
+      candidates[record.key] = (record: record, kind: SyncChangeKind.delete);
+    }
     await _verifyJournal(sync, journal.revision);
     final preview = ManualSyncOutgoingPreview(
       syncRevision: journal.revision,
       expectedWorkspaceRevision: saved.revision,
       records: [
-        for (final record in result.records)
+        for (final candidate in candidates.values)
           ManualSyncOutgoingRecord(
-            key: record.key,
-            title: record.title,
-            details: record.details,
+            key: candidate.record.key,
+            title: candidate.record.title,
+            details: candidate.kind == SyncChangeKind.delete
+                ? 'Remove from paired workspaces · Recently Deleted'
+                : candidate.record.details,
           ),
       ],
-      hasMore: result.hasMore,
+      hasMore: hasMore,
     );
     _outgoing[preview] = (
       session: sync,
-      records: {for (final record in result.records) record.key: record},
+      records: candidates,
+      bases: result.bases,
     );
     return preview;
   }
@@ -157,7 +189,21 @@ final class WorkspaceManualSyncProjector
     final keys = selected.toList()..sort(_recordOrder);
     for (final key in keys) {
       final current = await plan.session.readRecord(key);
-      final record = plan.records[key]!;
+      final candidate = plan.records[key]!;
+      final record = candidate.record;
+      if (candidate.kind == SyncChangeKind.delete) {
+        final previous = current == null ? null : _readJournalRecord(current);
+        if (current == null || current.state == SyncRecordState.deleted) {
+          continue;
+        }
+        if (current.hasConflicts || previous?.canonical != record.canonical) {
+          throw const SyncJournalException(
+            'A paired device changed this note. Review its newer version before staging removal.',
+          );
+        }
+        updates.add((key: key, kind: SyncChangeKind.delete, fields: const {}));
+        continue;
+      }
       if (current != null) {
         final previous = _readJournalRecord(current);
         if (current.state != SyncRecordState.active ||
@@ -168,8 +214,18 @@ final class WorkspaceManualSyncProjector
           );
         }
         if (previous.canonical == record.canonical) continue;
+        if (!_authoredHere(current, plan.session.device.fingerprint) &&
+            plan.bases[_baseKey(key)] != digestText(previous.canonical)) {
+          throw const SyncJournalException(
+            'Review the newer paired version before staging this device’s changes.',
+          );
+        }
       }
-      updates.add((key: key, fields: record.journalFields));
+      updates.add((
+        key: key,
+        kind: SyncChangeKind.patch,
+        fields: record.journalFields,
+      ));
     }
     if (updates.isEmpty) {
       await verifyWorkspace();
@@ -187,12 +243,16 @@ final class WorkspaceManualSyncProjector
 
 typedef _IncomingPlan = ({
   ManualSyncWorkspace session,
+  _ProjectionOwner owner,
+  DateTime reviewedAt,
   WorkspaceRevision base,
   Map<SyncRecordKey, _ProjectionRow> operations,
 });
 typedef _OutgoingPlan = ({
   ManualSyncWorkspace session,
-  Map<SyncRecordKey, WorkspaceSyncRecord> records,
+  Map<SyncRecordKey, ({WorkspaceSyncRecord record, SyncChangeKind kind})>
+  records,
+  Map<String, String> bases,
 });
 
 Future<void> _verifyJournal(ManualSyncWorkspace sync, int expected) async {

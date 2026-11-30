@@ -669,5 +669,6 @@ String _projectionLabel(ManualSyncProjectionAction action) => switch (action) {
   ManualSyncProjectionAction.add => 'Add to workspace',
   ManualSyncProjectionAction.update => 'Update in workspace',
   ManualSyncProjectionAction.remove => 'Remove from workspace',
+  ManualSyncProjectionAction.acknowledge => 'Confirm the matching version',
   ManualSyncProjectionAction.resolveConflict => 'Resolution required',
 };
