@@ -278,12 +278,15 @@ class _ManualPairingPageState extends State<ManualPairingPage> {
               detail: [
                 SelectableText(
                   manualFingerprint(review.peer.fingerprint),
+                  semanticsLabel:
+                      'Peer fingerprint ${manualFingerprint(review.peer.fingerprint)}',
                   style: contentMetadataStyle,
                 ),
                 if (comparison != null) ...[
                   const SizedBox(height: 12),
                   SelectableText(
                     comparison,
+                    semanticsLabel: 'Comparison code $comparison',
                     style: const TextStyle(
                       color: ink,
                       fontSize: 31,
@@ -307,6 +310,8 @@ class _ManualPairingPageState extends State<ManualPairingPage> {
               detail: [
                 SelectableText(
                   manualFingerprint(offer.summary.sender.fingerprint),
+                  semanticsLabel:
+                      'Inviting device fingerprint ${manualFingerprint(offer.summary.sender.fingerprint)}',
                   style: contentMetadataStyle,
                 ),
               ],

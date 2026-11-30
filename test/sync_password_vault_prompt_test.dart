@@ -69,7 +69,11 @@ void main() {
       expect(find.text('Protect sync'), findsOneWidget);
       final passphrase = find.widgetWithText(TextField, 'Passphrase');
       final repeat = find.widgetWithText(TextField, 'Repeat passphrase');
-      expect(tester.widget<TextField>(passphrase).obscureText, isTrue);
+      for (final field in [passphrase, repeat].map(tester.widget<TextField>)) {
+        expect(field.obscureText, isTrue);
+        expect(field.autofillHints, isNull);
+        expect(field.enableIMEPersonalizedLearning, isFalse);
+      }
       await tester.tap(find.byTooltip('Show passphrase'));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(passphrase).obscureText, isFalse);
@@ -102,11 +106,11 @@ void main() {
   testWidgets('cancelling setup leaves the vault absent', (tester) async {
     final results = <SyncPasswordVault?>[];
     await open(tester, results, forSetup: true);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Passphrase'),
-      _passphrase,
-    );
+    final field = find.widgetWithText(TextField, 'Passphrase');
+    final controller = tester.widget<TextField>(field).controller!;
+    await tester.enterText(field, _passphrase);
     await tester.tap(find.text('Cancel'));
+    expect(controller.text, isEmpty);
     await tester.pumpAndSettle();
     expect(results, [null]);
     expect(File(path).existsSync(), isFalse);

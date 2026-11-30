@@ -220,6 +220,7 @@ class _TokenDialogState extends State<_TokenDialog> {
           TextField(
             controller: _token,
             autofocus: true,
+            autofillHints: null,
             autocorrect: false,
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,

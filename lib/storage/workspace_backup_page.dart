@@ -777,6 +777,11 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
   var _includeMedia = false;
   String? _error;
 
+  void _clearPassphrases() {
+    _passphrase.clear();
+    _confirm.clear();
+  }
+
   void _submit() {
     final phrase = _passphrase.text;
     final error = phrase.isEmpty
@@ -803,75 +808,86 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.export ? 'Protect your backup' : 'Unlock backup'),
-    scrollable: true,
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (widget.export) ...[
-          const Text('Keep this passphrase somewhere you can retrieve it.'),
-          const SizedBox(height: 13),
-        ],
-        TextField(
-          controller: _passphrase,
-          autofocus: true,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          textInputAction: widget.export
-              ? TextInputAction.next
-              : TextInputAction.done,
-          decoration: const InputDecoration(labelText: 'Passphrase'),
-          onSubmitted: (_) {
-            if (widget.export) {
-              _confirmationFocus.requestFocus();
-            } else {
-              _submit();
-            }
-          },
-        ),
-        if (widget.export)
+  Widget build(BuildContext context) => PopScope<_BackupPassphrase>(
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) _clearPassphrases();
+    },
+    child: AlertDialog(
+      title: Text(widget.export ? 'Protect your backup' : 'Unlock backup'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.export) ...[
+            const Text('Keep this passphrase somewhere you can retrieve it.'),
+            const SizedBox(height: 13),
+          ],
           TextField(
-            controller: _confirm,
-            focusNode: _confirmationFocus,
+            controller: _passphrase,
+            autofocus: true,
             obscureText: true,
+            autofillHints: null,
+            keyboardType: TextInputType.visiblePassword,
             autocorrect: false,
             enableSuggestions: false,
-            textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(labelText: 'Repeat passphrase'),
-            onSubmitted: (_) => _submit(),
+            enableIMEPersonalizedLearning: false,
+            textInputAction: widget.export
+                ? TextInputAction.next
+                : TextInputAction.done,
+            decoration: const InputDecoration(labelText: 'Passphrase'),
+            onSubmitted: (_) {
+              if (widget.export) {
+                _confirmationFocus.requestFocus();
+              } else {
+                _submit();
+              }
+            },
           ),
-        if (widget.export && widget.allowMedia)
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _includeMedia,
-            title: const Text('Include voice recordings and meal photos'),
-            onChanged: (enabled) => setState(() => _includeMedia = enabled!),
-          ),
-        if (_error case final error?) ...[
-          const SizedBox(height: 8),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              error,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          if (widget.export)
+            TextField(
+              controller: _confirm,
+              focusNode: _confirmationFocus,
+              obscureText: true,
+              autofillHints: null,
+              keyboardType: TextInputType.visiblePassword,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(labelText: 'Repeat passphrase'),
+              onSubmitted: (_) => _submit(),
             ),
-          ),
+          if (widget.export && widget.allowMedia)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _includeMedia,
+              title: const Text('Include voice recordings and meal photos'),
+              onChanged: (enabled) => setState(() => _includeMedia = enabled!),
+            ),
+          if (_error case final error?) ...[
+            const SizedBox(height: 8),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ],
         ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(widget.export ? 'Continue' : 'Open'),
+        ),
       ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: _submit,
-        child: Text(widget.export ? 'Continue' : 'Open'),
-      ),
-    ],
   );
 }
 

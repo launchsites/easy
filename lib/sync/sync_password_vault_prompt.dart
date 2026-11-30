@@ -36,6 +36,11 @@ class _SyncPasswordPromptState extends State<_SyncPasswordPrompt> {
   bool _opening = false;
   bool _showPassphrase = false;
 
+  void _clearPassphrases() {
+    _passphrase.clear();
+    _repeat.clear();
+  }
+
   @override
   void dispose() {
     _passphrase.dispose();
@@ -71,8 +76,7 @@ class _SyncPasswordPromptState extends State<_SyncPasswordPrompt> {
         await vault.close();
         return;
       }
-      _passphrase.clear();
-      _repeat.clear();
+      _clearPassphrases();
       Navigator.of(context).pop(vault);
     } on SyncVaultException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -96,8 +100,11 @@ class _SyncPasswordPromptState extends State<_SyncPasswordPrompt> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) => PopScope<SyncPasswordVault>(
     canPop: !_opening,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) _clearPassphrases();
+    },
     child: AlertDialog(
       scrollable: true,
       title: Text(widget.forSetup ? 'Protect sync' : 'Unlock sync'),
@@ -117,6 +124,8 @@ class _SyncPasswordPromptState extends State<_SyncPasswordPrompt> {
             controller: _passphrase,
             focusNode: _passphraseFocus,
             obscureText: !_showPassphrase,
+            autofillHints: null,
+            keyboardType: TextInputType.visiblePassword,
             autocorrect: false,
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,
@@ -151,6 +160,8 @@ class _SyncPasswordPromptState extends State<_SyncPasswordPrompt> {
               focusNode: _repeatFocus,
               controller: _repeat,
               obscureText: !_showPassphrase,
+              autofillHints: null,
+              keyboardType: TextInputType.visiblePassword,
               autocorrect: false,
               enableSuggestions: false,
               enableIMEPersonalizedLearning: false,

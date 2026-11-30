@@ -160,18 +160,25 @@ void main() {
       expect(find.text('Protect your backup'), findsOneWidget);
       final fields = find.byType(TextField);
       expect(fields, findsNWidgets(2));
-      expect(
-        tester
-            .widgetList<TextField>(fields)
-            .every((field) => field.obscureText),
-        isTrue,
-      );
+      final controllers = [
+        for (final field in tester.widgetList<TextField>(fields))
+          field.controller!,
+      ];
+      for (final field in tester.widgetList<TextField>(fields)) {
+        expect(field.obscureText, isTrue);
+        expect(field.autofillHints, isNull);
+        expect(field.enableIMEPersonalizedLearning, isFalse);
+      }
       await tester.enterText(fields.at(0), 'first synthetic phrase');
       await tester.enterText(fields.at(1), 'different phrase');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.text('Enter the same passphrase again.'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
+      expect(
+        controllers.map((controller) => controller.text),
+        everyElement(isEmpty),
+      );
       await tester.pumpAndSettle();
       expect(exports, 0);
       expect(find.text('Protect your backup'), findsNothing);
