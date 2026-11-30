@@ -42,7 +42,7 @@ The **Local** route accepts literal `127.0.0.1` and `[::1]` HTTP addresses. Easy
 
 In capture review, enter a short synthetic item and choose **Review with AI**. **Confirm local requests** shows the fields being sent before dispatch. **Include optional context** separately allows fields such as custom category labels and eligible timing history.
 
-**Structured capture replies** requests JSON Schema from compatible local servers such as the pinned llama.cpp build. Existing Local settings leave this option off. It narrows capture replies to the offered fields, and Easy still asks you to review the result and confirm each suggested change. Turn the option off if your server rejects the format.
+**Structured replies** requests JSON Schema for capture and subtasks from compatible local servers such as the pinned llama.cpp build. It is off by default. The schema narrows replies to the offered fields, and Easy still asks you to review the result and confirm each suggested change. Turn the option off if your server rejects the format.
 
 Local requests use the model server's memory and CPU. **Suggest durations** enables estimate review. **Use spare capacity** opts into preparing estimates while the workspace is open and idle. **Group estimates while active** spaces local attempts at least 20 minutes apart, up to six a day. Easy cancels active local inference when the app backgrounds. An automatic duration estimate can retry once after a transient connection failure or an HTTP 503 response. The delay is at least 30 minutes, and the retry uses the usual foreground cadence and daily limit. Stop the separate server with `Ctrl+C` to reclaim its memory.
 
@@ -57,6 +57,8 @@ The supplied Qwen checkpoint accepts text. Meal photo suggestions require a sepa
 ## Offline voice on desktop
 
 Open **Settings → Voice transcription** and select the extracted `whisper-cli` executable and a Whisper GGML `.bin` model. Easy checks the paths and model header when saving and launches the executable when you choose to transcribe a recording. Keep the libraries next to the executable in the extracted runtime. Transcription puts editable text in the capture for review. [Verified runtime and model files](local-inference-benchmark.md#offline-speech-pilot)
+
+On Linux, Easy caps Whisper worker threads at the process's available CPUs, up to four. [Native adapter timings](local-inference-benchmark.md#linux-transcription-adapter-and-cpu-affinity)
 
 ## Optional cloud transcription
 

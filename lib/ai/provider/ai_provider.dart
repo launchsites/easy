@@ -165,6 +165,7 @@ class AiProviderClient {
       config,
       aiTaskBreakdownInstructions,
       input.fields,
+      responseFormat: config.captureJsonSchema ? input.responseFormat : null,
     );
     return bytes.length <= _maxRequestBytes &&
         bytes.length <= config.maxInputTokens;
@@ -370,6 +371,7 @@ class AiProviderClient {
     instructions: aiTaskBreakdownInstructions,
     payload: () => input.fields,
     parse: input.validate,
+    responseFormat: config.captureJsonSchema ? input.responseFormat : null,
   );
 
   Future<AiProviderResult<String>> transcribe({
@@ -399,6 +401,7 @@ class AiProviderClient {
     required Map<String, Object?> Function() payload,
     required T? Function(String content) parse,
     bool isCapture = false,
+    Map<String, Object?>? responseFormat,
     AiVisionImage? image,
     int imageInputTokenCeiling = 0,
     ({AiPaidVoiceConfig config, AiVoiceRecording recording})? voice,
@@ -472,10 +475,17 @@ class AiProviderClient {
           instructions,
           fields,
           isCapture: isCapture,
+          responseFormat: responseFormat,
         );
         bytes = image == null
             ? text
-            : _requestBytes(config, instructions, fields, image: image);
+            : _requestBytes(
+                config,
+                instructions,
+                fields,
+                image: image,
+                responseFormat: responseFormat,
+              );
         textBytes = text.length;
       } catch (_) {
         return stopBeforeDispatch(AiProviderFailure.invalidRequest);
@@ -725,6 +735,7 @@ List<int> _requestBytes(
   Map<String, Object?> payload, {
   AiVisionImage? image,
   bool isCapture = false,
+  Map<String, Object?>? responseFormat,
 }) => utf8.encode(
   jsonEncode({
     'model': config.model,
@@ -745,7 +756,9 @@ List<int> _requestBytes(
     ],
     'stream': false,
     config.tokenLimitProperty: config.maxOutputTokens,
-    if (isCapture && config.captureJsonSchema)
+    if (responseFormat != null)
+      'response_format': responseFormat
+    else if (isCapture && config.captureJsonSchema)
       'response_format': captureJsonSchemaResponseFormat(payload)
     else if (config.jsonObjectMode)
       'response_format': {'type': 'json_object'},

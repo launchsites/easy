@@ -44,8 +44,8 @@ class AiProviderConfig {
   final bool allowEstimates;
   final bool jsonObjectMode;
 
-  /// Requests a strict, capture-specific response schema from a compatible
-  /// loopback runtime. Replies still pass the normal capture validator.
+  /// Requests operation-specific response schemas from a compatible loopback
+  /// runtime. Replies still pass Easy's validators.
   final bool captureJsonSchema;
   final AiTokenLimitField tokenLimitField;
 

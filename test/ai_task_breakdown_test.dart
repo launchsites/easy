@@ -222,6 +222,18 @@ void main() {
     },
   );
 
+  test(
+    'plain loopback stays available without the structured setting',
+    () async {
+      final fixture = _AiFixture(AiRuntimeHost.native);
+      final runtime = await fixture.open(
+        const AiRuntimeSettings(route: AiRoute.local, localModel: 'local-test'),
+      );
+      expect((await fixture.run(runtime)).status, AiRunStatus.ready);
+      expect(fixture.calls, hasLength(1));
+    },
+  );
+
   testWidgets(
     'a compact review keeps typed and suggested steps editable and unchecked',
     (tester) async {
@@ -361,12 +373,26 @@ class _AiFixture {
         expect(request.followRedirects, isFalse);
         if (settings.route == AiRoute.local) {
           expect(request.headers.containsKey('authorization'), isFalse);
-          expect(wire.containsKey('response_format'), isFalse);
+          if (settings.localCaptureJsonSchema) {
+            final format = wire['response_format'] as Map;
+            expect(format['type'], 'json_schema');
+            final schema = (format['json_schema'] as Map)['schema'] as Map;
+            expect(schema['required'], ['requestId', 'steps']);
+            expect(schema['additionalProperties'], isFalse);
+            final properties = schema['properties'] as Map;
+            expect(properties['requestId'], {
+              'enum': [fields['requestId']],
+            });
+            expect((properties['steps'] as Map)['maxItems'], 6);
+          } else {
+            expect(wire.containsKey('response_format'), isFalse);
+          }
         } else {
           expect(
             request.headers['authorization'],
             'Bearer synthetic-fixture-key',
           );
+          expect(wire['response_format'], {'type': 'json_object'});
           expect(stored!.value, contains('"state":"reserved"'));
         }
         expect(fields.containsKey('timezone'), isFalse);

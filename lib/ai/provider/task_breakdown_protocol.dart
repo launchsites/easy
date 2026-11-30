@@ -35,6 +35,32 @@ final class AiTaskBreakdownInput {
     'notes': ?reviewedNotes,
   };
 
+  Map<String, Object?> get responseFormat => {
+    'type': 'json_schema',
+    'json_schema': {
+      'name': 'task_breakdown',
+      'strict': true,
+      'schema': {
+        'type': 'object',
+        'additionalProperties': false,
+        'required': ['requestId', 'steps'],
+        'properties': {
+          'requestId': {
+            'enum': [requestId],
+          },
+          'steps': {
+            'type': 'array',
+            'maxItems': maxBreakdownModelSteps,
+            'items': {
+              'type': 'string',
+              'maxLength': maxBreakdownModelStepLength,
+            },
+          },
+        },
+      },
+    },
+  };
+
   List<String>? validate(String content) {
     if (content.length > 8192) return null;
     final Object? response;

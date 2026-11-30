@@ -675,9 +675,9 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _localCaptureJsonSchema,
-            title: const Text('Structured capture replies'),
+            title: const Text('Structured replies'),
             subtitle: const Text(
-              'Use with local servers that support JSON Schema',
+              'Use JSON Schema for capture and subtasks on compatible servers',
             ),
             onChanged: (value) =>
                 setState(() => _localCaptureJsonSchema = value),
