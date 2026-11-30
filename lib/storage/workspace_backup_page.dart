@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart' show XFile;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../ui_theme.dart';
 import 'attachment_store.dart';
+import 'browser_storage_persistence_panel.dart';
 import 'encrypted_backup.dart';
 import 'media_backup.dart';
 import 'workspace_history_page.dart';
@@ -553,6 +555,12 @@ class _WorkspaceBackupPageState extends State<WorkspaceBackupPage> {
                         ],
                       ),
                     ),
+                    if (kIsWeb) ...[
+                      const SizedBox(height: 16),
+                      _BackupCard(
+                        child: BrowserStoragePersistencePanel(enabled: enabled),
+                      ),
+                    ],
                     if (activity != null && !_promptOpen) ...[
                       const SizedBox(height: 14),
                       Semantics(

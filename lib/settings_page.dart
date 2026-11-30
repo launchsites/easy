@@ -78,6 +78,7 @@ class SettingsPage extends StatelessWidget {
                           ],
                           Expanded(
                             child: Semantics(
+                              container: true,
                               header: true,
                               child: Text(
                                 'Settings',
@@ -135,6 +136,7 @@ class _SettingsGroup extends StatelessWidget {
         Padding(
           padding: const EdgeInsetsDirectional.only(start: 2, bottom: 10),
           child: Semantics(
+            container: true,
             header: true,
             child: Text(
               section.title,

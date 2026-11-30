@@ -5,6 +5,55 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  for (final size in [const Size(320, 568), const Size(1440, 900)]) {
+    testWidgets(
+      'a single settings action stays separate from its heading at ${size.width}px',
+      (tester) async {
+        _viewport(tester, size);
+        final semantics = tester.ensureSemantics();
+        var opened = 0;
+        try {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: SettingsPage(
+                sections: [
+                  SettingsSection(
+                    title: 'Data',
+                    items: [
+                      SettingsItem(
+                        icon: Icons.archive_outlined,
+                        title: 'Backups',
+                        subtitle: 'Export or preview a workspace backup',
+                        onTap: () => opened++,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+
+          final section = tester.getSemantics(find.text('Data'));
+          final action = tester.getSemantics(find.text('Backups'));
+          expect(section.id, isNot(action.id));
+          expect(section.label, 'Data');
+          expect(section.flagsCollection.isHeader, isTrue);
+          expect(action.label, contains('Backups'));
+          expect(action.flagsCollection.isHeader, isFalse);
+          expect(action.flagsCollection.isButton, isTrue);
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          expect(opened, 1);
+          tester.semantics.tap(find.semantics.byLabel(RegExp(r'^Backups')));
+          expect(opened, 2);
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+  }
+
   testWidgets('Settings opens an item and backs out of its route', (
     tester,
   ) async {
