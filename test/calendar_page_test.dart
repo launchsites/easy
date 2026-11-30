@@ -42,28 +42,34 @@ void main() {
     );
   }
 
-  for (final use24Hour in [false, true]) {
-    testWidgets('Mobile hour gutter preserves the $use24Hour 24-hour setting', (
-      tester,
-    ) async {
-      final date = DateTime(2026, 11, 24);
-      await _mountCalendar(
-        tester,
-        width: 320,
-        date: date,
-        events: [_event('Calendar appointment', date, 10, 15, 45)],
-        use24Hour: use24Hour,
-      );
+  for (final (width, use24Hour) in [
+    (320.0, false),
+    (320.0, true),
+    (1040.0, false),
+    (1040.0, true),
+  ]) {
+    testWidgets(
+      'Hour gutter at $width preserves the $use24Hour 24-hour setting',
+      (tester) async {
+        final date = DateTime(2026, 11, 24);
+        await _mountCalendar(
+          tester,
+          width: width,
+          date: date,
+          events: [_event('Calendar appointment', date, 10, 15, 45)],
+          use24Hour: use24Hour,
+        );
 
-      await tester.pumpAndSettle();
+        await tester.pumpAndSettle();
 
-      final label = find.text(use24Hour ? '10:00' : '10 AM').first;
-      expect(label, findsOneWidget);
-      final clockText = tester.widget<Text>(label);
-      expect(clockText.overflow, TextOverflow.clip);
-      expect(clockText.semanticsLabel, use24Hour ? '10:00' : '10:00 AM');
-      expect(tester.takeException(), isNull);
-    });
+        final label = find.text(use24Hour ? '10:00' : '10 AM').first;
+        expect(label, findsOneWidget);
+        final clockText = tester.widget<Text>(label);
+        expect(clockText.overflow, TextOverflow.clip);
+        expect(clockText.semanticsLabel, use24Hour ? '10:00' : '10:00 AM');
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('Mobile day swipes keep the visible clock time', (tester) async {
@@ -507,7 +513,9 @@ void main() {
       events: [repeated, second, across, prior, current],
     );
     await tester.pumpAndSettle();
-    expect(find.text('1:00 AM'), findsOneWidget);
+    final tick = find.text('1 AM');
+    expect(tick, findsOneWidget);
+    expect(tester.widget<Text>(tick).semanticsLabel, '1:00 AM');
     expect(
       tester.widget<Tooltip>(_card(across.title)).message,
       'Across the fold, 1:55 AM UTC−04:00 – 1:54 AM UTC−05:00',

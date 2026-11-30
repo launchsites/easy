@@ -4915,9 +4915,15 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     );
     return mobile
         ? workspaceView
-        : AnnotatedRegion<SystemUiOverlayStyle>(
-            value: _systemBars(darkBackground: true),
-            child: workspaceView,
+        : Theme(
+            data: Theme.of(context).copyWith(
+              snackBarTheme: Theme.of(context).snackBarTheme
+                  .copyWith(behavior: SnackBarBehavior.floating, width: 440),
+            ),
+            child: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: _systemBars(darkBackground: true),
+              child: workspaceView,
+            ),
           );
   }
 }

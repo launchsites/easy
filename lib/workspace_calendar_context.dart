@@ -56,16 +56,19 @@ class _CalendarDayTasksState extends State<_CalendarDayTasks> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: const Text('Day plan', style: sectionHeadingStyle),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(date, style: contentMetadataStyle),
-                  ],
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  label: 'Day plan, $date',
+                  excludeSemantics: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Day plan', style: sectionHeadingStyle),
+                      const SizedBox(height: 4),
+                      Text(date, style: contentMetadataStyle),
+                    ],
+                  ),
                 ),
               ),
               IconButton(

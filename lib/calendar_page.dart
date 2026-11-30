@@ -262,7 +262,7 @@ class _CalendarPageState extends State<CalendarPage> {
     );
     final heading = Semantics(
       container: !mobile,
-      header: true,
+      header: mobile,
       button: true,
       label: spokenDate,
       hint: week == null ? 'Choose a date' : '$title. Choose a date.',
@@ -513,12 +513,7 @@ class _CalendarPageState extends State<CalendarPage> {
                           left: 0,
                           right: 8,
                           top: ruler.offset(mark.minute) + 5,
-                          child: _timelineTick(
-                            context,
-                            colors,
-                            mark,
-                            compact: !multiDay,
-                          ),
+                          child: _timelineTick(context, colors, mark),
                         ),
                     ],
                   ),
@@ -758,6 +753,10 @@ class _CalendarPageState extends State<CalendarPage> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final showTime = constraints.maxHeight >= twoLineHeight;
+                final wrapTitle =
+                    compact &&
+                    constraints.maxHeight >=
+                        7 + (scaledLines + scaler.scale(titleSize)) * 1.2;
                 final showMarker = compact && constraints.maxWidth >= 17;
                 final text = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -769,7 +768,7 @@ class _CalendarPageState extends State<CalendarPage> {
                     Flexible(
                       child: Text(
                         event.title,
-                        maxLines: 1,
+                        maxLines: wrapTitle ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: titleStyle,
                       ),
@@ -1241,24 +1240,19 @@ String _time(BuildContext context, TimeOfDay time) =>
 Widget _timelineTick(
   BuildContext context,
   _CalendarColors colors,
-  _TimelineMark mark, {
-  required bool compact,
-}) {
+  _TimelineMark mark,
+) {
   final fullTime = _time(context, mark.time);
-  final visibleTime = compact
-      ? _mobileAxisTime(context, mark.time, fullTime)
-      : fullTime;
+  final visibleTime = _axisTime(context, mark.time, fullTime);
   final repeated = mark.repeatedAt;
   return Text(
     repeated == null ? visibleTime : '$visibleTime\n${repeated.timeZoneName}',
     semanticsLabel: repeated == null
-        ? compact
-              ? fullTime
-              : null
+        ? fullTime
         : '$fullTime, ${_utcOffset(repeated.timeZoneOffset)}',
     textAlign: TextAlign.right,
     maxLines: repeated == null ? null : 2,
-    overflow: compact ? TextOverflow.clip : TextOverflow.ellipsis,
+    overflow: TextOverflow.clip,
     style: TextStyle(
       color: colors.muted,
       fontSize: 11,
@@ -1267,7 +1261,7 @@ Widget _timelineTick(
   );
 }
 
-String _mobileAxisTime(BuildContext context, TimeOfDay time, String fullTime) {
+String _axisTime(BuildContext context, TimeOfDay time, String fullTime) {
   if (time.minute != 0 || MediaQuery.alwaysUse24HourFormatOf(context)) {
     return fullTime;
   }
