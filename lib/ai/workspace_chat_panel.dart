@@ -440,10 +440,8 @@ class _WorkspaceChatPanelState extends State<WorkspaceChatPanel> {
                       alignment: AlignmentDirectional.centerStart,
                       child: widget.onIncludeTodayChanged == null
                           ? const SizedBox.shrink()
-                          : Tooltip(
-                              excludeFromSemantics: true,
-                              message:
-                                  'Share today’s tasks and calendar with AI',
+                          : Semantics(
+                              hint: 'Share today’s tasks and calendar with AI',
                               child: FilterChip(
                                 selected: widget.includeToday,
                                 label: const Text(
