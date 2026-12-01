@@ -5,7 +5,10 @@ import '../../ui_theme.dart';
 import '../manual_sync_contracts.dart';
 import '../manual_sync_workspace.dart';
 import '../sync_folder_exchange.dart';
+import '../sync_mailbox_exchange.dart';
 import 'manual_sync_ui.dart';
+import 'paired_sync_exchange.dart';
+import 'sync_mailbox_prompt.dart';
 import 'sync_wire.dart' show maxLocalSyncBatchChanges;
 import 'workspace_sync_record.dart';
 
@@ -33,6 +36,7 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
   ({String message, bool error})? _feedback;
   String? _folderPath;
   SyncFolderExchange? _folder;
+  ({Uri address, SyncMailboxExchange exchange})? _mailbox;
   SyncRevocationPreview? _pendingCleanup;
   var _busy = false;
   var _revoked = false;
@@ -146,7 +150,28 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
     });
   });
 
-  Future<void> _sendToFolder(SyncFolderExchange exchange) => _run(() async {
+  Future<void> _chooseMailbox() => _run(() async {
+    final configuration = await chooseSyncMailbox(
+      context,
+      currentAddress: _mailbox?.address,
+    );
+    if (configuration == null || !mounted) return;
+    setState(() {
+      _mailbox = (
+        address: configuration.endpoint,
+        exchange: SyncMailboxExchange(
+          workspace: widget.workspace,
+          peerId: widget.peerId,
+          configuration: configuration,
+        ),
+      );
+    });
+  });
+
+  Future<void> _sendExchange(
+    PairedSyncExchange exchange,
+    String destination,
+  ) => _run(() async {
     final bundle = await exchange.send();
     if (bundle == null) {
       _inform('No more changes to send to this device.');
@@ -154,25 +179,30 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
       _inform('The current bundle is still waiting for the paired device.');
     } else {
       _inform(
-        '${_changes(bundle.changeCount)} saved in the exchange folder.'
+        '${_changes(bundle.changeCount)} saved in $destination.'
         '${bundle.hasMore ? ' Send again after the other device reviews it.' : ''}',
       );
     }
   });
 
-  Future<void> _readFolder(SyncFolderExchange exchange) => _run(() async {
+  Future<void> _openExchange(
+    PairedSyncExchange exchange, {
+    required String destination,
+    required String finishLabel,
+  }) => _run(() async {
     final preview = await exchange.reviewIncoming();
     if (!mounted) return;
     if (preview == null) {
-      _inform('This device has no bundle in the exchange folder.');
+      _inform('This device has no bundle in $destination.');
       return;
     }
-    await _showBundle(preview, exchange: exchange);
+    await _showBundle(preview, exchange: exchange, finishLabel: finishLabel);
   });
 
   Future<void> _showBundle(
     SyncImportPreview preview, {
-    SyncFolderExchange? exchange,
+    PairedSyncExchange? exchange,
+    String finishLabel = 'Done',
   }) async {
     final imported = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -180,6 +210,7 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
           workspace: widget.workspace,
           preview: preview,
           projector: widget.projector,
+          finishLabel: finishLabel,
           acknowledge: exchange == null
               ? null
               : (committed) => exchange.acknowledge(preview, committed),
@@ -204,6 +235,7 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
     if (!mounted) return;
     setState(() {
       _revoked = true;
+      _mailbox = null;
       _pendingCleanup = result.credentialRemoved ? null : reviewed;
     });
     _inform(
@@ -315,13 +347,20 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
                           FilledButton(
                             onPressed: _busy
                                 ? null
-                                : () => _sendToFolder(exchange),
+                                : () => _sendExchange(
+                                    exchange,
+                                    'the exchange folder',
+                                  ),
                             child: const Text('Send to folder'),
                           ),
                           OutlinedButton(
                             onPressed: _busy
                                 ? null
-                                : () => _readFolder(exchange),
+                                : () => _openExchange(
+                                    exchange,
+                                    destination: 'the exchange folder',
+                                    finishLabel: 'Finish folder review',
+                                  ),
                             child: const Text('Open from folder'),
                           ),
                         ],
@@ -331,6 +370,71 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
                             _folder == null ? 'Choose folder' : 'Change folder',
                           ),
                         ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (widget.host.allowHttpsMailbox) ...[
+              const SizedBox(height: 16),
+              ManualSyncSurface(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('HTTPS mailbox', style: sectionHeadingStyle),
+                    const SizedBox(height: 6),
+                    if (_mailbox case final mailbox?)
+                      Tooltip(
+                        message: mailbox.address.toString(),
+                        child: Text(
+                          mailbox.address.toString(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: contentMetadataStyle,
+                        ),
+                      )
+                    else
+                      const Text(
+                        'Use a private server you or your operator runs.',
+                        style: contentMetadataStyle,
+                      ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (_mailbox case final mailbox?) ...[
+                          FilledButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _sendExchange(
+                                    mailbox.exchange,
+                                    'the HTTPS mailbox',
+                                  ),
+                            child: const Text('Send to mailbox'),
+                          ),
+                          OutlinedButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _openExchange(
+                                    mailbox.exchange,
+                                    destination: 'the HTTPS mailbox',
+                                    finishLabel: 'Finish mailbox review',
+                                  ),
+                            child: const Text('Open from mailbox'),
+                          ),
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() => _mailbox = null),
+                            child: const Text('Disconnect mailbox'),
+                          ),
+                        ] else
+                          TextButton(
+                            onPressed: _busy ? null : _chooseMailbox,
+                            child: const Text('Choose mailbox'),
+                          ),
                       ],
                     ),
                   ],
@@ -371,12 +475,14 @@ class _BundleReview extends StatefulWidget {
     required this.preview,
     required this.projector,
     this.acknowledge,
+    required this.finishLabel,
   });
 
   final ManualSyncWorkspace workspace;
   final SyncImportPreview preview;
   final ManualSyncProjector? projector;
   final Future<void> Function(SyncJournalStatus)? acknowledge;
+  final String finishLabel;
 
   @override
   State<_BundleReview> createState() => _BundleReviewState();
@@ -569,13 +675,7 @@ class _BundleReviewState extends State<_BundleReview> {
                         : committed
                         ? () => _run(_finishCommitted)
                         : () => Navigator.of(context).pop(false),
-                    child: Text(
-                      committed
-                          ? widget.acknowledge == null
-                                ? 'Done'
-                                : 'Finish folder review'
-                          : 'Cancel',
-                    ),
+                    child: Text(committed ? widget.finishLabel : 'Cancel'),
                   ),
                 ],
               ),

@@ -1,16 +1,8 @@
 import 'dart:typed_data';
 
-import 'sync_security.dart';
+import 'paired_sync_transport.dart';
 
-enum SyncFolderPacket {
-  bundle('easysync', SyncEnvelopeCodec.maximumBytes),
-  progress('easysync-progress', 8192);
-
-  const SyncFolderPacket(this.extension, this.maximumBytes);
-
-  final String extension;
-  final int maximumBytes;
-}
+typedef SyncFolderPacket = SyncExchangePacketKind;
 
 typedef SyncFolderSlot = ({String name, SyncFolderPacket kind});
 

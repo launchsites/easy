@@ -38,6 +38,12 @@ The exchange writes encrypted bundles and progress receipts. It stages each file
 
 Use **Settings → Manual sync** to protect this browser's keys, pair a device and open or download encrypted change files. Browser and native pairing use the same tokens and bundle format. As with native transfer, saving a reviewed bundle updates the journal, and applying selected records updates the workspace separately. Concurrent tabs can review the same revision. If another tab saves first, reopen the review before applying it.
 
+## Exchange through a private HTTPS mailbox
+
+On desktop, open an already paired device and tap **Choose mailbox**. Enter the server address and the token issued for this side of the pairing. **Send to mailbox** and **Open from mailbox** contact your server from the open screen. They use the same encrypted bundles, review steps and progress receipts as folder exchange. The current bundle remains pending until an authenticated recipient receipt covers it. A lost upload response can be checked against the exact stored bytes before retrying. Folder and file transfer remain available during an outage.
+
+The companion stores bounded encrypted artifacts and token hashes in SQLite. Its setup binds to loopback by default for an operator-managed HTTPS proxy. The protected vault and journal remain with each installation. [Companion setup and recovery](../service/sync_mailbox/README.md)
+
 ## Validation
 
 ```sh
@@ -46,7 +52,9 @@ flutter test test/sync_pairing_test.dart test/manual_sync_workspace_test.dart \
   test/sync_password_vault_test.dart test/sync_password_vault_prompt_test.dart \
   test/sync_journal_test.dart test/workspace_sync_test.dart test/sync_folder_exchange_test.dart
 
+flutter test test/sync_mailbox_test.dart
 flutter test --platform chrome test/manual_sync_browser_test.dart
+python -m unittest discover -s service/sync_mailbox -v
 ```
 
 The tests exercise the code exchange, stale and competing approvals, locked-vault recovery, revoke-before-cleanup, ciphertext transfer and directional progress between synthetic native stores, and passphrase file reopening and corruption checks. They also cover phase-by-phase selection, linked records and protected deletions, retry after intervening edits, exact recovery in SQLite and the preference store, and release of the SQLite journal lock after a failed workspace commit. The paired-device and staging widgets run at 320 pixels with 135% text scaling. The system vault adapter is exercised through the plugin's test backend. Platform keychains and in-person token scanning need separate real-device validation.

@@ -5,6 +5,13 @@ extension _WorkspaceManualSyncActions on _WorkspaceState {
     final store = _store;
     if (store == null || _manualSyncOpen) return;
     _manualSyncOpen = true;
+    final nativeDesktop =
+        !kIsWeb &&
+        const {
+          TargetPlatform.linux,
+          TargetPlatform.macOS,
+          TargetPlatform.windows,
+        }.contains(defaultTargetPlatform);
     final protectedByPassphrase =
         kIsWeb || defaultTargetPlatform == TargetPlatform.linux;
     final installation = protectedByPassphrase
@@ -33,19 +40,12 @@ extension _WorkspaceManualSyncActions on _WorkspaceState {
                   (await Clipboard.getData(Clipboard.kTextPlain))?.text,
               pickBundle: () => _pickFileBytes(SyncEnvelopeCodec.maximumBytes),
               saveBundle: _saveSyncBundle,
-              pickSharedFolder: switch ((kIsWeb, defaultTargetPlatform)) {
-                (true, _) => null,
-                (
-                  false,
-                  TargetPlatform.linux ||
-                      TargetPlatform.macOS ||
-                      TargetPlatform.windows,
-                ) =>
-                  () => getDirectoryPath(
-                    confirmButtonText: 'Choose exchange folder',
-                  ),
-                _ => null,
-              },
+              pickSharedFolder: nativeDesktop
+                  ? () => getDirectoryPath(
+                      confirmButtonText: 'Choose exchange folder',
+                    )
+                  : null,
+              allowHttpsMailbox: nativeDesktop,
             ),
             projector: WorkspaceManualSyncProjector(
               store: store,

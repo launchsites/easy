@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:easy/storage/workspace_store.dart';
@@ -380,6 +381,67 @@ void main() {
       expect(await tester.runAsync(() => folder.list().length), 2);
       expect(await tester.runAsync(outgoing.send), isNull);
       expect(projection.applied, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'mailbox setup validates locally and keeps the token scoped to the screen',
+    (tester) async {
+      final local = (await tester.runAsync(() async {
+        final inviter = await workspace('mailbox-local');
+        final responder = await workspace(
+          'mailbox-peer',
+          workspaceId: inviter.workspaceId,
+        );
+        await makePair(inviter, responder);
+        return inviter;
+      }))!;
+      await screen(
+        tester,
+        ManualSyncPageHost(
+          openConfigured: () async => local,
+          enable: (_) => throw StateError('The device is already paired.'),
+          copyToken: (_) async {},
+          pasteToken: () async => null,
+          pickBundle: () async => null,
+          saveBundle: (_, _) async {},
+          allowHttpsMailbox: true,
+        ),
+      );
+      await _tap(tester, 'Paired device');
+      expect(find.text('Send to mailbox'), findsNothing);
+      await _tap(tester, 'Choose mailbox');
+      final address = find.widgetWithText(TextField, 'HTTPS address');
+      final accessToken = find.widgetWithText(TextField, 'Access token');
+      final tokenField = tester.widget<TextField>(accessToken);
+      expect(tokenField.obscureText, isTrue);
+      expect(tokenField.autofillHints, isNull);
+      await tester.enterText(address, 'http://mailbox.example.test');
+      await tester.enterText(
+        accessToken,
+        base64Url.encode(List.filled(32, 42)).replaceAll('=', ''),
+      );
+      await _tap(tester, 'Use mailbox');
+      expect(
+        find.text('Enter the HTTPS address of your mailbox.'),
+        findsOneWidget,
+      );
+      await tester.enterText(address, 'https://mailbox.example.test');
+      await _tap(tester, 'Use mailbox');
+      await _waitFor(tester, find.text('Send to mailbox'));
+      expect(find.text('Open from mailbox'), findsOneWidget);
+      expect(
+        find.widgetWithText(Tooltip, 'https://mailbox.example.test'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('The mailbox could not complete this transfer.'),
+        findsNothing,
+      );
+      await _tap(tester, 'Disconnect mailbox');
+      expect(find.text('Send to mailbox'), findsNothing);
+      expect(find.text('Choose mailbox'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

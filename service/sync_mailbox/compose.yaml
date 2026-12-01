@@ -1,0 +1,12 @@
+services:
+  mailbox:
+    build: .
+    user: "${EASY_MAILBOX_UID:-1000}:${EASY_MAILBOX_GID:-1000}"
+    ports:
+      - "127.0.0.1:8783:8783"
+    volumes:
+      - "./data:/data"
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true

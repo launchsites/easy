@@ -14,6 +14,7 @@ final class ManualSyncPageHost {
     required this.pickBundle,
     required this.saveBundle,
     this.pickSharedFolder,
+    this.allowHttpsMailbox = false,
   });
 
   final Future<ManualSyncWorkspace?> Function() openConfigured;
@@ -24,6 +25,7 @@ final class ManualSyncPageHost {
   final Future<Uint8List?> Function() pickBundle;
   final Future<void> Function(Uint8List bytes, String filename) saveBundle;
   final Future<String?> Function()? pickSharedFolder;
+  final bool allowHttpsMailbox;
 }
 
 final class ManualSyncTransferCancelled implements Exception {
