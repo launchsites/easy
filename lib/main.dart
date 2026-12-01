@@ -855,29 +855,30 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   Future<void> _editOccurrence(CalendarEvent record) async {
     final row = _findOccurrence(record);
     if (row == null) return;
+    if (!_isCurrentEventSeries(row.series)) {
+      _inform('This repeating event changed. Open it again to review.');
+      return;
+    }
+    final original = _storedEventSeries(_data.sections)
+        .where((value) => value is Map && value['id'] == row.series.id)
+        .firstOrNull;
+    if (original == null) return;
+    final originalSeriesJson = jsonEncode(original);
     final scope = await showInternalOccurrenceScopeDialog(
       context,
       skipping: false,
     );
     if (!mounted || scope == null) return;
-    final edited = await _showEditor(
-      RecordEditor(date: record.start, kind: RecordKind.event, event: record),
+    await _showEditor(
+      RecordEditor(
+        date: record.start,
+        kind: RecordKind.event,
+        event: record,
+        saveCalendarEdit: (draft, _) =>
+            _saveReviewedOccurrence(row, originalSeriesJson, scope, draft),
+      ),
+      allowImplicitDismissal: false,
     );
-    if (!mounted ||
-        edited is! CalendarEvent ||
-        !_eventSeries.contains(row.series)) {
-      return;
-    }
-    try {
-      final changed = row.series.edit(
-        row.occurrence,
-        scope: scope,
-        event: adaptSeriesDraft(edited, original: row),
-      );
-      await _saveEventSeries(_upsert(_eventSeries, changed, (item) => item.id));
-    } catch (_) {
-      if (mounted) _inform('This repeating event could not be updated.');
-    }
   }
 
   Future<void> _skipOccurrence(CalendarEvent record) async {

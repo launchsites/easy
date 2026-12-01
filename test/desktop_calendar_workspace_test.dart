@@ -1,4 +1,6 @@
 import 'package:easy/calendar_page.dart';
+import 'package:easy/calendar_sources/internal_recurrence.dart';
+import 'package:easy/calendar_sources/internal_workspace_feed.dart';
 import 'package:easy/main.dart';
 import 'package:easy/quick_capture.dart';
 import 'package:easy/record_editor.dart';
@@ -267,6 +269,142 @@ void main() {
       });
     },
   );
+
+  testWidgets('a recurring edit survives an unrelated newer workspace save', (
+    tester,
+  ) async {
+    final anchor = _savedFixture();
+    final repeat = InternalRecurringEvent(
+      id: anchor.id,
+      event: adaptSeriesDraft(anchor),
+      rule: InternalRecurrenceRule(
+        frequency: InternalRecurrenceFrequency.weekly,
+      ),
+    );
+    final (store, day) = await _openCalendar(
+      tester,
+      events: [anchor],
+      recurringEvents: [repeat],
+    );
+    final before = await store.read();
+    final occurrence = await _openRepeatingEventEditor(
+      tester,
+      repeat,
+      day,
+      'This occurrence',
+    );
+    final editor = find.byType(RecordEditor);
+    expect(editor, findsOneWidget);
+    await tester.enterText(
+      find.descendant(of: editor, matching: find.byType(TextFormField)).first,
+      'New title for this occurrence',
+    );
+
+    final concurrent = WorkspaceData.decode(before.snapshot.workspaceJson)
+        .withSection('independentlySavedSection', {'value': 'Keep this value'});
+    await store.save(
+      WorkspaceMutation.workspace(concurrent.encode()),
+      expectedRevision: before.revision,
+    );
+
+    await tester.tap(find.text('Save changes').hitTestable());
+    await tester.pumpAndSettle();
+    final after = await store.read();
+    expect(after.revision, before.revision + 2);
+    expect(editor, findsNothing);
+    final data = WorkspaceData.decode(after.snapshot.workspaceJson);
+    expect(data.sections['independentlySavedSection'], {
+      'value': 'Keep this value',
+    });
+    expect(workspaceEventJson(data.events.single), workspaceEventJson(anchor));
+    final saved = readInternalSeries(data.sections['recurringEvents']).single;
+    expect(saved.event.toJson(), repeat.event.toJson());
+    final edited = saved
+        .occurrences(
+          windowStart: day,
+          windowEnd: DateUtils.addDaysToDate(day, 1),
+        )
+        .single;
+    expect(edited.id, occurrence.id);
+    expect(edited.event.toJson(), {
+      ...repeat.event.toJson(),
+      'title': 'New title for this occurrence',
+    });
+  });
+
+  testWidgets('a newer series keeps a broader recurring event draft open', (
+    tester,
+  ) async {
+    final anchor = _savedFixture();
+    final repeat = InternalRecurringEvent(
+      id: anchor.id,
+      event: adaptSeriesDraft(anchor),
+      rule: InternalRecurrenceRule(
+        frequency: InternalRecurrenceFrequency.weekly,
+      ),
+    );
+    final (store, day) = await _openCalendar(
+      tester,
+      events: [anchor],
+      recurringEvents: [repeat],
+    );
+    final before = await store.read();
+    await _openRepeatingEventEditor(
+      tester,
+      repeat,
+      day,
+      'This and following occurrences',
+    );
+    final editor = find.byType(RecordEditor);
+    final title = find
+        .descendant(of: editor, matching: find.byType(TextFormField))
+        .first;
+    await tester.enterText(title, 'Keep this future draft');
+
+    final savedOccurrence = repeat
+        .occurrences(
+          windowStart: day,
+          windowEnd: DateUtils.addDaysToDate(day, 1),
+        )
+        .single;
+    final newerSeries = repeat.skip(
+      savedOccurrence,
+      scope: InternalOccurrenceScope.one,
+    );
+    final concurrent = WorkspaceData.decode(before.snapshot.workspaceJson)
+        .withSection('recurringEvents', [newerSeries.toJson()]);
+    final newer = await store.save(
+      WorkspaceMutation.workspace(concurrent.encode()),
+      expectedRevision: before.revision,
+    );
+
+    await tester.tap(find.text('Save changes').hitTestable());
+    await tester.pumpAndSettle();
+    expect(editor, findsOneWidget);
+    expect(
+      tester.widget<TextFormField>(title).controller!.text,
+      'Keep this future draft',
+    );
+    expect(
+      find.bySemanticsLabel(
+        'This repeating event changed since you opened it. Your edits are still here.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Retry save').hitTestable());
+    await tester.pumpAndSettle();
+    final after = await store.read();
+    expect(after.revision, newer.revision);
+    expect(after.snapshot.workspaceJson, newer.snapshot.workspaceJson);
+    expect(editor, findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Discard event edits?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing').hitTestable());
+    await tester.pumpAndSettle();
+    expect(editor, findsOneWidget);
+  });
 }
 
 DateTime _otherDayInWeek(DateTime day) => DateUtils.addDaysToDate(
@@ -302,9 +440,44 @@ Future<void> _reviewSavedMove(
   expect(find.byType(RecordEditor), findsOneWidget);
 }
 
+Future<CalendarEvent> _openRepeatingEventEditor(
+  WidgetTester tester,
+  InternalRecurringEvent repeat,
+  DateTime day,
+  String scope,
+) async {
+  CalendarEvent? occurrence;
+  await tester.runAsync(() async {
+    for (var attempt = 0; attempt < 50 && occurrence == null; attempt++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await tester.pump();
+      final calendar = tester.widget<CalendarPage>(find.byType(CalendarPage));
+      occurrence = calendar.events.where((event) {
+        return event.recurringSeriesId == repeat.id &&
+            DateUtils.isSameDay(event.start, day);
+      }).firstOrNull;
+    }
+  });
+  expect(occurrence, isNotNull);
+  final card = find.descendant(
+    of: find.byType(CalendarPage),
+    matching: find.text(repeat.event.title),
+  );
+  await tester.ensureVisible(card);
+  await tester.tap(card);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Edit').hitTestable());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(scope).hitTestable());
+  await tester.pumpAndSettle();
+  expect(find.byType(RecordEditor), findsOneWidget);
+  return occurrence!;
+}
+
 Future<(WorkspaceStore, DateTime)> _openCalendar(
   WidgetTester tester, {
   List<CalendarEvent> events = const [],
+  List<InternalRecurringEvent> recurringEvents = const [],
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1440, 900);
@@ -314,7 +487,17 @@ Future<(WorkspaceStore, DateTime)> _openCalendar(
   SharedPreferencesAsyncPlatform.instance =
       InMemorySharedPreferencesAsync.empty();
   addTearDown(() => SharedPreferencesAsyncPlatform.instance = platform);
-  final fixture = WorkspaceData(events: events, tasks: [], notes: []);
+  final fixture = WorkspaceData(
+    events: events,
+    tasks: [],
+    notes: [],
+    sections: {
+      if (recurringEvents.isNotEmpty)
+        'recurringEvents': recurringEvents
+            .map((value) => value.toJson())
+            .toList(),
+    },
+  );
   late WorkspaceStore store;
   await tester.pumpWidget(
     EasyApp(

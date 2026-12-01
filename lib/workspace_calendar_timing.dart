@@ -1,6 +1,125 @@
 part of 'main.dart';
 
 extension _WorkspaceCalendarTiming on _WorkspaceState {
+  List<Object?> _storedEventSeries(Map<String, Object?> document) =>
+      document[_recurringEventsKey] as List<Object?>? ?? const [];
+
+  bool _isCurrentEventSeries(InternalRecurringEvent series) {
+    final current = _eventSeries
+        .where((item) => item.id == series.id)
+        .firstOrNull;
+    // Native occurrence expansion returns a copy from another isolate.
+    return current != null &&
+        current.revision == series.revision &&
+        jsonEncode(current.toJson()) == jsonEncode(series.toJson());
+  }
+
+  Future<CalendarEditResult> _saveReviewedOccurrence(
+    InternalWorkspaceEvent row,
+    String originalSeriesJson,
+    InternalOccurrenceScope scope,
+    CalendarEvent draft,
+  ) async {
+    if (_reviewSaving) await _pendingSave;
+    if (!mounted || _reviewSaving) {
+      return const CalendarEditResult.failed(
+        'Another change is being saved. Try again in a moment.',
+      );
+    }
+    _setWorkspaceState(() => _reviewSaving = true);
+    final operation = _pendingSave.then((_) async {
+      var written = false;
+      try {
+        if (!mounted || !_hasDurableLocalState) {
+          return const CalendarEditResult.failed(
+            'Another change in this window has not saved. Your edits are still here.',
+          );
+        }
+        final store = _store!;
+        for (var attempt = 0; attempt < 3; attempt++) {
+          final head = await store.read();
+          if (!mounted) {
+            return const CalendarEditResult.failed('The editor is closed.');
+          }
+          final localHead = head.revision == _persistedRevision;
+          final document =
+              jsonDecode(head.snapshot.workspaceJson) as Map<String, Object?>;
+          final entries = _storedEventSeries(document);
+          final index = entries.indexWhere(
+            (value) => value is Map && value['id'] == row.series.id,
+          );
+          // The chosen scope may affect more than the visible occurrence.
+          if (index == -1 || jsonEncode(entries[index]) != originalSeriesJson) {
+            if (!localHead) await _loadRevision(head);
+            return CalendarEditResult.failed(
+              index == -1
+                  ? 'This repeating event is no longer available. Your edits are still here.'
+                  : 'This repeating event changed since you opened it. Your edits are still here.',
+            );
+          }
+          final changed = row.series.edit(
+            row.occurrence,
+            scope: scope,
+            event: adaptSeriesDraft(draft, original: row),
+          );
+          final updatedEntries = List.of(entries);
+          updatedEntries[index] = {
+            ...entries[index] as Map<String, Object?>,
+            ...changed.toJson(),
+          };
+          document[_recurringEventsKey] = updatedEntries;
+          final WorkspaceRevision revision;
+          try {
+            revision = await store.save(
+              WorkspaceMutation.workspace(jsonEncode(document)),
+              expectedRevision: head.revision,
+            );
+          } on WorkspaceRevisionConflict {
+            continue;
+          }
+          written = true;
+          if (mounted && localHead) {
+            final updated = _data.withSection(
+              _recurringEventsKey,
+              updatedEntries,
+            );
+            _setWorkspaceState(() {
+              _persistedRevision = revision.revision;
+              _savedWorkspace = updated;
+              _assignData(updated);
+              _assignEventSeries(
+                _upsert(_eventSeries, changed, (item) => item.id),
+              );
+              if (_inspected is CalendarEvent) _inspected = null;
+            });
+            _refreshCalendarViews();
+            _queueReminderSync(updated);
+            _queueAutomationCalendarCheck();
+            _queueTodayFit();
+          } else if (mounted) {
+            await _loadRevision(revision);
+          }
+          return const CalendarEditResult.saved();
+        }
+        return const CalendarEditResult.failed(
+          'The workspace changed while saving. Try again.',
+        );
+      } on Object {
+        if (written) {
+          if (mounted) _inform('Event saved. Reopen Easy to refresh the view.');
+          return const CalendarEditResult.saved();
+        }
+        return const CalendarEditResult.failed(
+          'The repeating event could not be saved. Your edits are still here.',
+        );
+      } finally {
+        if (mounted) _setWorkspaceState(() => _reviewSaving = false);
+      }
+    });
+    _pendingSave = operation.then<void>((_) {}, onError: (Object _) {});
+    return operation;
+  }
+
   bool _isLocalCalendarEdit(CalendarEvent event) =>
       !event.isReadOnly &&
       event.plannedTaskId == null &&
