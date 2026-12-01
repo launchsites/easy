@@ -81,8 +81,9 @@ extension _WorkspaceMealPhotoRecovery on _WorkspaceState {
           try {
             await _loadRevision(saved);
           } on Object {
-            if (mounted)
+            if (mounted) {
               _inform('Meal saved. Reopen Easy to refresh the workspace.');
+            }
           }
         }
         return data;
