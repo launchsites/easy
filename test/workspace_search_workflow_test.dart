@@ -1,6 +1,8 @@
 import 'package:easy/activities/activities.dart';
+import 'package:easy/gym_session.dart';
 import 'package:easy/list_pages.dart';
 import 'package:easy/main.dart';
+import 'package:easy/nutrition/nutrition_model.dart';
 import 'package:easy/preferences/feature_preferences.dart';
 import 'package:easy/search/search.dart';
 import 'package:easy/storage/workspace_store.dart';
@@ -93,4 +95,115 @@ void main() {
       expect(find.byTooltip('Remove from favourites'), findsWidgets);
     },
   );
+
+  for (final enabled in [true, false]) {
+    testWidgets('search ${enabled ? 'opens' : 'hides'} meals and workouts', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final platform = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = platform);
+      final date = DateTime(2026, 11, 21, 18);
+      final workout = GymSession.loggedCapture(
+        at: date,
+        entry: GymLogEntry(id: 'row', title: 'Cable row', loggedAt: date),
+      );
+      final meal = NutritionMeal(
+        id: 'soup',
+        name: 'Weekend soup',
+        eatenAt: date,
+        portions: [
+          NutritionPortion(
+            food: NutritionFood(
+              id: 'lentils',
+              name: 'Cooked lentils',
+              referenceAmount: 100,
+              referenceUnit: NutritionUnit.grams,
+            ),
+            amount: 80,
+            unit: NutritionUnit.grams,
+          ),
+        ],
+      );
+      final fixture = WorkspaceData(
+        events: [],
+        tasks: [],
+        notes: [],
+        sections: {
+          'features': FeaturePreferences.preset(
+            enabled ? EasyPreset.complete : EasyPreset.minimal,
+          ).toJson(),
+          'nutrition': NutritionData(
+            meals: [
+              meal,
+              NutritionMeal(
+                id: 'draft',
+                name: 'Unfinished meal draft',
+                eatenAt: date,
+                draft: true,
+              ),
+            ],
+          ).toJson(),
+        },
+      );
+      await tester.pumpWidget(
+        EasyApp(
+          openStore: ({required preferences, required readLegacy}) =>
+              openPreferenceWorkspaceStore(
+                preferences: preferences,
+                readLegacy: () async => WorkspaceSnapshot(
+                  workspaceJson: fixture.encode(),
+                  gymSessionJson: [workout.encode()],
+                  workoutPlanJson: const [],
+                ),
+              ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> openSearch() async {
+        await tester.tap(find.text('Search workspace').first);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> query(String value) async {
+        await tester.enterText(find.byType(TextField), value);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+      }
+
+      await openSearch();
+      await query('type:meal unfinished');
+      expect(find.text('No matching records.'), findsOneWidget);
+      await query('type:workout body:cable');
+      if (enabled) {
+        await tester.tap(find.text('Freestyle'));
+        await tester.pumpAndSettle();
+        expect(find.text('Cable row'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await openSearch();
+      } else {
+        expect(find.text('No matching records.'), findsOneWidget);
+      }
+      await query('type:meal body:lentils');
+      if (enabled) {
+        await tester.tap(find.text('Weekend soup'));
+        await tester.pumpAndSettle();
+        expect(find.text('Edit meal'), findsOneWidget);
+        expect(find.text('Cooked lentils'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Weekend soup'), findsOneWidget);
+      } else {
+        expect(find.text('No matching records.'), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

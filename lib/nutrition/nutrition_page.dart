@@ -41,6 +41,7 @@ class NutritionPage extends StatefulWidget {
     required this.onChanged,
     this.recipes = const [],
     this.day,
+    this.initialMealId,
     this.clock,
     this.onAttachPhoto,
     this.onViewPhoto,
@@ -54,6 +55,7 @@ class NutritionPage extends StatefulWidget {
   final List<NutritionRecipe> recipes;
   final ValueChanged<NutritionData> onChanged;
   final DateTime? day;
+  final String? initialMealId;
   final DateTime Function()? clock;
   final Future<AttachmentRef?> Function()? onAttachPhoto;
   final Future<void> Function(AttachmentRef)? onViewPhoto;
@@ -76,8 +78,22 @@ class _NutritionPageState extends State<NutritionPage> {
   @override
   void initState() {
     super.initState();
-    _day = DateUtils.dateOnly((widget.day ?? _now).toLocal());
     _data = _widgetData();
+    final initialMeal = _data.meals
+        .where((meal) => meal.id == widget.initialMealId && !meal.draft)
+        .firstOrNull;
+    _day = DateUtils.dateOnly(
+      (initialMeal?.eatenAt ?? widget.day ?? _now).toLocal(),
+    );
+    if (initialMeal != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+        final current = _data.meals
+            .where((meal) => meal.id == initialMeal.id && !meal.draft)
+            .firstOrNull;
+        if (current != null) _editMeal(meal: current);
+      });
+    }
   }
 
   @override

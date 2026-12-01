@@ -12,7 +12,7 @@ The search index uses workspace records in memory. Index building and querying u
 
 ## Matching and coverage
 
-Search uses case-insensitive word prefixes across titles, bodies and categories. `title:`, `body:` and `category:` scope terms to fields. `type:task`, `type:event` and `type:note` filter by record type, as do the visible type chips. Double quotes group several terms under one field. Latin accents fold for matching, and East Asian scripts use character tokens. Titles and exact words receive ranking weight. Record date and key break ties consistently.
+Search uses case-insensitive word prefixes across titles, bodies and categories. `title:`, `body:` and `category:` scope terms to fields. `type:task`, `type:event`, `type:note`, `type:activity`, `type:workout` and `type:meal` filter by record type, as do the visible type chips. Finished workouts match exercise names, and saved meals match ingredient names. Completed records open in their own workout or meal view. Double quotes group several terms under one field. Latin accents fold for matching, and East Asian scripts use character tokens. Titles and exact words receive ranking weight. Record date and key break ties consistently.
 
 The index covers full supplied bodies. The first 12,000 UTF-16 code units can provide a contextual excerpt. Excerpt length is capped at 158 code units and search returns up to 100 results. A query considers up to 32 distinct field terms and inspects at most 128 vocabulary entries per prefix. Broad prefixes can be refined by typing another character.
 

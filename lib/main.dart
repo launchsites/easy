@@ -1910,7 +1910,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
   }
 
-  void _openNutrition({DateTime? day}) {
+  void _openNutrition({DateTime? day, String? initialMealId}) {
     if (!_allows(EasyFeature.nutrition)) return;
     final NutritionData nutrition;
     try {
@@ -1923,6 +1923,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       MaterialPageRoute(
         builder: (context) => NutritionPage(
           day: day,
+          initialMealId: initialMealId,
           foods: nutrition.foods,
           meals: nutrition.meals,
           recipes: nutrition.recipes,
@@ -2938,21 +2939,25 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         child: GymHistoryPage(
           sessions: _gymSessions ?? const [],
           bodyMeasurements: _gymHistoryMeasurements(),
-          onOpen: (session) => Navigator.of(routeContext).push<void>(
-            MaterialPageRoute(
-              builder: (_) => MobileModeFrame(
-                mode: 'gym',
-                child: GymSessionPage(
-                  session: session,
-                  onChanged: _saveGymSession,
-                ),
-              ),
-            ),
+          onOpen: (session) => _openGymHistorySession(
+            Navigator.of(routeContext),
+            session,
           ),
         ),
       ),
     ),
   );
+
+  void _openGymHistorySession(NavigatorState navigator, GymSession session) {
+    navigator.push<void>(
+      MaterialPageRoute(
+        builder: (_) => MobileModeFrame(
+          mode: 'gym',
+          child: GymSessionPage(session: session, onChanged: _saveGymSession),
+        ),
+      ),
+    );
+  }
 
   List<BodyMeasurement> _gymHistoryMeasurements() {
     if (!_allows(EasyFeature.health)) return const [];

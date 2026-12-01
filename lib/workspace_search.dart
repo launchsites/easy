@@ -59,6 +59,21 @@ extension _WorkspaceSearch on _WorkspaceState {
     return _searchActivities;
   }
 
+  Iterable<GymSession> _searchableWorkouts() => _allows(EasyFeature.workouts)
+      ? (_gymSessions ?? const <GymSession>[]).where(
+          (session) => session.finished,
+        )
+      : const [];
+
+  List<NutritionMeal> _searchableMeals() {
+    if (!_allows(EasyFeature.nutrition)) return const [];
+    try {
+      return _nutritionData().meals.where((meal) => !meal.draft).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<SearchIndex> _workspaceSearchIndex() {
     final tasks = _workspaceTasks;
     final catalog = _catalog;
@@ -75,6 +90,8 @@ extension _WorkspaceSearch on _WorkspaceState {
       _internalFeed.events,
       catalog,
       activities,
+      _gymSessions,
+      _data.sections[_nutritionKey],
     );
     if (_searchIndex case final existing?
         when revision == _searchIndexRevision) {
@@ -126,6 +143,29 @@ extension _WorkspaceSearch on _WorkspaceState {
           categoryName: categoryName(activity.category),
           date: activity.time,
         ),
+      for (final session in _searchableWorkouts())
+        SearchDocument(
+          key: SearchKey(
+            SearchRecordKind.workout,
+            session.startedAt.toUtc().toIso8601String(),
+          ),
+          title: session.workoutTitle,
+          body: {
+            for (final exercise in session.exercises) exercise.name,
+            for (final entry in session.entries) entry.title,
+          }.join('\n'),
+          date: session.startedAt,
+        ),
+      for (final meal in _searchableMeals())
+        SearchDocument(
+          key: SearchKey(SearchRecordKind.meal, meal.id),
+          title: meal.name,
+          body: meal.portions
+              .map((portion) => portion.food.name)
+              .toSet()
+              .join('\n'),
+          date: meal.eatenAt,
+        ),
     ];
     return _searchIndex = buildSearchIndex(documents);
   }
@@ -166,6 +206,27 @@ extension _WorkspaceSearch on _WorkspaceState {
   }
 
   Future<void> _openSearchResult(SearchKey key) async {
+    if (key.kind == SearchRecordKind.workout) {
+      final session = _searchableWorkouts()
+          .where(
+            (session) => session.startedAt.toUtc().toIso8601String() == key.id,
+          )
+          .firstOrNull;
+      if (session == null) {
+        _inform('This workout is no longer available.');
+      } else {
+        _openGymHistorySession(Navigator.of(context), session);
+      }
+      return;
+    }
+    if (key.kind == SearchRecordKind.meal) {
+      if (_searchableMeals().any((meal) => meal.id == key.id)) {
+        _openNutrition(initialMealId: key.id);
+      } else {
+        _inform('This meal is no longer available.');
+      }
+      return;
+    }
     if (key.kind == SearchRecordKind.activity) {
       if (_searchableActivities().any((activity) => activity.id == key.id)) {
         _openActivities(initialRecordId: key.id);
