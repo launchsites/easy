@@ -26,6 +26,12 @@ Import preview checks the workspace, sender, recipient, key, causal dependencies
 
 The supported records are standalone tasks, events and notes. Task dependencies and structured note links need their referenced records on the destination device or in the same selection. Recurring templates, mirrored or read-only calendar events, planner blocks, attachments, app settings, and records with unrecognized fields stay local. **Choose records** also offers removal of previously synced notes in Recently Deleted. The saved archive must match the version in the journal. Applying a received removal requires a matching local version and a review that preserves remaining references. Removed notes move to Recently Deleted on the receiving device, and competing versions stay in the journal for review.
 
+## Replace an unavailable installation
+
+If Easy detects a missing or damaged saved vault or journal, **Replace sync installation** asks you to confirm a new device fingerprint and empty journal. Your Easy workspace and any remaining files and keys from the previous installation stay on the device. The new journal starts sharing again after you pair devices and choose records to stage.
+
+On another device, use **Move to another sync workspace** and enter an invitation from the replacement. Compare the fingerprints and codes as you would when pairing for the first time. Moving keeps the device's workspace and prior sync files. Requests already sent and copies stored by other devices remain with those recipients.
+
 ## Exchange through a shared folder
 
 On desktop, open an already paired device in Manual sync and choose an existing folder that both devices can access. The folder selection lasts while that device's screen is open. Use **Choose records**, then **Send to folder** on the sender. On the recipient, tap **Open from folder** to review the encrypted bundle. Save the reviewed bundle to the journal, then apply your workspace selection or tap **Finish folder review** to finish with the journal copy. Each of those finishing actions writes an authenticated progress receipt for the sender.

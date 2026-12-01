@@ -18,7 +18,12 @@ const _vaultError = SyncVaultException(
   'The encrypted credential file could not be opened.',
 );
 const _vaultMissing = SyncVaultException(
-  'Restore the saved encrypted sync vault to unlock this device.',
+  'The saved encrypted sync vault is missing.',
+  replacementAvailable: true,
+);
+const _vaultDamaged = SyncVaultException(
+  'The saved encrypted sync vault is damaged.',
+  replacementAvailable: true,
 );
 
 Future<SyncPasswordVault> openPasswordVault({
@@ -140,10 +145,10 @@ final class _NativePasswordVault implements SyncPasswordVault {
       return {};
     }
     _requiresFile = true;
-    if (await _file.length() > _maxFileBytes) throw _vaultError;
+    if (await _file.length() > _maxFileBytes) throw _vaultDamaged;
     final bytes = BytesBuilder(copy: false);
     await for (final block in _file.openRead()) {
-      if (block.length > _maxFileBytes - bytes.length) throw _vaultError;
+      if (block.length > _maxFileBytes - bytes.length) throw _vaultDamaged;
       bytes.add(block);
     }
     final Uint8List plaintext;
@@ -153,6 +158,8 @@ final class _NativePasswordVault implements SyncPasswordVault {
       throw const SyncVaultException(
         'The passphrase could not unlock this credential file.',
       );
+    } on FormatException {
+      throw _vaultDamaged;
     }
     try {
       final object = syncDecodeJson(
@@ -163,7 +170,7 @@ final class _NativePasswordVault implements SyncPasswordVault {
       if (object is! Map<String, dynamic> ||
           object['format'] != _vaultFormat ||
           object['version'] != 1) {
-        throw _vaultError;
+        throw _vaultDamaged;
       }
       final entries = object['entries'];
       if (entries is! Map<String, dynamic> ||
@@ -173,9 +180,11 @@ final class _NativePasswordVault implements SyncPasswordVault {
                 !syncMatches(_referencePattern, entry.key) ||
                 !_validValue(entry.value),
           )) {
-        throw _vaultError;
+        throw _vaultDamaged;
       }
       return Map<String, String>.of(entries.cast<String, String>());
+    } on FormatException {
+      throw _vaultDamaged;
     } finally {
       plaintext.fillRange(0, plaintext.length, 0);
     }

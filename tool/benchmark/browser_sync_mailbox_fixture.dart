@@ -19,11 +19,20 @@ external _Options get _options;
 @JS('easyMailboxFixtureResult')
 external set _result(JSAny? value);
 
+@JS('easyReplacementReady')
+external set _replacementReady(JSBoolean value);
+
+@JS('easyReplacementGate')
+external JSPromise<JSAny?> get _replacementGate;
+
 extension type _Options._(JSObject _) implements JSObject {
   external String get endpoint;
   external String get senderToken;
   external String get recipientToken;
   external bool get deniedOrigin;
+  external String get workflow;
+  external String get workspaceId;
+  external String get fingerprint;
 }
 
 const _note = (kind: SyncRecordKind.note, id: 'tls-source-note');
@@ -41,12 +50,124 @@ const _outgoingProgress = (
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    final result = _options.deniedOrigin
-        ? await _verifyDeniedOrigin()
-        : await _verifyExchange();
+    final result = switch (_options.workflow) {
+      'seed' => await _seedReplacementFixture(),
+      'replace' => await _replaceFixture(),
+      'restart' => await _checkReplacementFixture(),
+      _ =>
+        _options.deniedOrigin
+            ? await _verifyDeniedOrigin()
+            : await _verifyExchange(),
+    };
     _result = result.jsify();
   } catch (error, stack) {
     _result = {'failure': '$error', 'stack': '$stack'}.jsify();
+  }
+}
+
+Future<Map<String, Object>> _seedReplacementFixture() async {
+  final installation = _installation('replacement');
+  final store = await _targetStore('replacement');
+  try {
+    await store.read();
+    final workspace = await installation.enable(null);
+    await workspace.writeLocalChange(
+      record: _note,
+      kind: SyncChangeKind.patch,
+      fields: {'title': _baseTitle},
+    );
+    return {
+      'workspaceId': workspace.workspaceId.value,
+      'fingerprint': workspace.device.fingerprint,
+    };
+  } finally {
+    await installation.close();
+    await store.close();
+  }
+}
+
+Future<Map<String, Object>> _replaceFixture() async {
+  final installation = _installation(
+    'replacement',
+    beforeReplacement: () async {
+      _replacementReady = true.toJS;
+      await _replacementGate.toDart;
+    },
+  );
+  try {
+    final original = (await installation.openConfigured())!;
+    final reviewed = await installation.reviewReplacement();
+    try {
+      final updated = await installation.replace(reviewed);
+      _require(
+        updated.workspaceId != original.workspaceId &&
+            updated.device.fingerprint != _options.fingerprint &&
+            (await updated.status()).changes == 0,
+        'Replacement authored old history.',
+      );
+      return {
+        'active': true,
+        'workspaceId': updated.workspaceId.value,
+        'fingerprint': updated.device.fingerprint,
+      };
+    } on SyncVaultException catch (error) {
+      _require(
+        error.message.contains('sync installation changed'),
+        'The contender failed before checking the shared activation pointer.',
+      );
+      try {
+        await original.writeLocalChange(
+          record: _note,
+          kind: SyncChangeKind.patch,
+          fields: {'title': 'Stale signature'},
+        );
+      } on SyncVaultException catch (stale) {
+        _require(
+          stale.message.contains('sync installation changed'),
+          'The contender did not lose old signing authority.',
+        );
+        return {'active': false, 'staleSigningDenied': true};
+      }
+      throw StateError('The stale tab signed after replacement.');
+    }
+  } finally {
+    await installation.close();
+  }
+}
+
+Future<Map<String, Object>> _checkReplacementFixture() async {
+  final installation = _installation('replacement');
+  final store = await _targetStore('replacement');
+  final vault = await openSyncPasswordVault(
+    passphrase: _password,
+    filePath: 'https-fixture.replacement',
+    createIfMissing: false,
+  );
+  final archive = await ManualSyncWorkspace.open(
+    credentials: SyncDeviceCredentials(vault),
+    workspaceId: SyncWorkspaceId(_options.workspaceId),
+    databasePath: 'https-fixture.replacement',
+  );
+  try {
+    final active = (await installation.openConfigured())!;
+    _require(
+      active.workspaceId != archive.workspaceId &&
+          (await active.status()).changes == 0 &&
+          archive.device.fingerprint == _options.fingerprint &&
+          (await archive.readRecord(_note))?.fields['title']?.single.value ==
+              _baseTitle &&
+          (await store.read()).snapshot.workspaceJson.contains(_privateTitle),
+      'The prior identity, journal or local workspace did not survive.',
+    );
+    return {
+      'restartKeptPreviousJournalAndWorkspace': true,
+      'fingerprint': active.device.fingerprint,
+    };
+  } finally {
+    await archive.close();
+    await vault.close();
+    await installation.close();
+    await store.close();
   }
 }
 
@@ -242,16 +363,21 @@ void _require(bool condition, String message) {
   if (!condition) throw StateError(message);
 }
 
-ManualSyncInstallation _installation(String profile) =>
-    ManualSyncInstallation.withPassphrase(
-      preferences: SharedPreferencesAsync(),
-      databasePath: 'https-fixture.$profile',
-      unlock: (setup) => openSyncPasswordVault(
-        passphrase: _password,
-        filePath: 'https-fixture.$profile',
-        createIfMissing: setup,
-      ),
+ManualSyncInstallation _installation(
+  String profile, {
+  Future<void> Function()? beforeReplacement,
+}) => ManualSyncInstallation.withPassphrase(
+  preferences: SharedPreferencesAsync(),
+  databasePath: 'https-fixture.$profile',
+  unlock: (setup, {filePath}) async {
+    if (setup && filePath != null) await beforeReplacement?.call();
+    return openSyncPasswordVault(
+      passphrase: _password,
+      filePath: filePath ?? 'https-fixture.$profile',
+      createIfMissing: setup,
     );
+  },
+);
 
 Future<WorkspaceHistoryStore> _targetStore(String profile) =>
     openIndexedDbWorkspaceStore(

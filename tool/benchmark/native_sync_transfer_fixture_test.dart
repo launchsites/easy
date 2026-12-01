@@ -32,9 +32,9 @@ void main() {
           final installation = ManualSyncInstallation.withPassphrase(
             preferences: SharedPreferencesAsync(),
             databasePath: '${syncFolder.path}/${id.value}.sqlite3',
-            unlock: (forSetup) => openSyncPasswordVault(
+            unlock: (forSetup, {filePath}) => openSyncPasswordVault(
               passphrase: 'Synthetic native setup test passphrase',
-              filePath: '${syncFolder.path}/credentials.easyvault',
+              filePath: filePath ?? '${syncFolder.path}/credentials.easyvault',
               createIfMissing: forSetup,
             ),
           );

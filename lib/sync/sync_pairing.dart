@@ -79,12 +79,14 @@ final class SyncPairingInvitation {
     this._now,
     this._proof,
     this._identity,
+    this._verifyAuthority,
   );
 
   static Future<SyncPairingInvitation> create({
     required SyncWorkspaceId workspaceId,
     required SyncDeviceIdentity identity,
     SyncPairingClock now = _utcNow,
+    Future<void> Function()? verifyAuthority,
   }) async {
     final exchange = await _ephemeralAlgorithm.newKeyPair();
     final secret = syncRandomBytes(_keyLength);
@@ -97,7 +99,15 @@ final class SyncPairingInvitation {
         secret: secret,
       );
       final proof = await identity.signPairingProof(offer.transcript);
-      return SyncPairingInvitation._(offer, exchange, now, proof, identity);
+      await verifyAuthority?.call();
+      return SyncPairingInvitation._(
+        offer,
+        exchange,
+        now,
+        proof,
+        identity,
+        verifyAuthority,
+      );
     } catch (_) {
       exchange.destroy();
       secret.fillRange(0, secret.length, 0);
@@ -110,6 +120,7 @@ final class SyncPairingInvitation {
   final SyncPairingClock _now;
   final Uint8List _proof;
   final SyncDeviceIdentity _identity;
+  final Future<void> Function()? _verifyAuthority;
   var _used = false;
 
   DateTime get expiresAt => _offer.expiresAt;
@@ -124,6 +135,7 @@ final class SyncPairingInvitation {
   }
 
   Future<SyncPairingReview> receiveResponse(String response) async {
+    await _verifyAuthority?.call();
     _ensureOpen();
     final parsed = _Response.read(response);
     if (parsed.offer != _offer.id ||
@@ -151,6 +163,7 @@ final class SyncPairingInvitation {
       );
       if (!await keys.matches('response', parsed.mac)) throw _invalidProof;
       if (!_now().isBefore(expiresAt)) throw _expired;
+      await _verifyAuthority?.call();
       final review = SyncPairingReview._(
         offer: _offer,
         peer: parsed.peer.identity,
@@ -158,6 +171,7 @@ final class SyncPairingInvitation {
         role: _Role.inviter,
         clock: _now,
         keys: keys,
+        verifyAuthority: _verifyAuthority,
       );
       keys = null;
       return review;
@@ -200,6 +214,7 @@ Future<SyncPairingResponse> respondToSyncPairingInvitation({
   required String invitation,
   required SyncDeviceIdentity identity,
   SyncPairingClock now = _utcNow,
+  Future<void> Function()? verifyAuthority,
 }) async {
   final offer = await _Offer.read(invitation, now);
   SimpleKeyPair? exchange;
@@ -222,6 +237,7 @@ Future<SyncPairingResponse> respondToSyncPairingInvitation({
       'mac': base64Url.encode((await keys.mac('response')).bytes),
     });
     if (!now().isBefore(offer.expiresAt)) throw _expired;
+    await verifyAuthority?.call();
     final review = SyncPairingReview._(
       offer: offer,
       peer: offer.peer.identity,
@@ -229,6 +245,7 @@ Future<SyncPairingResponse> respondToSyncPairingInvitation({
       role: _Role.responder,
       clock: now,
       keys: keys,
+      verifyAuthority: verifyAuthority,
     );
     keys = null;
     return SyncPairingResponse._(code, review);
@@ -250,6 +267,7 @@ final class SyncPairingReview {
     required this._role,
     required this._clock,
     required this._keys,
+    required this._verifyAuthority,
   }) : workspaceId = offer.workspace,
        expiresAt = offer.expiresAt,
        _offerId = offer.id;
@@ -263,6 +281,7 @@ final class SyncPairingReview {
   final _Role _role;
   final SyncPairingClock _clock;
   final _PairingKeys _keys;
+  final Future<void> Function()? _verifyAuthority;
   var _locallyApproved = false;
   var _done = false;
 
@@ -274,6 +293,7 @@ final class SyncPairingReview {
   /// The code read or shown by the other device confirms the human comparison.
   /// The returned receipt contains cryptographic proof of local approval.
   Future<String> confirmComparison(String otherDeviceCode) async {
+    await _verifyAuthority?.call();
     _ensureOpen();
     final canonical = otherDeviceCode.length <= 12
         ? otherDeviceCode.trim().toUpperCase().replaceAll('-', '')
@@ -290,12 +310,14 @@ final class SyncPairingReview {
     final mac = await _keys.mac('approve ${_role.name}');
     final fields = _approvalFields(_role, base64Url.encode(mac.bytes));
     final proof = await _identity.signPairingProof(_approvalTranscript(fields));
+    await _verifyAuthority?.call();
     _ensureOpen();
     _locallyApproved = true;
     return _encode({...fields, 'proof': base64Url.encode(proof)});
   }
 
   Future<PairedSyncDevice> finish(String otherDeviceApproval) async {
+    await _verifyAuthority?.call();
     _ensureOpen();
     if (!_locallyApproved) {
       throw const SyncPairingException(
@@ -319,6 +341,7 @@ final class SyncPairingReview {
         )) {
       throw _invalidProof;
     }
+    await _verifyAuthority?.call();
     _ensureOpen();
     final paired = PairedSyncDevice._(
       workspaceId,

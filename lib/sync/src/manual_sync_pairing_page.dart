@@ -179,6 +179,8 @@ class _ManualPairingPageState extends State<ManualPairingPage> {
   }
 
   Future<void> _copy(String Function() token) => _run(() async {
+    await _workspace!.verifyActiveInstallation();
+    if (!mounted) return;
     await widget.copyToken(token());
     _inform('Code copied. Share it with the other device.');
   });

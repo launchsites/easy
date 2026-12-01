@@ -17,10 +17,14 @@ extension _WorkspaceManualSyncActions on _WorkspaceState {
     final installation = protectedByPassphrase
         ? ManualSyncInstallation.withPassphrase(
             preferences: _legacyPreferences,
-            unlock: (forSetup) async {
+            unlock: (forSetup, {filePath}) async {
               await WidgetsBinding.instance.endOfFrame;
               if (!mounted) return null;
-              return showSyncPasswordVaultPrompt(context, forSetup: forSetup);
+              return showSyncPasswordVaultPrompt(
+                context,
+                forSetup: forSetup,
+                filePath: filePath,
+              );
             },
           )
         : ManualSyncInstallation(
@@ -34,6 +38,8 @@ extension _WorkspaceManualSyncActions on _WorkspaceState {
             host: ManualSyncPageHost(
               openConfigured: installation.openConfigured,
               enable: installation.enable,
+              reviewReplacement: installation.reviewReplacement,
+              replaceInstallation: installation.replace,
               copyToken: (token) =>
                   Clipboard.setData(ClipboardData(text: token)),
               pasteToken: () async =>

@@ -27,6 +27,8 @@ typedef _ConfiguredSync = ({
 class _ManualSyncPageState extends State<ManualSyncPage> {
   late Future<_ConfiguredSync?> _configured = _open();
   String? _error;
+  String? _notice;
+  Object? _setupFailure;
   var _working = false;
 
   Future<_ConfiguredSync?> _open() async {
@@ -40,6 +42,8 @@ class _ManualSyncPageState extends State<ManualSyncPage> {
     final next = _open();
     setState(() {
       _configured = next;
+      _setupFailure = null;
+      _error = null;
     });
   }
 
@@ -60,25 +64,101 @@ class _ManualSyncPageState extends State<ManualSyncPage> {
       // Closing the passphrase prompt leaves installation choices visible.
     } catch (error) {
       if (mounted) {
-        _error = manualSyncError(error, 'Manual sync could not be enabled.');
+        if (_canReplace(error)) {
+          _setupFailure = error;
+        } else {
+          _error = manualSyncError(error, 'Manual sync could not be enabled.');
+        }
       }
     } finally {
       if (mounted) setState(() => _working = false);
     }
   }
 
-  Future<void> _pair(ManualSyncWorkspace? workspace) async {
+  Future<void> _pair(
+    ManualSyncWorkspace? workspace, {
+    Future<ManualSyncWorkspace> Function(SyncWorkspaceId?)? enable,
+  }) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ManualPairingPage(
           workspace: workspace,
-          enable: widget.host.enable,
+          enable: enable ?? widget.host.enable,
           copyToken: widget.host.copyToken,
           pasteToken: widget.host.pasteToken,
         ),
       ),
     );
     if (mounted) _refresh();
+  }
+
+  bool get _hasReplacement =>
+      widget.host.reviewReplacement != null &&
+      widget.host.replaceInstallation != null;
+
+  bool _canReplace(Object? error) =>
+      _hasReplacement &&
+      switch (error) {
+        SyncVaultException(:final replacementAvailable) ||
+        SyncJournalException(
+          :final replacementAvailable,
+        ) => replacementAvailable,
+        _ => false,
+      };
+
+  Future<void> _replace({required bool move}) async {
+    setState(() {
+      _error = null;
+      _notice = null;
+      _working = true;
+    });
+    try {
+      final reviewed = await widget.host.reviewReplacement!();
+      if (!mounted ||
+          !await confirmManualSync(
+            context,
+            title: move
+                ? 'Move to another sync workspace?'
+                : 'Replace sync installation?',
+            explanation: move
+                ? 'Use an invitation from the new workspace. This device gets a new fingerprint and starts with no paired devices or staged changes. Your local workspace and previous sync files are kept.'
+                : 'Create a new fingerprint and an empty sync journal. Pair the devices you still use and review the records you want to share again. Your local workspace and previous sync files are kept.',
+            action: move ? 'Use an invitation' : 'Create replacement',
+          ) ||
+          !mounted) {
+        return;
+      }
+      if (move) {
+        await _pair(
+          null,
+          enable: (workspace) => widget.host.replaceInstallation!(
+            reviewed,
+            joinWorkspace: workspace!,
+          ),
+        );
+      } else {
+        final workspace = await widget.host.replaceInstallation!(reviewed);
+        final status = await workspace.status();
+        if (mounted) {
+          setState(() {
+            _setupFailure = null;
+            _notice = 'New sync installation ready. Pair the devices you want to connect.';
+            _configured = Future.value((workspace: workspace, status: status));
+          });
+        }
+      }
+    } on ManualSyncTransferCancelled {
+      // The setup prompt was dismissed before activating a replacement.
+    } catch (error) {
+      if (mounted) {
+        _error = manualSyncError(
+          error,
+          'The sync installation could not be replaced.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
   }
 
   Future<void> _device(ManualSyncWorkspace workspace, String peerId) async {
@@ -111,8 +191,9 @@ class _ManualSyncPageState extends State<ManualSyncPage> {
           );
         }
         final configured = snapshot.data;
-        if (snapshot.hasError) {
-          final locked = snapshot.error is ManualSyncTransferCancelled;
+        final failure = snapshot.error ?? _setupFailure;
+        if (failure != null) {
+          final locked = failure is ManualSyncTransferCancelled;
           return ListView(
             padding: manualSyncPadding,
             children: [
@@ -120,18 +201,29 @@ class _ManualSyncPageState extends State<ManualSyncPage> {
                 locked
                     ? 'The sync vault is locked.'
                     : manualSyncError(
-                        snapshot.error,
+                        failure,
                         'The configured sync workspace could not be opened.',
                       ),
                 error: !locked,
               ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: _refresh,
-                  child: Text(locked ? 'Unlock' : 'Try again'),
-                ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: _working ? null : _refresh,
+                    child: Text(locked ? 'Unlock' : 'Try again'),
+                  ),
+                  if (_canReplace(failure))
+                    OutlinedButton(
+                      onPressed: _working ? null : () => _replace(move: false),
+                      child: const Text('Replace sync installation'),
+                    ),
+                ],
               ),
+              if (_error case final error?)
+                ManualSyncFeedback(error, error: true),
             ],
           );
         }
@@ -168,6 +260,10 @@ class _ManualSyncPageState extends State<ManualSyncPage> {
                 ],
               ),
             ] else ...[
+              if (_notice case final notice?) ...[
+                ManualSyncFeedback(notice),
+                const SizedBox(height: 14),
+              ],
               ManualSyncSurface(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -185,7 +281,9 @@ class _ManualSyncPageState extends State<ManualSyncPage> {
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: FilledButton.icon(
-                  onPressed: () => _pair(configured.workspace),
+                  onPressed: _working
+                      ? null
+                      : () => _pair(configured.workspace),
                   icon: const Icon(Icons.add_rounded, size: 19),
                   label: const Text('Pair a device'),
                 ),
@@ -215,11 +313,21 @@ class _ManualSyncPageState extends State<ManualSyncPage> {
                       style: contentMetadataStyle,
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => _device(configured.workspace, peer),
+                    onTap: _working
+                        ? null
+                        : () => _device(configured.workspace, peer),
                   ),
                 ),
                 const SizedBox(height: 8),
               ],
+              if (_hasReplacement)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: _working ? null : () => _replace(move: true),
+                    child: const Text('Move to another sync workspace'),
+                  ),
+                ),
             ],
             if (_error case final error?) ...[
               const SizedBox(height: 10),

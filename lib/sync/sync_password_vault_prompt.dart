@@ -11,11 +11,15 @@ Future<SyncPasswordVault?> showSyncPasswordVaultPrompt(
   BuildContext context, {
   required bool forSetup,
   String? filePath,
-}) => showDialog<SyncPasswordVault>(
-  context: context,
-  barrierDismissible: false,
-  builder: (_) => _SyncPasswordPrompt(forSetup: forSetup, filePath: filePath),
-);
+}) async {
+  final result = await showDialog<Object>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _SyncPasswordPrompt(forSetup: forSetup, filePath: filePath),
+  );
+  if (result is SyncVaultException) throw result;
+  return result as SyncPasswordVault?;
+}
 
 class _SyncPasswordPrompt extends StatefulWidget {
   const _SyncPasswordPrompt({required this.forSetup, required this.filePath});
@@ -79,7 +83,12 @@ class _SyncPasswordPromptState extends State<_SyncPasswordPrompt> {
       _clearPassphrases();
       Navigator.of(context).pop(vault);
     } on SyncVaultException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted && !widget.forSetup && error.replacementAvailable) {
+        _clearPassphrases();
+        Navigator.of(context).pop<Object>(error);
+      } else if (mounted) {
+        setState(() => _error = error.message);
+      }
     } finally {
       if (mounted) {
         setState(() => _opening = false);
@@ -100,7 +109,7 @@ class _SyncPasswordPromptState extends State<_SyncPasswordPrompt> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope<SyncPasswordVault>(
+  Widget build(BuildContext context) => PopScope<Object>(
     canPop: !_opening,
     onPopInvokedWithResult: (didPop, _) {
       if (didPop) _clearPassphrases();

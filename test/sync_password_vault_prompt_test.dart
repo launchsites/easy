@@ -24,6 +24,7 @@ void main() {
     WidgetTester tester,
     List<SyncPasswordVault?> results, {
     required bool forSetup,
+    void Function(SyncVaultException)? unavailable,
     Size viewport = const Size(320, 620),
     double textScale = 1.35,
     TextDirection direction = TextDirection.ltr,
@@ -44,13 +45,20 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
-              onPressed: () async => results.add(
-                await showSyncPasswordVaultPrompt(
-                  context,
-                  forSetup: forSetup,
-                  filePath: path,
-                ),
-              ),
+              onPressed: () async {
+                try {
+                  results.add(
+                    await showSyncPasswordVaultPrompt(
+                      context,
+                      forSetup: forSetup,
+                      filePath: path,
+                    ),
+                  );
+                } on SyncVaultException catch (error) {
+                  if (unavailable == null) rethrow;
+                  unavailable(error);
+                }
+              },
               child: const Text('Open vault prompt'),
             ),
           ),
@@ -60,6 +68,24 @@ void main() {
     await tester.tap(find.text('Open vault prompt'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'a missing saved vault clears the password and returns recovery state',
+    (tester) async {
+      final results = <SyncPasswordVault?>[];
+      final errors = <SyncVaultException>[];
+      await open(tester, results, forSetup: false, unavailable: errors.add);
+      final field = find.widgetWithText(TextField, 'Passphrase');
+      await tester.enterText(field, _passphrase);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _waitFor(tester, () => errors.isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(errors.single.replacementAvailable, isTrue);
+      expect(results, isEmpty);
+      expect(field, findsNothing);
+      expect(File(path).existsSync(), isFalse);
+    },
+  );
 
   testWidgets(
     'setup confirms a masked passphrase with a compact keyboard layout',

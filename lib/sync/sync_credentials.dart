@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -54,9 +55,10 @@ final class SyncSystemSecretVault implements SyncSecretVault {
 }
 
 final class SyncVaultException implements Exception {
-  const SyncVaultException(this.message);
+  const SyncVaultException(this.message, {this.replacementAvailable = false});
 
   final String message;
+  final bool replacementAvailable;
   @override
   String toString() => message;
 }
@@ -67,6 +69,7 @@ const _unavailable = SyncVaultException(
 );
 const _invalidKey = SyncVaultException(
   'A saved sync credential has an invalid format.',
+  replacementAvailable: true,
 );
 Future<void>? _vaultQueue;
 
@@ -76,6 +79,10 @@ final class SyncDeviceCredentials {
   const SyncDeviceCredentials(this.vault);
 
   final SyncSecretVault vault;
+
+  /// Keep the existing system vault entries available to the old profile.
+  SyncDeviceCredentials scoped(SyncWorkspaceId generation) =>
+      SyncDeviceCredentials(_ScopedSyncVault(vault, generation));
 
   Future<SyncDeviceIdentity?> loadIdentity() => _serialize(() async {
     final bytes = await _read(_deviceReference);
@@ -214,6 +221,28 @@ final class SyncDeviceCredentials {
       );
     }
   }
+}
+
+final class _ScopedSyncVault implements SyncSecretVault {
+  const _ScopedSyncVault(this._vault, this._generation);
+
+  final SyncSecretVault _vault;
+  final SyncWorkspaceId _generation;
+
+  String _reference(String legacy) {
+    final digest = crypto.sha256.convert(utf8.encode(legacy));
+    return 'easy.sync.v1.profile.${_generation.value}.$digest';
+  }
+
+  @override
+  Future<String?> read(String reference) => _vault.read(_reference(reference));
+
+  @override
+  Future<void> write(String reference, String secret) =>
+      _vault.write(_reference(reference), secret);
+
+  @override
+  Future<void> delete(String reference) => _vault.delete(_reference(reference));
 }
 
 String _journalReference(SyncWorkspaceId workspace) =>

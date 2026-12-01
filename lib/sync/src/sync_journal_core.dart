@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:cryptography/cryptography.dart';
 
+import '../../storage/src/contracts.dart' show WorkspaceStoreException;
 import 'sync_change.dart';
 import 'sync_journal_storage.dart';
 import 'sync_journal_types.dart';
@@ -16,6 +17,7 @@ const _nonceBytes = 12;
 const _tagBytes = 16;
 const _corrupt = SyncJournalException(
   'The sync journal failed integrity checks.',
+  replacementAvailable: true,
 );
 
 final class SyncJournalCore implements SyncJournal {
@@ -466,6 +468,8 @@ final class SyncJournalCore implements SyncJournal {
         }
       }
       if (_bytes != head.bytes || !_equal(expectedHash, _hash)) throw _corrupt;
+    } on WorkspaceStoreException {
+      throw const SyncJournalException('The sync journal could not be read.');
     } catch (_) {
       _healthy = false;
       throw _corrupt;

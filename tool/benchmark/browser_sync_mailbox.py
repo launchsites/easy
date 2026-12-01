@@ -181,6 +181,7 @@ def verify_browser(browser, app, relay, sender, recipient, denied=False):
         "senderToken": sender,
         "recipientToken": recipient,
         "deniedOrigin": denied,
+        "workflow": "mailbox",
     }
     browser_context = browser.new_context(service_workers="block")
     browser_context.add_cookies([{
@@ -222,6 +223,55 @@ def verify_browser(browser, app, relay, sender, recipient, denied=False):
         return result
     finally:
         browser_context.close()
+
+
+def verify_replacement(browser, app):
+    """Run two independent Flutter runtimes on one browser installation."""
+    context = browser.new_context(service_workers="block")
+
+    def open_tab(workflow, previous=None):
+        page = context.new_page()
+        options = {"workflow": workflow, **(previous or {})}
+        page.add_init_script(
+            f"""window.easyMailboxFixture = {json.dumps(options)};
+            window.easyReplacementGate = new Promise(resolve => {{
+              window.easyReleaseReplacement = resolve;
+            }});"""
+        )
+        page.goto(f"{app}/mailbox-fixture.html", wait_until="domcontentloaded", timeout=45000)
+        return page
+
+    def result(page):
+        page.wait_for_function("window.easyMailboxFixtureResult", timeout=90000)
+        outcome = page.evaluate("window.easyMailboxFixtureResult")
+        assert not outcome.get("failure"), outcome
+        return outcome
+
+    try:
+        first = open_tab("seed")
+        previous = result(first)
+        first.close()
+        left = open_tab("replace", previous)
+        right = open_tab("replace", previous)
+        for page in [left, right]:
+            page.wait_for_function(
+                "window.easyReplacementReady || window.easyMailboxFixtureResult",
+                timeout=90000,
+            )
+            assert page.evaluate("window.easyReplacementReady") is True, result(page)
+        for page in [left, right]:
+            page.evaluate("window.easyReleaseReplacement()")
+        outcomes = [result(page) for page in [left, right]]
+        assert sum(outcome["active"] for outcome in outcomes) == 1, outcomes
+        assert any(outcome.get("staleSigningDenied") for outcome in outcomes), outcomes
+        winner = next(outcome for outcome in outcomes if outcome["active"])
+        left.close()
+        right.close()
+        restarted = result(open_tab("restart", previous))
+        assert restarted.pop("fingerprint") == winner["fingerprint"], restarted
+        return {"concurrentTabsChoseOneFreshIdentity": True, **restarted}
+    finally:
+        context.close()
 
 
 def main():
@@ -276,6 +326,7 @@ def main():
                         try:
                             result = verify_browser(browser, app, address, sender, recipient)
                             result.update(verify_browser(browser, other, address, sender, recipient, True))
+                            result.update(verify_replacement(browser, app))
                         finally:
                             browser.close()
                     denied_requests = [method for method, _, origin, _ in relay.requests

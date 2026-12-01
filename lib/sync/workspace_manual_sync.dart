@@ -84,6 +84,7 @@ final class WorkspaceManualSyncProjector
         !selected.every(plan.operations.containsKey)) {
       throw const SyncJournalException('Review the records to apply first.');
     }
+    await plan.session.verifyActiveInstallation();
     final keys = selected.toList()..sort(_recordOrder);
     final expected = plan.base.revision;
     final current = await _read();
@@ -107,9 +108,10 @@ final class WorkspaceManualSyncProjector
     );
     // The store recognizes an already published operation before its CAS.
     // That allows a retry after interruption to load the latest workspace.
-    final result = current.revision > expected
-        ? await publish()
-        : await plan.session.applyAtRevision(preview.syncRevision, publish);
+    final result = await plan.session.applyAtRevision(
+      current.revision > expected ? null : preview.syncRevision,
+      publish,
+    );
     await _onRestored?.call(result);
     return result;
   }

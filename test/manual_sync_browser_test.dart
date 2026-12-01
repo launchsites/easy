@@ -84,9 +84,9 @@ void main() {
     final installation = ManualSyncInstallation.withPassphrase(
       preferences: SharedPreferencesAsync(),
       databasePath: profile,
-      unlock: (forSetup) => openSyncPasswordVault(
+      unlock: (forSetup, {filePath}) => openSyncPasswordVault(
         passphrase: password,
-        filePath: profile,
+        filePath: filePath ?? profile,
         createIfMissing: forSetup,
       ),
     );

@@ -35,6 +35,7 @@ void main() {
   );
 
   File marker() => File('${temp.path}/installation.json');
+  File activePointer() => File('${temp.path}/active-profile.json');
 
   test(
     'opening Settings has no effects until explicit enable, then reuses keys',
@@ -281,17 +282,228 @@ void main() {
   );
 
   test(
+    'replacing a lost journal keeps the original keys and history',
+    () async {
+      const note = (kind: SyncRecordKind.note, id: 'before-replacement');
+      final initial = installation();
+      final old = await initial.enable(null);
+      final fingerprint = old.device.fingerprint;
+      final previousId = old.workspaceId;
+      await old.writeLocalChange(
+        record: note,
+        kind: SyncChangeKind.patch,
+        fields: {'title': 'Former epoch'},
+      );
+      await initial.close();
+      final priorKeys = Map.of(vault.values);
+      final legacy = await marker().readAsString();
+      final missing = File('${temp.path}/journal.sqlite3');
+      final retained = await missing.rename('${temp.path}/retained.sqlite3');
+      final previousJournal = await retained.readAsBytes();
+
+      final recovery = installation();
+      await expectLater(
+        recovery.openConfigured(),
+        throwsA(
+          isA<SyncJournalException>().having(
+            (error) => error.replacementAvailable,
+            'can replace',
+            true,
+          ),
+        ),
+      );
+      final reviewed = await recovery.reviewReplacement();
+      await expectLater(
+        recovery.replace(reviewed, joinWorkspace: previousId),
+        throwsA(isA<SyncPairedWorkspaceException>()),
+      );
+      final replacement = await recovery.replace(reviewed);
+      expect(replacement.device.fingerprint, isNot(fingerprint));
+      expect(replacement.workspaceId, isNot(previousId));
+      expect((await replacement.status()).revision, 0);
+      expect(await replacement.readRecord(note), isNull);
+      expect(await marker().readAsString(), legacy);
+      expect(await retained.readAsBytes(), previousJournal);
+      expect(await missing.exists(), isFalse);
+      for (final entry in priorKeys.entries) {
+        expect(vault.values[entry.key], entry.value);
+      }
+      final newId = replacement.workspaceId;
+      final newFingerprint = replacement.device.fingerprint;
+      await recovery.close();
+
+      final restarted = installation();
+      final reopened = (await restarted.openConfigured())!;
+      expect(reopened.workspaceId, newId);
+      expect(reopened.device.fingerprint, newFingerprint);
+      expect((await reopened.status()).changes, 0);
+      expect(await reopened.readRecord(note), isNull);
+      await restarted.close();
+    },
+  );
+
+  test(
+    'the active pointer is published after candidate data is saved',
+    () async {
+      final first = installation();
+      final original = await first.enable(null);
+      final fingerprint = original.device.fingerprint;
+      final previousId = original.workspaceId;
+      final firstMarker = await marker().readAsString();
+      final originalKeys = Map.of(vault.values);
+      final next = installation();
+      await next.openConfigured();
+      final reviewed = await next.reviewReplacement();
+      final path = Directory(activePointer().path);
+      vault.afterWrite = (reference) async {
+        if (reference.startsWith('easy.sync.v1.profile.')) await path.create();
+      };
+      await expectLater(
+        next.replace(reviewed),
+        throwsA(isA<SyncVaultException>()),
+      );
+      vault.afterWrite = null;
+      expect(await path.exists(), isTrue);
+      final profiles = Directory('${temp.path}/profiles');
+      expect(
+        await profiles
+            .list(recursive: true)
+            .any((entry) => entry.path.endsWith('.sqlite3')),
+        isTrue,
+      );
+      expect(await marker().readAsString(), firstMarker);
+      for (final entry in originalKeys.entries) {
+        expect(vault.values[entry.key], entry.value);
+      }
+      await path.delete();
+      await next.close();
+      await first.close();
+      final restart = installation();
+      final reopened = (await restart.openConfigured())!;
+      expect(reopened.workspaceId, previousId);
+      expect(reopened.device.fingerprint, fingerprint);
+      await restart.close();
+    },
+  );
+
+  test(
+    'a competing replacement invalidates old Settings and signing reviews',
+    () async {
+      const note = (kind: SyncRecordKind.note, id: 'stale-author');
+      final first = installation();
+      final second = installation();
+      final retainedRoute = installation();
+      final old = await first.enable(null);
+      final oldId = old.workspaceId;
+      final oldFingerprint = old.device.fingerprint;
+      await second.openConfigured();
+      final retained = (await retainedRoute.openConfigured())!;
+      final peer = await ManualSyncWorkspace.create(
+        credentials: SyncDeviceCredentials(_Vault()),
+        workspaceId: oldId,
+        databasePath: '${temp.path}/other-device.sqlite3',
+      );
+      addTearDown(peer.close);
+      final invite = await retained.createInvitation();
+      final response = await peer.respond(invite.code);
+      addTearDown(response.review.cancel);
+      final pairing = await invite.receiveResponse(response.code);
+      addTearDown(pairing.cancel);
+      final comparison = response.review.comparisonCode;
+      final one = await first.reviewReplacement();
+      final two = await second.reviewReplacement();
+      final newEpoch = SyncWorkspaceId.generate();
+      final contender = SyncWorkspaceId.generate();
+      final statuses = await Future.wait([
+        first
+            .replace(one, joinWorkspace: newEpoch)
+            .then<Object>(
+              (workspace) => workspace,
+              onError: (Object error) => error,
+            ),
+        second
+            .replace(two, joinWorkspace: contender)
+            .then<Object>(
+              (workspace) => workspace,
+              onError: (Object error) => error,
+            ),
+      ]);
+      final winner = statuses.whereType<ManualSyncWorkspace>().single;
+      expect(statuses.whereType<SyncVaultException>(), hasLength(1));
+      expect([newEpoch, contender], contains(winner.workspaceId));
+      expect(winner.device.fingerprint, isNot(oldFingerprint));
+      expect((await winner.status()).revision, 0);
+      await expectLater(retained.status(), throwsA(isA<SyncVaultException>()));
+      await expectLater(
+        retained.writeLocalChange(
+          record: note,
+          kind: SyncChangeKind.patch,
+          fields: {'title': 'Stale author'},
+        ),
+        throwsA(isA<SyncVaultException>()),
+      );
+      await expectLater(
+        pairing.confirmComparison(comparison),
+        throwsA(isA<SyncVaultException>()),
+      );
+      await retainedRoute.close();
+      await first.close();
+      await second.close();
+    },
+  );
+
+  test(
+    'loss of the active pointer cannot reopen retired legacy authority',
+    () async {
+      final earlier = installation();
+      final legacy = await earlier.enable(null);
+      final legacyId = legacy.workspaceId;
+      final priorMarker = await marker().readAsString();
+      final later = installation();
+      await later.openConfigured();
+      final current = await later.replace(await later.reviewReplacement());
+      final currentId = current.workspaceId;
+      await later.close();
+      await activePointer().delete();
+      await expectLater(legacy.status(), throwsA(isA<SyncVaultException>()));
+      await earlier.close();
+
+      final restart = installation();
+      await expectLater(
+        restart.openConfigured(),
+        throwsA(
+          isA<SyncVaultException>().having(
+            (error) => error.replacementAvailable,
+            'can replace',
+            true,
+          ),
+        ),
+      );
+      final reviewed = await restart.reviewReplacement();
+      await expectLater(
+        restart.replace(reviewed, joinWorkspace: legacyId),
+        throwsA(isA<SyncPairedWorkspaceException>()),
+      );
+      final replacement = await restart.replace(reviewed);
+      expect(replacement.workspaceId, isNot(anyOf(legacyId, currentId)));
+      expect((await replacement.status()).changes, 0);
+      expect(await marker().readAsString(), priorMarker);
+      await restart.close();
+    },
+  );
+
+  test(
     'passphrase setup and later unlock are distinct and cancellable',
     () async {
       final vaultPath = '${temp.path}/vault.easysync';
       final phases = <bool>[];
       bool cancel = true;
-      Future<SyncPasswordVault?> open(bool forSetup) async {
+      Future<SyncPasswordVault?> open(bool forSetup, {String? filePath}) async {
         phases.add(forSetup);
         if (cancel) return null;
         return openSyncPasswordVault(
           passphrase: 'synthetic installation vault passphrase',
-          filePath: vaultPath,
+          filePath: filePath ?? vaultPath,
           createIfMissing: forSetup,
         );
       }
@@ -337,6 +549,7 @@ final class _Vault implements SyncSecretVault {
   bool allowAccess = true;
   bool allowIdentity = true;
   bool allowJournal = true;
+  Future<void> Function(String)? afterWrite;
 
   @override
   Future<String?> read(String reference) async {
@@ -352,6 +565,7 @@ final class _Vault implements SyncSecretVault {
       throw StateError('Interrupted setup fixture');
     }
     values[reference] = secret;
+    await afterWrite?.call(reference);
   }
 
   @override

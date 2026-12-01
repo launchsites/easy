@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import 'sync_change.dart';
 import 'sync_journal_core.dart';
@@ -23,6 +25,14 @@ Future<SyncJournal?> openPlatformSyncJournal({
       (await getApplicationSupportDirectory()).uri
           .resolve('easy/sync/${workspaceId.value}.sqlite3')
           .toFilePath();
+  if (!createIfMissing &&
+      path != ':memory:' &&
+      await FileSystemEntity.type(path) == FileSystemEntityType.notFound) {
+    throw const SyncJournalException(
+      'The saved sync journal is missing.',
+      replacementAvailable: true,
+    );
+  }
   final client = _JournalClient();
   await client.start(
     path,
@@ -295,11 +305,17 @@ Future<void> _startWorker(_Configuration configuration) async {
       createIfMissing: createIfMissing,
     );
   } catch (error) {
-    responses.send(
-      error is SyncJournalException
-          ? error
-          : const SyncJournalException('The sync journal could not be opened.'),
-    );
+    responses.send(switch (error) {
+      SyncJournalException() => error,
+      SqliteException(
+        resultCode: SqlError.SQLITE_CORRUPT || SqlError.SQLITE_NOTADB,
+      ) =>
+        const SyncJournalException(
+          'The saved sync journal is damaged.',
+          replacementAvailable: true,
+        ),
+      _ => const SyncJournalException('The sync journal could not be opened.'),
+    });
     return;
   }
   final commands = ReceivePort();

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../storage/workspace_store.dart';
+import 'manual_sync_installation.dart' show SyncReplacementReview;
 import 'manual_sync_workspace.dart';
 
 /// The host owns the configured workspace session and any file or clipboard
@@ -13,6 +14,8 @@ final class ManualSyncPageHost {
     required this.pasteToken,
     required this.pickBundle,
     required this.saveBundle,
+    this.reviewReplacement,
+    this.replaceInstallation,
     this.pickSharedFolder,
     this.allowHttpsMailbox = false,
   });
@@ -20,6 +23,12 @@ final class ManualSyncPageHost {
   final Future<ManualSyncWorkspace?> Function() openConfigured;
   final Future<ManualSyncWorkspace> Function(SyncWorkspaceId? joinWorkspace)
   enable;
+  final Future<SyncReplacementReview> Function()? reviewReplacement;
+  final Future<ManualSyncWorkspace> Function(
+    SyncReplacementReview reviewed, {
+    SyncWorkspaceId? joinWorkspace,
+  })?
+  replaceInstallation;
   final Future<void> Function(String token) copyToken;
   final Future<String?> Function() pasteToken;
   final Future<Uint8List?> Function() pickBundle;

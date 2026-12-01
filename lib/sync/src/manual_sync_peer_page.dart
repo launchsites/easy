@@ -106,6 +106,8 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
         .replaceAll(':', '')
         .split('.')
         .first;
+    await widget.workspace.verifyActiveInstallation();
+    if (!mounted) return;
     await widget.host.saveBundle(
       bundle.bytes,
       'workspace-changes-$stamp.easysync',
@@ -119,6 +121,7 @@ class _ManualSyncPeerPageState extends State<ManualSyncPeerPage> {
 
   Future<void> _copyProgress() => _run(() async {
     final receipt = await widget.workspace.progressFor(widget.peerId);
+    await widget.workspace.verifyActiveInstallation();
     if (!mounted) return;
     await widget.host.copyToken(receipt);
     _inform(

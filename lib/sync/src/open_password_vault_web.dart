@@ -28,6 +28,11 @@ const _invalidVault = SyncVaultException(
 );
 const _missingVault = SyncVaultException(
   'The browser has lost its saved sync vault.',
+  replacementAvailable: true,
+);
+const _damagedVault = SyncVaultException(
+  'The saved browser sync vault is damaged.',
+  replacementAvailable: true,
 );
 const _cannotUnlock = SyncVaultException(
   'This passphrase could not unlock the browser sync vault.',
@@ -287,7 +292,7 @@ Future<Uint8List?> _load(IndexedDbRecords database) =>
             (saved.length <= _overhead ||
                 saved.length > _maximumBytes ||
                 saved.first != _version)) {
-          throw _invalidVault;
+          throw _damagedVault;
         }
         transaction.finish(saved);
       });

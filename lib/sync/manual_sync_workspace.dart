@@ -18,6 +18,13 @@ typedef ManualSyncLocalRecord = ({
   Map<String, Object?> fields,
 });
 
+/// Routes opened through Settings remain authorized only while their active
+/// installation generation matches the saved pointer.
+abstract interface class ManualSyncAuthority {
+  Future<void> verify();
+  Future<T> run<T>(Future<T> Function() operation);
+}
+
 /// Explicit manual pairing and encrypted bundle exchange. This session does
 /// not advertise, listen, upload or project changes into the live workspace.
 final class ManualSyncWorkspace {
@@ -26,6 +33,7 @@ final class ManualSyncWorkspace {
     this._identity,
     this._credentials,
     this._journal,
+    this._authority,
   );
 
   /// Defines a new local journal for an explicitly chosen workspace. Joining
@@ -34,10 +42,12 @@ final class ManualSyncWorkspace {
     required SyncDeviceCredentials credentials,
     SyncWorkspaceId? workspaceId,
     String? databasePath,
+    ManualSyncAuthority? authority,
   }) => _open(
     credentials: credentials,
     workspaceId: workspaceId ?? SyncWorkspaceId.generate(),
     databasePath: databasePath,
+    authority: authority,
     initialize: true,
   );
 
@@ -47,10 +57,12 @@ final class ManualSyncWorkspace {
     required SyncDeviceCredentials credentials,
     required SyncWorkspaceId workspaceId,
     String? databasePath,
+    ManualSyncAuthority? authority,
   }) => _open(
     credentials: credentials,
     workspaceId: workspaceId,
     databasePath: databasePath,
+    authority: authority,
     initialize: false,
   );
 
@@ -58,12 +70,14 @@ final class ManualSyncWorkspace {
     required SyncDeviceCredentials credentials,
     required SyncWorkspaceId workspaceId,
     required String? databasePath,
+    required ManualSyncAuthority? authority,
     required bool initialize,
   }) async {
     var identity = await credentials.loadIdentity();
     if (identity == null && !initialize) {
       throw const SyncVaultException(
         'This workspace needs its existing device key.',
+        replacementAvailable: true,
       );
     }
     SyncJournalKey? key;
@@ -72,11 +86,13 @@ final class ManualSyncWorkspace {
       if (identity == null && key != null) {
         throw const SyncVaultException(
           'This workspace needs its existing device key.',
+          replacementAvailable: true,
         );
       }
       if (key == null && !initialize) {
         throw const SyncVaultException(
           'This workspace needs its existing journal key.',
+          replacementAvailable: true,
         );
       }
       // A saved key can belong to an installation that already wrote changes,
@@ -95,7 +111,13 @@ final class ManualSyncWorkspace {
       if (journal == null) {
         throw const SyncJournalException('Manual sync needs a local journal.');
       }
-      return ManualSyncWorkspace._(workspaceId, identity, credentials, journal);
+      return ManualSyncWorkspace._(
+        workspaceId,
+        identity,
+        credentials,
+        journal,
+        authority,
+      );
     } catch (_) {
       identity?.destroy();
       rethrow;
@@ -108,6 +130,7 @@ final class ManualSyncWorkspace {
   final SyncDeviceIdentity _identity;
   final SyncDeviceCredentials _credentials;
   final SyncJournal _journal;
+  final ManualSyncAuthority? _authority;
   final _session = Object();
   final _committedImports = Expando<SyncJournalStatus>();
   Future<void>? _workspaceWrite;
@@ -115,38 +138,45 @@ final class ManualSyncWorkspace {
 
   SyncDevicePublicKey get device => _identity.publicKey;
 
-  Future<SyncJournalStatus> status() => _journal.status();
+  Future<SyncJournalStatus> status() async {
+    await verifyActiveInstallation();
+    return _journal.status();
+  }
 
-  Future<SyncRecord?> readRecord(SyncRecordKey record) =>
-      _journal.readRecord(record);
+  Future<SyncRecord?> readRecord(SyncRecordKey record) async {
+    await verifyActiveInstallation();
+    return _journal.readRecord(record);
+  }
 
   Future<SyncPairingInvitation> createInvitation() async {
-    _ensureOpen();
+    await verifyActiveInstallation();
     return SyncPairingInvitation.create(
       workspaceId: workspaceId,
       identity: _identity,
+      verifyAuthority: verifyActiveInstallation,
     );
   }
 
   Future<SyncPairingResponse> respond(String invitation) async {
-    _ensureOpen();
+    await verifyActiveInstallation();
     final offer = await inspectSyncPairingInvitation(invitation);
     if (offer.workspaceId != workspaceId) {
       throw const SyncPairedWorkspaceException(
         'This invitation belongs to another workspace.',
       );
     }
-    _ensureOpen();
+    await verifyActiveInstallation();
     return respondToSyncPairingInvitation(
       invitation: invitation,
       identity: _identity,
+      verifyAuthority: verifyActiveInstallation,
     );
   }
 
   Future<SyncJournalStatus> approvePair(
     PairedSyncDevice paired, {
     required int expectedRevision,
-  }) async {
+  }) => _withAuthority(() async {
     _ensureOpen();
     if (paired.workspaceId != workspaceId ||
         paired.localDeviceId != device.fingerprint) {
@@ -177,14 +207,14 @@ final class ManualSyncWorkspace {
         pairKeyId: keyId,
       );
     });
-  }
+  });
 
   Future<SyncJournalStatus> writeLocalChange({
     required SyncRecordKey record,
     required SyncChangeKind kind,
     Map<String, Object?> fields = const {},
     int? expectedRevision,
-  }) async {
+  }) => _withAuthority(() async {
     _ensureOpen();
     final draft = await _journal.draftChange(
       record: record,
@@ -203,14 +233,14 @@ final class ManualSyncWorkspace {
       signed,
       expectedRevision: draft.expectedRevision,
     );
-  }
+  });
 
   /// Commits the explicitly selected local changes as one journal entry.
   Future<SyncJournalStatus> writeLocalRecords({
     required List<ManualSyncLocalRecord> records,
     required int expectedRevision,
     Future<void> Function()? verifyWorkspace,
-  }) async {
+  }) => _withAuthority(() async {
     _ensureOpen();
     if (records.isEmpty ||
         records.length > maxLocalSyncBatchChanges ||
@@ -253,7 +283,7 @@ final class ManualSyncWorkspace {
       signed,
       expectedRevision: expectedRevision,
     );
-  }
+  });
 
   Future<SyncJournalExport?> exportFor(
     String recipientId, {
@@ -328,7 +358,7 @@ final class ManualSyncWorkspace {
     SyncImportPreview preview, {
     bool approveDestructiveChanges = false,
     bool approveConflicts = false,
-  }) async {
+  }) => _withAuthority(() async {
     _ensureOpen();
     final committed = await _journal.commitImport(
       preview,
@@ -337,7 +367,7 @@ final class ManualSyncWorkspace {
     );
     _committedImports[preview] = committed;
     return committed;
-  }
+  });
 
   void verifyCommittedImport(
     SyncImportPreview preview,
@@ -354,29 +384,32 @@ final class ManualSyncWorkspace {
   /// Pins the authenticated journal head while a WorkspaceStore revision CAS
   /// publishes the reviewed projection. A terminated process releases SQLite's
   /// write lock without leaving a durable lease behind.
-  Future<T> applyAtRevision<T>(int revision, Future<T> Function() write) async {
-    _ensureOpen();
-    if (_workspaceWrite != null) {
-      throw const SyncJournalException(
-        'Another workspace review is being applied.',
-      );
-    }
-    final completion = Completer<void>();
-    _workspaceWrite = completion.future;
-    try {
-      final lease = await _journal.holdRevision(revision);
-      try {
-        return await write();
-      } finally {
-        await _journal.releaseRevision(lease);
-      }
-    } finally {
-      _workspaceWrite = null;
-      completion.complete();
-    }
-  }
+  Future<T> applyAtRevision<T>(int? revision, Future<T> Function() write) =>
+      _withAuthority(() async {
+        _ensureOpen();
+        if (_workspaceWrite != null) {
+          throw const SyncJournalException(
+            'Another workspace review is being applied.',
+          );
+        }
+        final completion = Completer<void>();
+        _workspaceWrite = completion.future;
+        try {
+          if (revision == null) return await write();
+          final lease = await _journal.holdRevision(revision);
+          try {
+            return await write();
+          } finally {
+            await _journal.releaseRevision(lease);
+          }
+        } finally {
+          _workspaceWrite = null;
+          completion.complete();
+        }
+      });
 
   Future<SyncRevocationPreview> reviewRevocation(String deviceId) async {
+    await verifyActiveInstallation();
     final current = await _journal.status();
     final keyId = current.approvedPairKeyIds[deviceId];
     if (keyId == null) {
@@ -389,7 +422,7 @@ final class ManualSyncWorkspace {
   /// deleting the old secret without granting any further bundle access.
   Future<SyncRevocationResult> confirmRevocation(
     SyncRevocationPreview reviewed,
-  ) async {
+  ) => _withAuthority(() async {
     _verifyReview(reviewed);
     final state = await _journal.revokeDevice(
       reviewed.deviceId,
@@ -397,18 +430,19 @@ final class ManualSyncWorkspace {
     );
     final removed = await _removePairKey(reviewed);
     return SyncRevocationResult(state, credentialRemoved: removed);
-  }
+  });
 
-  Future<bool> retryRevocationCleanup(SyncRevocationPreview reviewed) async {
-    _verifyReview(reviewed);
-    final state = await _journal.status();
-    if (state.approvedPairKeyIds[reviewed.deviceId] == reviewed._keyId) {
-      throw const SyncTrustException(
-        'Revoke this pairing before removing its key.',
-      );
-    }
-    return _removePairKey(reviewed);
-  }
+  Future<bool> retryRevocationCleanup(SyncRevocationPreview reviewed) =>
+      _withAuthority(() async {
+        _verifyReview(reviewed);
+        final state = await _journal.status();
+        if (state.approvedPairKeyIds[reviewed.deviceId] == reviewed._keyId) {
+          throw const SyncTrustException(
+            'Revoke this pairing before removing its key.',
+          );
+        }
+        return _removePairKey(reviewed);
+      });
 
   void _verifyReview(SyncRevocationPreview reviewed) {
     _ensureOpen();
@@ -433,7 +467,7 @@ final class ManualSyncWorkspace {
   }
 
   Future<(String, SyncPairKey)> _openPair(String id) async {
-    _ensureOpen();
+    await verifyActiveInstallation();
     final state = await _journal.status();
     final keyId = state.approvedPairKeyIds[id];
     if (keyId == null) {
@@ -451,6 +485,25 @@ final class ManualSyncWorkspace {
     if ((await _journal.status()).approvedPairKeyIds[id] != keyId) {
       throw const SyncTrustException('The device pairing changed.');
     }
+    await verifyActiveInstallation();
+  }
+
+  Future<void> verifyActiveInstallation() async {
+    _ensureOpen();
+    await _authority?.verify();
+    _ensureOpen();
+  }
+
+  Future<T> _withAuthority<T>(Future<T> Function() operation) async {
+    final authority = _authority;
+    if (authority == null) {
+      _ensureOpen();
+      return operation();
+    }
+    return authority.run(() {
+      _ensureOpen();
+      return operation();
+    });
   }
 
   void _ensureOpen() {

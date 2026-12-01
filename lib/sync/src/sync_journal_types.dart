@@ -140,9 +140,10 @@ abstract interface class SyncImportPreview {
 }
 
 final class SyncJournalException implements Exception {
-  const SyncJournalException(this.message);
+  const SyncJournalException(this.message, {this.replacementAvailable = false});
 
   final String message;
+  final bool replacementAvailable;
 
   @override
   String toString() => message;

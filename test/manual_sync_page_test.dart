@@ -1,13 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:easy/storage/workspace_store.dart';
+import 'package:easy/sync/manual_sync_installation.dart';
 import 'package:easy/sync/manual_sync_page.dart';
 import 'package:easy/sync/manual_sync_workspace.dart';
 import 'package:easy/sync/sync_folder_exchange.dart';
 import 'package:easy/ui_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 const _conflictNote = (kind: SyncRecordKind.note, id: 'conflict');
 const _newNote = (kind: SyncRecordKind.note, id: 'added');
@@ -84,6 +89,74 @@ void main() {
       ),
     );
   }
+
+  testWidgets('a missing device key offers reviewed replacement', (
+    tester,
+  ) async {
+    final previous = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+    final missingWorkspace = SyncWorkspaceId.generate();
+    final marker = File.fromUri(temporary.uri.resolve('installation.json'));
+    final active = File.fromUri(temporary.uri.resolve('active-profile.json'));
+    final (installation, reviewed, failure) = (await tester.runAsync(() async {
+      await marker.writeAsString(jsonEncode([1, missingWorkspace.value, true]));
+      final installation = ManualSyncInstallation(
+        preferences: SharedPreferencesAsync(),
+        credentials: SyncDeviceCredentials(_MemoryVault()),
+        databasePath: temporary.uri.resolve('device.db').toFilePath(),
+      );
+      final review = await installation.reviewReplacement();
+      try {
+        await installation.openConfigured();
+      } on SyncVaultException catch (failure) {
+        return (installation, review, failure);
+      }
+      throw StateError('Expected a missing device key.');
+    }))!;
+    addTearDown(installation.close);
+    Future<ManualSyncWorkspace> Function()? activate;
+    final result = Completer<ManualSyncWorkspace>();
+    await screen(
+      tester,
+      ManualSyncPageHost(
+        openConfigured: () async => throw failure,
+        enable: (_) => throw StateError('Use replacement when confirmed.'),
+        reviewReplacement: () async => reviewed,
+        replaceInstallation: (review, {joinWorkspace}) {
+          activate = () =>
+              installation.replace(review, joinWorkspace: joinWorkspace);
+          return result.future;
+        },
+        copyToken: (_) async {},
+        pasteToken: () async => null,
+        pickBundle: () async => null,
+        saveBundle: (_, _) async {},
+      ),
+    );
+    await _tap(tester, 'Replace sync installation');
+    await _waitFor(tester, find.text('Replace sync installation?'));
+    expect(find.text('Replace sync installation?'), findsOneWidget);
+    expect(activate, isNull);
+    expect(active.existsSync(), isFalse);
+    await _tap(tester, 'Cancel');
+    expect(activate, isNull);
+    expect(active.existsSync(), isFalse);
+    await _tap(tester, 'Replace sync installation');
+    await _tap(tester, 'Create replacement');
+    expect(activate, isNotNull);
+    result.complete((await tester.runAsync(activate!))!);
+    await _waitFor(tester, find.text('Pair a device'));
+    expect(active.existsSync(), isTrue);
+    await tester.scrollUntilVisible(
+      find.text('Move to another sync workspace'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Move to another sync workspace'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'enable and compare codes deliberately establish a device pairing on a narrow screen',
