@@ -1442,7 +1442,7 @@ class _PlanContextRow extends StatelessWidget {
   }
 }
 
-class _PlanPage extends StatelessWidget {
+class _PlanPage extends StatefulWidget {
   const _PlanPage({
     required this.title,
     required this.action,
@@ -1461,19 +1461,40 @@ class _PlanPage extends StatelessWidget {
   final Widget? sidebar;
   final bool autofocusBack;
 
+  @override
+  State<_PlanPage> createState() => _PlanPageState();
+}
+
+class _PlanPageState extends State<_PlanPage> {
+  final _backFocus = FocusNode(debugLabel: 'Back from workout editor');
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.back != null && widget.autofocusBack) {
+      _restoreTriggerFocus(_backFocus);
+    }
+  }
+
+  @override
+  void dispose() {
+    _backFocus.dispose();
+    super.dispose();
+  }
+
   Widget _body(double width) {
     final inset = width < 360 ? 16.0 : (width < 600 ? 20.0 : 36.0);
     final padding = EdgeInsets.fromLTRB(inset, 15, inset, 24);
-    final scrolling = form == null
-        ? ListView(padding: padding, children: children)
+    final scrolling = widget.form == null
+        ? ListView(padding: padding, children: widget.children)
         : Form(
-            key: form,
+            key: widget.form,
             child: SingleChildScrollView(
               padding: padding,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: children,
+                children: widget.children,
               ),
             ),
           );
@@ -1490,7 +1511,7 @@ class _PlanPage extends StatelessWidget {
                 alignment: AlignmentDirectional.centerEnd,
                 child: SizedBox(
                   width: width < 600 ? double.infinity : null,
-                  child: action,
+                  child: widget.action,
                 ),
               ),
             ),
@@ -1502,66 +1523,65 @@ class _PlanPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (back case (final tooltip, final onBack)) {
-      return FocusScope(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 18, 8),
-              child: Row(
-                spacing: 10,
-                children: [
-                  IconButton(
-                    tooltip: tooltip,
-                    onPressed: onBack,
-                    autofocus: autofocusBack,
-                    icon: const BackButtonIcon(),
+    final sidebar = widget.sidebar;
+    if (widget.back case (final tooltip, final onBack)) {
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 18, 8),
+            child: Row(
+              spacing: 10,
+              children: [
+                IconButton(
+                  tooltip: tooltip,
+                  onPressed: onBack,
+                  focusNode: _backFocus,
+                  icon: const BackButtonIcon(),
+                ),
+                Expanded(
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    child: Text(widget.title, style: sectionHeadingStyle),
                   ),
-                  Expanded(
-                    child: Semantics(
-                      container: true,
-                      header: true,
-                      child: Text(title, style: sectionHeadingStyle),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const Divider(),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final sidebarWidth =
-                      sidebar != null && constraints.maxWidth >= 590
-                      ? (constraints.maxWidth * .29).clamp(180.0, 265.0)
-                      : 0.0;
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _body(
-                          constraints.maxWidth -
-                              sidebarWidth -
-                              (sidebarWidth > 0 ? 1 : 0),
-                        ),
+          ),
+          const Divider(),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final sidebarWidth =
+                    sidebar != null && constraints.maxWidth >= 590
+                    ? (constraints.maxWidth * .29).clamp(180.0, 265.0)
+                    : 0.0;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _body(
+                        constraints.maxWidth -
+                            sidebarWidth -
+                            (sidebarWidth > 0 ? 1 : 0),
                       ),
-                      if (sidebarWidth > 0) ...[
-                        const VerticalDivider(width: 1),
-                        SizedBox(width: sidebarWidth, child: sidebar),
-                      ],
+                    ),
+                    if (sidebarWidth > 0) ...[
+                      const VerticalDivider(width: 1),
+                      SizedBox(width: sidebarWidth, child: sidebar),
                     ],
-                  );
-                },
-              ),
+                  ],
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       );
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(title),
+        title: Text(widget.title),
         titleTextStyle: contentTitleStyle.copyWith(
           fontSize: 19,
           fontWeight: FontWeight.w700,

@@ -314,19 +314,25 @@ void main() {
         final page = find.byType(WorkoutPlansPage);
         expect(page, findsOneWidget);
 
+        final workspaceNew = _focusOf(tester, find.text('New'));
+        for (var i = 0; i < 24 && !workspaceNew.hasPrimaryFocus; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(workspaceNew.hasPrimaryFocus, isTrue);
         await _key(tester, LogicalKeyboardKey.escape);
         expect(page, findsNothing);
         expect(_focusOf(tester, launcher).hasPrimaryFocus, isTrue);
         await _key(tester, LogicalKeyboardKey.enter);
-      final semantics = tester.ensureSemantics();
-      try {
-        await tester.pump();
-        final heading = tester.getSemantics(find.text('Workout plans'));
-        expect(heading.label, 'Workout plans');
-        expect(heading.flagsCollection.isHeader, isTrue);
-      } finally {
-        semantics.dispose();
-      }
+        final semantics = tester.ensureSemantics();
+        try {
+          await tester.pump();
+          final heading = tester.getSemantics(find.text('Workout plans'));
+          expect(heading.label, 'Workout plans');
+          expect(heading.flagsCollection.isHeader, isTrue);
+        } finally {
+          semantics.dispose();
+        }
         expect(_backHasFocus(tester), isTrue);
 
         final plan = find.text('Upper body');
