@@ -424,6 +424,16 @@ void main() {
       find.bySemanticsLabel('Edit reps for Bench press, set 1, 9 reps'),
       findsOneWidget,
     );
+    const mark = 'Mark Bench press set 1 done';
+    await tester.ensureVisible(_tooltip(mark));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(mark), findsOneWidget);
+    await _tapTooltip(tester, mark);
+    final clear = find.bySemanticsLabel('Clear done for Bench press set 1');
+    expect(clear, findsOneWidget);
+    final progress = tester.getSemantics(clear);
+    expect(progress.flagsCollection.isButton, isTrue);
+    expect(progress.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
   });
 
   testWidgets('live capture refreshes only the same saved workout', (

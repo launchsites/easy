@@ -1324,41 +1324,55 @@ class _GymSessionPageState extends State<GymSessionPage> {
         ),
       );
     }
+    Widget button(
+      GymProgress action,
+      String title,
+      IconData icon,
+      Color color,
+    ) {
+      final selected = progress == action;
+      final message = selected ? 'Clear ${action.name} for $label' : title;
+      return Tooltip(
+        message: message,
+        excludeFromSemantics: true,
+        child: IconButton(
+          isSelected: selected,
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            _recordProgress(exerciseId, setId, action);
+          },
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(44),
+            foregroundColor: selected || action == GymProgress.done
+                ? color
+                : muted,
+            backgroundColor: !selected
+                ? null
+                : action == GymProgress.done
+                ? softAccent
+                : const Color(0xfff4e4df),
+            shape: contentControlShape,
+          ),
+          icon: Icon(icon, size: 19, semanticLabel: message),
+        ),
+      );
+    }
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final (action, title, icon, color) in [
-          (
-            GymProgress.done,
-            'Mark $label done',
-            Icons.check_rounded,
-            doneColor,
-          ),
-          (GymProgress.skipped, 'Skip $label', Icons.close_rounded, skipColor),
-        ])
-          IconButton(
-            isSelected: progress == action,
-            tooltip: progress == action
-                ? 'Clear ${action.name} for $label'
-                : title,
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              _recordProgress(exerciseId, setId, action);
-            },
-            style: IconButton.styleFrom(
-              minimumSize: const Size.square(44),
-              foregroundColor: progress == action || action == GymProgress.done
-                  ? color
-                  : muted,
-              backgroundColor: progress != action
-                  ? null
-                  : action == GymProgress.done
-                  ? softAccent
-                  : const Color(0xfff4e4df),
-              shape: contentControlShape,
-            ),
-            icon: Icon(icon, size: 19),
-          ),
+        button(
+          GymProgress.done,
+          'Mark $label done',
+          Icons.check_rounded,
+          doneColor,
+        ),
+        button(
+          GymProgress.skipped,
+          'Skip $label',
+          Icons.close_rounded,
+          skipColor,
+        ),
       ],
     );
   }
