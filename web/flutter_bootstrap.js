@@ -21,4 +21,6 @@ _flutter.loader.load({
     // fonts with the application.
     fontFallbackBaseUrl: new URL('assets/fonts/fallback/', document.baseURI).href,
   },
+}).catch(() => {
+  window.dispatchEvent(new Event('easy-startup-error'));
 });

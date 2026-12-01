@@ -120,6 +120,7 @@
       const startup = document.getElementById('easy-startup');
       const status = document.getElementById('easy-startup-status');
       const retry = document.getElementById('easy-startup-retry');
+      const base = new URL(document.baseURI);
       const offerRetry = (message) => {
         status.textContent = message;
         retry.hidden = false;
@@ -127,17 +128,26 @@
       const wait = window.setTimeout(() => {
         offerRetry('Your workspace is taking longer to open.');
       }, 20000);
-      const onBootstrapError = (event) => {
-        if (event.target.id !== 'easy-startup-bootstrap') return;
+      const onStartupError = () => {
         window.clearTimeout(wait);
-        window.removeEventListener('error', onBootstrapError, true);
         offerRetry('Your workspace could not start.');
       };
+      const onScriptError = (event) => {
+        const source = event.filename ||
+          (event.target instanceof HTMLScriptElement ? event.target.src : '');
+        if (!source.startsWith(base.href)) return;
+        const path = new URL(source).pathname.slice(base.pathname.length);
+        if (/^(?:flutter_bootstrap\.js|main\.dart(?:\.[a-f0-9]{8})?\.(?:js|mjs|wasm))$/.test(path)) {
+          onStartupError();
+        }
+      };
 
-      window.addEventListener('error', onBootstrapError, true);
+      window.addEventListener('error', onScriptError, { capture: true });
+      window.addEventListener('easy-startup-error', onStartupError);
       window.addEventListener('flutter-first-frame', () => {
         window.clearTimeout(wait);
-        window.removeEventListener('error', onBootstrapError, true);
+        window.removeEventListener('error', onScriptError, { capture: true });
+        window.removeEventListener('easy-startup-error', onStartupError);
         startup.remove();
       }, { once: true });
       retry.addEventListener('click', () => window.location.reload());

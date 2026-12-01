@@ -69,7 +69,7 @@ jobs:
             test/storage_media_backup_browser_test.dart test/ai_browser_transport_test.dart
 
       - name: Check offline browser release updates
-        run: node --test test/easy_offline_worker_test.cjs
+        run: node --test test/easy_offline_worker_test.cjs test/easy_web_startup_test.cjs
 
       - name: Check approved browser media over a local TLS gateway
         run: python3 tool/benchmark/browser_ai_media_gateway.py --chromium /usr/bin/google-chrome
