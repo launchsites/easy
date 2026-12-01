@@ -194,7 +194,18 @@ GymWorkoutCaptureReview reviewGymWorkoutCapture({
   } else {
     text = text.replaceFirst(_workoutLog, '');
   }
-  final named = _matchWorkoutExercise(text, session);
+  var named = _matchWorkoutExercise(text, session);
+  if (explicitCompletion && named.exercise == null) {
+    final article = _workoutArticle.firstMatch(text);
+    if (article != null) {
+      final withoutArticle = text.substring(article.end);
+      final cardio = _matchWorkoutExercise(withoutArticle, session);
+      if (cardio.exercise?.kind == WorkoutExerciseKind.cardio) {
+        named = cardio;
+        text = withoutArticle;
+      }
+    }
+  }
   if (named.ambiguous) return reject(GymWorkoutCaptureIssue.ambiguousExercise);
   final exercise = named.exercise;
 
@@ -328,6 +339,7 @@ final _workoutPast = RegExp(
   caseSensitive: false,
 );
 final _workoutLog = RegExp(r'^log\s+', caseSensitive: false);
+final _workoutArticle = RegExp(r'^(?:a|the)\s+', caseSensitive: false);
 final _workoutNoteLead = RegExp(
   r'^(?:note|extra)[: ]\s*',
   caseSensitive: false,
@@ -400,7 +412,7 @@ final _workoutMinutes = RegExp(
   unicode: true,
 );
 final _workoutIncline = RegExp(
-  r'(?<![\p{L}\d.,+\-])(?:([+\-]?\d{1,4}(?:[.,]\d{1,4})?)\s*(?:%|percent)\s*(?:incline|grade)\b'
+  r'(?<![\p{L}\d.,+\-])(?:(?:on\s+)?(?:a\s+)?([+\-]?\d{1,4}(?:[.,]\d{1,4})?)\s*(?:%|percent)\s*(?:inclined?|grade)\b'
   r'|(?:incline|grade)\s*([+\-]?\d{1,4}(?:[.,]\d{1,4})?)\s*(?:%|percent))',
   caseSensitive: false,
   unicode: true,

@@ -6,7 +6,11 @@ void main() {
   final started = DateTime.utc(2026, 11, 24, 8);
   final recorded = started.add(const Duration(minutes: 10));
 
-  GymSession session({bool duplicate = false}) => GymSession.start(
+  GymSession session({
+    bool duplicate = false,
+    bool duplicateTreadmill = false,
+    bool namedArticle = false,
+  }) => GymSession.start(
     now: started,
     plan: WorkoutPlan(
       id: 'upper-body',
@@ -16,14 +20,19 @@ void main() {
         startDate: started,
       ),
       exercises: [
-        WorkoutExercise(
-          id: 'treadmill',
-          name: 'Treadmill',
-          kind: WorkoutExerciseKind.cardio,
-          distanceKm: .5,
-          minutes: 6,
-          inclinePercent: 2,
-        ),
+        for (final (id, name) in [
+          ('treadmill', 'Treadmill'),
+          if (duplicateTreadmill) ('second-treadmill', 'Treadmill'),
+          if (namedArticle) ('named-treadmill', 'The Treadmill'),
+        ])
+          WorkoutExercise(
+            id: id,
+            name: name,
+            kind: WorkoutExerciseKind.cardio,
+            distanceKm: .5,
+            minutes: 6,
+            inclinePercent: 2,
+          ),
         for (final id in ['bench', if (duplicate) 'bench-two'])
           WorkoutExercise(
             id: id,
@@ -218,6 +227,62 @@ void main() {
       expect(updated.progressFor('bench', setId: 'third'), GymProgress.pending);
     },
   );
+
+  test('spoken cardio connectors retain all exact values and the raw text', () {
+    final active = session();
+    for (final raw in [
+      'I did the treadmill for 5 minutes at a 3% incline and 0.45 kilometers.',
+      'I did a treadmill for 5 minutes at a 3% incline and 0.45 km.',
+      'I did treadmill 0.45 km on 3% inclined in 5 minutes.',
+    ]) {
+      final draft = review(active, raw, voiceTranscript: true).draft!;
+      expect(draft.exerciseId, 'treadmill');
+      expect(draft.detail, '0.45 km · 5 min · 3% incline');
+      expect(draft.canConfirmCompletion, isTrue);
+      final saved = draft.apply(active, entryId: 'reviewed')!;
+      final actual = saved.exercises.first;
+      expect(
+        (actual.distanceKm, actual.minutes, actual.inclinePercent),
+        (.45, 5, 3),
+      );
+      expect(saved.progressFor('treadmill'), GymProgress.pending);
+      expect(saved.entries.single.captureText, raw);
+      final planned = saved.plannedExercise('treadmill')!;
+      expect(
+        (planned.distanceKm, planned.minutes, planned.inclinePercent),
+        (.5, 6, 2),
+      );
+    }
+  });
+
+  test('cardio article fallback respects exact names and uncertainty', () {
+    const exact =
+        'I did the treadmill for 5 minutes at a 3% incline and 0.45 km.';
+    expect(
+      review(session(namedArticle: true), exact).draft?.exerciseId,
+      'named-treadmill',
+    );
+    expect(
+      review(session(duplicateTreadmill: true), exact).issue,
+      GymWorkoutCaptureIssue.ambiguousExercise,
+    );
+    final active = session();
+    for (final raw in [
+      'I might do the treadmill for 5 minutes at a 3% incline.',
+      'I did not do the treadmill on 3% inclined in 5 minutes.',
+      'I did the treadmill 0.45 km or 0.5 km on 3% incline in 5 minutes.',
+      'I did the treadmill 0.45 km at about a 3% incline in 5 minutes.',
+      'I did the treadmill 450m on 3% inclined in 5 minutes.',
+      'I did the bench press 60kg x8,8,6.',
+      'I did the treadmill 0.45 km on a 3% for 5 minutes.',
+    ]) {
+      expect(
+        review(active, raw, voiceTranscript: true).draft,
+        isNull,
+        reason: raw,
+      );
+    }
+  });
 
   test(
     'reps or minutes alone leave unknown fields and completion untouched',
