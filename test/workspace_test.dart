@@ -11,6 +11,7 @@ import 'package:easy/record_editor.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/workout_plan.dart';
 import 'package:easy/workspace_data.dart';
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -95,13 +96,22 @@ void main() {
       final localizations = MaterialLocalizations.of(tester.element(calendar));
       final label = localizations.formatFullDate(DateTime.now());
       final date = find.bySemanticsLabel(label);
-      final add = find.bySemanticsLabel('Add item');
+      final add = find.byTooltip('Add item');
       expect(date, findsOneWidget);
       expect(add, findsOneWidget);
       final dateNode = tester.getSemantics(date);
       final addNode = tester.getSemantics(add);
       expect(dateNode.rect.height, lessThan(120));
       expect(addNode.parent, isNot(same(dateNode)));
+      expect(addNode.getSemanticsData().tooltip, 'Add item');
+      expect(
+        dateNode.getSemanticsData().hasAction(SemanticsAction.focus),
+        isTrue,
+      );
+      expect(
+        addNode.getSemanticsData().hasAction(SemanticsAction.focus),
+        isTrue,
+      );
     } finally {
       semantics.dispose();
     }

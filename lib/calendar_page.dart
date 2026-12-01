@@ -370,34 +370,39 @@ class _CalendarPageState extends State<CalendarPage> {
         letterSpacing: mobile ? -.75 : -1.55,
       ),
     );
-    final heading = Semantics(
-      container: true,
-      button: true,
-      label: spokenDate,
-      hint: week == null
-          ? 'Browse the agenda or choose a date'
-          : '$title. Browse the agenda or choose a date.',
-      excludeSemantics: true,
-      onTap: openDates,
-      customSemanticsActions: {
-        const CustomSemanticsAction(label: 'Previous day'): () => _step(-1),
-        const CustomSemanticsAction(label: 'Next day'): () => _step(1),
-        const CustomSemanticsAction(label: 'Today'): _today,
-      },
-      child: InkWell(
-        key: const ValueKey('calendar-date'),
-        onTap: openDates,
-        borderRadius: BorderRadius.circular(mobile ? 5 : 8),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(child: titleText),
-              const SizedBox(width: 6),
-              Icon(Icons.expand_more_rounded, color: colors.muted, size: 18),
-              const SizedBox(width: 5),
-            ],
+    final heading = MergeSemantics(
+      child: Semantics(
+        button: true,
+        label: spokenDate,
+        hint: week == null
+            ? 'Browse the agenda or choose a date'
+            : '$title. Browse the agenda or choose a date.',
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Previous day'): () => _step(-1),
+          const CustomSemanticsAction(label: 'Next day'): () => _step(1),
+          const CustomSemanticsAction(label: 'Today'): _today,
+        },
+        child: InkWell(
+          key: const ValueKey('calendar-date'),
+          onTap: openDates,
+          borderRadius: BorderRadius.circular(mobile ? 5 : 8),
+          child: ExcludeSemantics(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: titleText),
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.expand_more_rounded,
+                    color: colors.muted,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 5),
+                ],
+              ),
+            ),
           ),
         ),
       ),

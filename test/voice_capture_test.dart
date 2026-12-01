@@ -6,6 +6,7 @@ import 'package:easy/capture/held_voice_capture.dart';
 import 'package:easy/capture/hold_capture_button.dart';
 import 'package:easy/capture/voice_capture_sheet.dart';
 import 'package:easy/capture/voice_recording.dart';
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -173,10 +174,21 @@ void main() {
     final semantics = tester.ensureSemantics();
     try {
       await tester.pump();
-      final addItem = find.semantics.byLabel('Add item');
-      expect(addItem.evaluate().single.flagsCollection.isButton, isTrue);
+      final addItem = find.semantics.byPredicate(
+        (node) => node.getSemanticsData().tooltip == 'Add item',
+      );
+      final node = addItem.evaluate().single;
+      expect(node.flagsCollection.isButton, isTrue);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.focus), isTrue);
       tester.semantics.tap(addItem);
       expect(taps, 2);
+      final pointerOutcomes = outcomes.toList();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      expect(taps, 4);
+      expect(outcomes, pointerOutcomes);
     } finally {
       semantics.dispose();
     }
