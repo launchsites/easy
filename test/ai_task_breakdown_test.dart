@@ -150,6 +150,7 @@ void main() {
         expect(fixture.calls, isEmpty);
 
         for (final notes in [null, 'Send the draft to the editor']) {
+          String? approvedId;
           final result = await fixture.run(
             runtime,
             notes: notes,
@@ -162,15 +163,15 @@ void main() {
                 if (notes != null) 'notes',
               ]);
               expect(preview.fields['notes'], notes);
-              expect(
-                preview.fields['requestId'],
-                isNot(contains('private-task')),
-              );
+              approvedId = preview.fields['requestId'] as String;
+              expect(approvedId, matches(r'^[A-Za-z0-9_-]{22}$'));
               return true;
             },
           );
           expect(result.value, ['List the main sections', 'Write the draft']);
           expect(result.status, AiRunStatus.ready);
+          expect(fixture.calls.last['requestId'], approvedId);
+          expect(fixture.stored!.value, isNot(contains(approvedId!)));
           expect(fixture.calls.last['notes'], notes);
           expect(fixture.calls.last.keys, [
             'requestId',

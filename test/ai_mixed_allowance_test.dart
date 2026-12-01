@@ -65,6 +65,10 @@ void main() {
       } else {
         expect(automatic.value!.requiresReview, isTrue);
         expect(runtime.pendingEstimates, hasLength(1));
+        final pending = runtime.pendingEstimates.single;
+        expect(pending.taskId, 'private-estimate-first');
+        expect(pending.sourceRevision, 72);
+        expect(pending.contextRevision, 46);
         expect(fixture.estimateLimit, daily == 1 ? 128 : 512);
         expect(fixture.requestedRange, daily > 1);
         expect(runtime.budget.missingUsageCalls, daily == 1 ? 1 : 0);
@@ -233,25 +237,40 @@ void main() {
       final fixture = _Replay(cap: 40000000, prior: 0);
       final runtime = await fixture.open();
       const taskId = 'private-estimate-manual';
+      const title = 'Prepare the launch plan';
       String? disclosedId;
-      var revision = 1;
+      var revision = 51600015;
+      const contextRevision = 68100210;
+      final source = CaptureInput(
+        id: taskId,
+        revision: revision,
+        text: title,
+        context: CaptureContext(anchor: _now, revision: contextRevision),
+      );
       Future<AiRuntimeOutcome<AiDurationReview>> run({bool change = false}) =>
           runtime.runEstimate(
-            source: _source(taskId, 'Prepare the launch plan'),
-            input: AiEstimateInput(title: 'Prepare the launch plan'),
+            source: source,
+            input: AiEstimateInput(title: title),
             currentRevision: (id) {
               expect(id, taskId);
-              return (sourceRevision: revision, contextRevision: 0);
+              return (
+                sourceRevision: revision,
+                contextRevision: contextRevision,
+              );
             },
             authorize: (review) async {
               disclosedId = review.fields['captureId'] as String;
               expect(disclosedId, isNot(contains(taskId)));
+              expect(disclosedId, matches(r'^[A-Za-z0-9_-]{22}$'));
+              expect(review.fields['sourceRevision'], 0);
+              expect(review.fields['contextRevision'], 0);
               if (change) revision++;
               return true;
             },
           );
       expect((await run()).status, AiRunStatus.ready);
       expect(disclosedId, fixture.estimateWireId);
+      expect(fixture.stored.value, isNot(contains(disclosedId!)));
       expect((await run(change: true)).status, AiRunStatus.stale);
       expect(fixture.requests, ['estimate']);
     },
@@ -522,11 +541,11 @@ class _Replay extends http.BaseClient {
     candidate: AiEnrichmentCandidate(
       taskId: 'private-estimate-$id',
       title: 'Outline the project notes',
-      sourceRevision: 1,
-      contextRevision: 0,
+      sourceRevision: 72,
+      contextRevision: 46,
       sampleDurationsMinutes: [20, 30],
     ),
-    currentRevision: _live,
+    currentRevision: (_) => (sourceRevision: 72, contextRevision: 46),
   );
 
   @override
@@ -594,6 +613,9 @@ class _Replay extends http.BaseClient {
     }
     requests.add('estimate');
     estimateWireId = fields['captureId'] as String;
+    expect(estimateWireId, matches(r'^[A-Za-z0-9_-]{22}$'));
+    expect(fields['sourceRevision'], 0);
+    expect(fields['contextRevision'], 0);
     expect(fields.keys, [
       'captureId',
       'sourceRevision',

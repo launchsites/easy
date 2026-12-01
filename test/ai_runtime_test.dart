@@ -679,6 +679,7 @@ void main() {
           'sampleDurationsMinutes',
         });
         expect(payload['captureId'], isNot(contains('private-workspace-id')));
+        expect(payload['captureId'], matches(r'^[A-Za-z0-9_-]{22}$'));
         expect(payload['sourceRevision'], 0);
         expect(payload['contextRevision'], 0);
         expect(payload['sampleDurationsMinutes'], [20, 40]);

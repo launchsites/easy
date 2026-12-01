@@ -524,16 +524,7 @@ class AiRuntime extends ChangeNotifier {
         selectedRecordId: input.context.selectedRecordId,
       ),
     );
-    AiCaptureRevision? live(String id) =>
-        id == request.id &&
-            input.revision >= 0 &&
-            input.context.revision >= 0 &&
-            _current(input, currentRevision)
-        ? (
-            sourceRevision: request.revision,
-            contextRevision: request.context.revision,
-          )
-        : null;
+    final live = _opaqueRevisionLookup(request.id, input, currentRevision);
     return _run(
       source: request,
       currentRevision: live,
@@ -569,7 +560,7 @@ class AiRuntime extends ChangeNotifier {
     required AiAuthorize authorize,
   }) {
     final input = AiTaskBreakdownInput(
-      requestId: _requestId(),
+      requestId: _opaqueRequestId(),
       title: source.text,
       reviewedNotes: reviewedNotes,
     );
@@ -604,15 +595,12 @@ class AiRuntime extends ChangeNotifier {
     required AiAuthorize authorize,
   }) {
     final request = CaptureInput(
-      id: _requestId(),
-      revision: source.revision,
+      id: _opaqueRequestId(),
+      revision: 0,
       text: source.text,
-      context: source.context,
+      context: CaptureContext(anchor: source.context.anchor),
     );
-    AiCaptureRevision? live(String id) =>
-        id == request.id && source.id.trim().isNotEmpty
-        ? _lookup(currentRevision, source.id)
-        : null;
+    final live = _opaqueRevisionLookup(request.id, source, currentRevision);
 
     return _run(
       source: request,
@@ -749,7 +737,7 @@ class AiRuntime extends ChangeNotifier {
     }
     final anchor = _clock();
     final source = CaptureInput(
-      id: 'estimate-${anchor.microsecondsSinceEpoch}-${_serial++}',
+      id: _opaqueRequestId(),
       revision: 0,
       text: candidate.title,
       context: CaptureContext(anchor: anchor),
@@ -1326,6 +1314,19 @@ final _requestRandom = Random.secure();
 String _opaqueRequestId() => base64Url
     .encode(List<int>.generate(16, (_) => _requestRandom.nextInt(256)))
     .replaceAll('=', '');
+
+AiRevisionLookup _opaqueRevisionLookup(
+  String wireId,
+  CaptureInput saved,
+  AiRevisionLookup currentRevision,
+) =>
+    (id) =>
+        id == wireId &&
+            saved.revision >= 0 &&
+            saved.context.revision >= 0 &&
+            _current(saved, currentRevision)
+        ? (sourceRevision: 0, contextRevision: 0)
+        : null;
 
 AiEstimateInput _estimateInput(
   AiEstimateInput input,
