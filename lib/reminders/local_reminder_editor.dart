@@ -166,6 +166,11 @@ class _LocalReminderSettingsDialogState
                     ? null
                     : (value) => setState(() => _showTitles = value),
               ),
+            if (_enabled)
+              const Text(
+                'Easy schedules up to $localReminderPendingLimit reminders in '
+                'the next $localReminderHorizonDays days. Opening Easy refreshes the schedule.',
+              ),
             if (_working) const LinearProgressIndicator(),
             if (_error case final error?)
               Text(

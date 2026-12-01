@@ -94,6 +94,7 @@ extension _WorkspaceRepeatingTasks on _WorkspaceState {
       startDate: row?.occurrence.scheduledDate ?? task.date ?? _today,
       initialRule: row?.occurrence.rule,
       initialReminder: row?.occurrence.reminder,
+      supportsReminderDelivery: _supportsReminders,
     );
     if (!mounted || selected == null) return;
     try {

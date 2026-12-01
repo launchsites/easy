@@ -19,12 +19,14 @@ Future<TaskRepeatSettings?> showTaskRepeatEditor(
   required DateTime startDate,
   InternalRecurrenceRule? initialRule,
   TaskReminderPreference? initialReminder,
+  bool supportsReminderDelivery = true,
 }) => showDialog<TaskRepeatSettings>(
   context: context,
   builder: (context) => _TaskRepeatEditor(
     startDate: startDate,
     initialRule: initialRule,
     initialReminder: initialReminder,
+    supportsReminderDelivery: supportsReminderDelivery,
   ),
 );
 
@@ -73,11 +75,13 @@ class _TaskRepeatEditor extends StatefulWidget {
     required this.startDate,
     this.initialRule,
     this.initialReminder,
+    required this.supportsReminderDelivery,
   });
 
   final DateTime startDate;
   final InternalRecurrenceRule? initialRule;
   final TaskReminderPreference? initialReminder;
+  final bool supportsReminderDelivery;
 
   @override
   State<_TaskRepeatEditor> createState() => _TaskRepeatEditorState();
@@ -360,8 +364,10 @@ class _TaskRepeatEditorState extends State<_TaskRepeatEditor> {
                   trailing: const Icon(Icons.schedule),
                   onTap: _pickReminder,
                 ),
-                const Text(
-                  'Delivery depends on this device’s reminder settings.',
+                Text(
+                  widget.supportsReminderDelivery
+                      ? 'Delivery depends on this device’s reminder settings.'
+                      : 'Delivery is unavailable on this device. The reminder time stays with the task.',
                 ),
               ],
               if (_error != null)

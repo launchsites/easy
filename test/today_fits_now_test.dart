@@ -85,6 +85,59 @@ void main() {
     },
   );
 
+  testWidgets('focused tablet Today includes open backlog before completions', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(768, 1024));
+    final day = DateTime(2026, 11, 30);
+    final previous = DateTime(2026, 11, 29);
+    final tasks = [
+      TaskItem(
+        id: 'early',
+        title: 'Finished early with today’s deadline',
+        category: 'work',
+        date: day,
+        done: true,
+        completedAt: DateTime(2026, 11, 29, 9).toUtc(),
+      ),
+      TaskItem(
+        id: 'overdue',
+        title: 'Overdue open task',
+        category: 'work',
+        date: previous,
+      ),
+      const TaskItem(id: 'inbox', title: 'Undated open task', category: 'work'),
+      TaskItem(
+        id: 'later',
+        title: 'Tomorrow’s task',
+        category: 'work',
+        date: DateTime(2026, 12, 1),
+      ),
+    ];
+    Future<void> show({required bool includeOpenBacklog}) => _mount(
+      tester,
+      TodayPage(
+        date: day,
+        events: [],
+        tasks: tasks,
+        includeOpenBacklog: includeOpenBacklog,
+        onEventTap: (_) {},
+        onTaskTap: (_) {},
+        onTaskToggle: (_) {},
+      ),
+    );
+
+    await show(includeOpenBacklog: false);
+    expect(find.text(tasks[0].title), findsOneWidget);
+    expect(find.text(tasks[1].title), findsNothing);
+    expect(find.text(tasks[2].title), findsNothing);
+    await show(includeOpenBacklog: true);
+    final finished = tester.getTopLeft(find.text(tasks[0].title)).dy;
+    expect(tester.getTopLeft(find.text(tasks[1].title)).dy, lessThan(finished));
+    expect(tester.getTopLeft(find.text(tasks[2].title)).dy, lessThan(finished));
+    expect(find.text(tasks[3].title), findsNothing);
+  });
+
   final day = DateTime(2026, 11, 24);
   final tomorrow = DateUtils.addDaysToDate(day, 1);
 

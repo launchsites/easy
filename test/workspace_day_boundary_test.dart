@@ -34,4 +34,29 @@ void main() {
       boundary.pause();
     }
   });
+
+  testWidgets('local midnight can follow a shorter or longer civil day', (
+    tester,
+  ) async {
+    for (final date in [DateTime(2026, 3, 8), DateTime(2026, 11, 1)]) {
+      final midnight = DateTime(date.year, date.month, date.day + 1);
+      final untilMidnight = midnight.difference(date);
+      final clock = tester.binding.clock;
+      final origin = clock.now();
+      var changes = 0;
+      final boundary = WorkspaceDayBoundary(
+        now: () => date.add(clock.now().difference(origin)),
+        onDateChanged: () => changes++,
+      );
+      try {
+        boundary.start();
+        await tester.pump(untilMidnight - const Duration(seconds: 1));
+        expect(changes, 0);
+        await tester.pump(const Duration(seconds: 1));
+        expect(changes, 1);
+      } finally {
+        boundary.pause();
+      }
+    }
+  });
 }

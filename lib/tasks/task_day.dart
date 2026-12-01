@@ -7,7 +7,17 @@ extension TaskDay on TaskItem {
   bool isOnDay(DateTime day, {DateTime? fallbackDueDate}) =>
       sameTaskDay(effectiveDueDate ?? fallbackDueDate, day) ||
       (done && sameTaskDay(completedAt?.toLocal(), day));
+
+  bool appearsOnToday(DateTime day, {required bool includeOpenBacklog}) {
+    if (isOnDay(day)) return true;
+    if (done || !includeOpenBacklog) return false;
+    final due = effectiveDueDate;
+    return due == null || _civilDay(due).isBefore(_civilDay(day));
+  }
 }
+
+DateTime _civilDay(DateTime date) =>
+    DateTime.utc(date.year, date.month, date.day);
 
 bool sameTaskDay(DateTime? date, DateTime day) =>
     date != null &&

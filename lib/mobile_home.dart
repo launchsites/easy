@@ -69,18 +69,12 @@ class MobileHome extends StatelessWidget {
     }).toList()..sort((first, second) => first.start.compareTo(second.start));
   }
 
-  List<TaskItem> _objectives(DateTime day) {
+  List<TaskItem> _tasksForToday(DateTime day) {
     final result = <TaskItem>[];
     final completed = <TaskItem>[];
-    final tomorrow = DateUtils.addDaysToDate(day, 1);
     for (final task in tasks) {
-      final taskDay = task.effectiveDueDate;
-      final dueToday = DateUtils.isSameDay(taskDay, day);
-      if (task.done) {
-        if (task.isOnDay(day)) completed.add(task);
-      } else if (dueToday ||
-          (mode != null && (taskDay == null || taskDay.isBefore(tomorrow)))) {
-        result.add(task);
+      if (task.appearsOnToday(day, includeOpenBacklog: mode != null)) {
+        (task.done ? completed : result).add(task);
       }
     }
     if (fitsNowTaskId != null) {
@@ -112,7 +106,9 @@ class MobileHome extends StatelessWidget {
         : const <CalendarEvent>[];
     const eventLimit = 3;
     final remainingEvents = dayEvents.length - eventLimit;
-    final objectives = showTaskSection ? _objectives(day) : const <TaskItem>[];
+    final objectives = showTaskSection
+        ? _tasksForToday(day)
+        : const <TaskItem>[];
     final showTasksHere =
         showTaskSection && (activeMode == null || objectives.isNotEmpty);
     final schedule = _HomeSection(

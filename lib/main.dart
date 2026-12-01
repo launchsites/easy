@@ -580,6 +580,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     if (!mounted || _loading) return;
     setState(() {});
     _queueTodayFit();
+    if (_reminderWorkspace case final saved?) {
+      _queueReminderSync(saved, force: true);
+    }
   }
 
   Future<void> _load() async {
@@ -4871,6 +4874,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
               date: _today,
               title: mode?.name ?? 'Today',
               hideEmptySections: mode != null,
+              includeOpenBacklog: mode != null,
               showSchedule: showSchedule,
               showTasks: showTasks,
               focusedContent: focusedContent,

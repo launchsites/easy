@@ -35,6 +35,8 @@ void main() {
       expect(saved, isNull);
       await tester.tap(find.text('Deliver reminders'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('up to 48 reminders'), findsOneWidget);
+      expect(find.textContaining('next 30 days'), findsOneWidget);
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(saved?.enabled, isTrue);

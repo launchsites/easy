@@ -22,6 +22,7 @@ class TodayPage extends StatelessWidget {
     this.showSchedule = true,
     this.showTasks = true,
     this.hideEmptySections = false,
+    this.includeOpenBacklog = false,
     this.focusedContent,
     super.key,
   });
@@ -42,6 +43,7 @@ class TodayPage extends StatelessWidget {
   final bool showSchedule;
   final bool showTasks;
   final bool hideEmptySections;
+  final bool includeOpenBacklog;
   final Widget? focusedContent;
 
   @override
@@ -61,7 +63,7 @@ class TodayPage extends StatelessWidget {
     final completedTasks = <TaskItem>[];
     if (showTasks) {
       for (final task in tasks) {
-        if (task.isOnDay(date)) {
+        if (task.appearsOnToday(date, includeOpenBacklog: includeOpenBacklog)) {
           (task.done ? completedTasks : openTasks).add(task);
         }
       }

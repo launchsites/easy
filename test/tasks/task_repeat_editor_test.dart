@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(
-    'repeat settings save separately controlled reminder preference',
+    'repeat settings retain the time when notification delivery is unavailable',
     (tester) async {
       TaskRepeatSettings? result;
       await tester.pumpWidget(
@@ -21,6 +21,7 @@ void main() {
                     initialRule: InternalRecurrenceRule(
                       frequency: InternalRecurrenceFrequency.daily,
                     ),
+                    supportsReminderDelivery: false,
                   );
                 },
               ),
@@ -33,13 +34,11 @@ void main() {
       await tester.ensureVisible(find.text('Reminder preference'));
       await tester.tap(find.text('Reminder preference'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.text('Delivery depends on this device’s reminder settings.'),
+      final disclosure = find.text(
+        'Delivery is unavailable on this device. The reminder time stays with the task.',
       );
-      expect(
-        find.text('Delivery depends on this device’s reminder settings.'),
-        findsOneWidget,
-      );
+      await tester.ensureVisible(disclosure);
+      expect(disclosure, findsOneWidget);
       expect(result, isNull);
       await tester.tap(find.text('Save repeat settings'));
       await tester.pumpAndSettle();
