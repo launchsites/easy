@@ -212,19 +212,13 @@ extension _WorkspaceRepeatingTasks on _WorkspaceState {
         completed: done ? _automationForRepeatedTask(next, row.task.id) : null,
       );
     } catch (_) {
-      if (mounted && showFailure) _inform(_taskCompletionFailure);
+      if (mounted && showFailure) _showTaskFeedback(_taskCompletionFailure);
       return false;
     }
     if (!mounted) return true;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(done ? 'Task completed' : 'Task reopened'),
-        duration: const Duration(seconds: 3),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () => unawaited(_undoRepeatingToggle(row, next.revision)),
-        ),
-      ),
+    _showTaskFeedback(
+      done ? 'Task completed' : 'Task reopened',
+      undo: () => unawaited(_undoRepeatingToggle(row, next.revision)),
     );
     return true;
   }

@@ -440,9 +440,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     backend: widget.reminderBackend,
     appName: appName,
   );
-  Future<LocalReminderSettings>? _localReminderSettings;
   WorkspaceData? _reminderWorkspace;
   Object? _reminderWorkspaceRevision;
+  int _reminderGeneration = 0;
   Timer? _reminderDebounce;
   var _taskFeed = TaskWorkspaceFeed();
   var _taskSeriesUnreadable = false;

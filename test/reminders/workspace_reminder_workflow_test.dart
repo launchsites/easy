@@ -208,13 +208,7 @@ void main() {
               ),
         ),
       );
-      Future<void> reconcile() async {
-        await tester.pumpAndSettle();
-        await tester.pump(const Duration(milliseconds: 150));
-        await tester.pumpAndSettle();
-      }
-
-      await reconcile();
+      await _settleReminders(tester);
       final original = Map.of(backend.requests);
       expect(original, hasLength(3));
       final checkbox = find.descendant(
@@ -224,18 +218,18 @@ void main() {
 
       preferences.rejectWrite = true;
       await tester.tap(checkbox);
-      await reconcile();
+      await _settleReminders(tester);
       expect(preferences.rejectWrite, isFalse);
       expect(tester.widget<Checkbox>(checkbox).value, isFalse);
       expect(backend.requests, original);
 
       await tester.tap(checkbox);
-      await reconcile();
+      await _settleReminders(tester);
       expect(tester.widget<Checkbox>(checkbox).value, isTrue);
       expect(backend.requests.keys, [meetingTarget.notificationId]);
 
       await tester.tap(checkbox);
-      await reconcile();
+      await _settleReminders(tester);
       expect(tester.widget<Checkbox>(checkbox).value, isFalse);
       expect(backend.requests, original);
 
@@ -244,18 +238,108 @@ void main() {
       await tester.tap(find.text('Features'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Day planning'));
-      await reconcile();
+      await _settleReminders(tester);
       expect(
         backend.requests,
         {...original}..remove(blockTarget.notificationId),
       );
       await tester.tap(find.text('Day planning'));
-      await reconcile();
+      await _settleReminders(tester);
       expect(backend.requests, original);
       expect(backend.permissionPrompts, 0);
       expect(backend.exactPrompts, 0);
     },
   );
+
+  for (final disabledDelivery in [false, true]) {
+    testWidgets(
+      disabledDelivery
+          ? 'resume honors delivery disabled by another open workspace'
+          : 'resume honors completion saved by another open workspace',
+      (tester) async {
+        final previous = SharedPreferencesAsyncPlatform.instance;
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.empty();
+        addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+        FlutterSecureStorage.setMockInitialValues({});
+        const settings = LocalReminderSettingsStore();
+        await settings.save(const LocalReminderSettings(enabled: true));
+        final backend = MemoryReminderBackend();
+        final now = DateTime.now();
+        const task = TaskItem(
+          id: 'external-edit',
+          title: 'Complete the review',
+          category: 'work',
+        );
+        final target = ReminderTarget(
+          kind: ReminderTargetKind.task,
+          recordId: task.id,
+        );
+        final workspace = WorkspaceData(
+          tasks: [task],
+          notes: [],
+          events: [],
+          sections: {
+            recordRemindersSection: [
+              RecordReminderPreference.absolute(
+                target: target,
+                at: now.add(const Duration(hours: 2)),
+              ).toJson(),
+            ],
+          },
+        );
+        late WorkspaceStore store;
+        await tester.pumpWidget(
+          EasyApp(
+            reminderBackend: backend,
+            reminderSettings: settings,
+            openStore: ({required preferences, required readLegacy}) async =>
+                store = await openPreferenceWorkspaceStore(
+                  preferences: preferences,
+                  readLegacy: () async => WorkspaceSnapshot(
+                    workspaceJson: workspace.encode(),
+                    gymSessionJson: const [],
+                    workoutPlanJson: const [],
+                  ),
+                ),
+          ),
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await _settleReminders(tester);
+        expect(backend.requests.keys, [target.notificationId]);
+
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await _settleReminders(tester);
+        if (disabledDelivery) {
+          await settings.save(const LocalReminderSettings());
+        } else {
+          final head = await store.read();
+          final updated = workspace.copyWith(
+            tasks: [task.withDone(true, completedAt: now.toUtc())],
+          );
+          await store.save(
+            WorkspaceMutation.workspace(updated.encode()),
+            expectedRevision: head.revision,
+          );
+        }
+        await backend.cancel([target.notificationId]);
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await _settleReminders(tester);
+        expect(backend.requests, isEmpty);
+      },
+    );
+  }
+}
+
+Future<void> _settleReminders(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(milliseconds: 150));
+  await tester.pumpAndSettle();
 }
 
 const _reminderWorkflowStorageKey = 'easy.test.reminder-workflow';

@@ -80,6 +80,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'a rejected reopen replaces prior accessible completion feedback',
+    (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final (:store, :preferences) = await _openInspector(tester);
+      await _press(tester, 'Mark done');
+      final completed = await store.read();
+      expect(find.text('Task completed').hitTestable(), findsOneWidget);
+
+      preferences.rejectNextWrite = true;
+      await _press(tester, 'Reopen');
+      expect(preferences.rejectedWrites, 1);
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+      expect(
+        (await store.read()).snapshot.workspaceJson,
+        completed.snapshot.workspaceJson,
+      );
+      expect(
+        find.text('Changes could not be saved on this device.').hitTestable(),
+        findsOneWidget,
+      );
+
+      await _press(tester, 'Reopen');
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+      expect(find.text('Task reopened').hitTestable(), findsOneWidget);
+      expect(find.text('Undo').hitTestable(), findsOneWidget);
+    },
+  );
+
   testWidgets('a rejected mobile completion leaves the same sheet available', (
     tester,
   ) async {

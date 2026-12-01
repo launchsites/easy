@@ -6,18 +6,6 @@ extension _WorkspaceReminders on _WorkspaceState {
     _ => true,
   };
 
-  Future<LocalReminderSettings> _deviceReminderSettings() async {
-    final pending = _localReminderSettings ??= widget.reminderSettings.load();
-    try {
-      return await pending;
-    } catch (_) {
-      if (identical(pending, _localReminderSettings)) {
-        _localReminderSettings = null;
-      }
-      rethrow;
-    }
-  }
-
   void _queueReminderSync(
     WorkspaceData data, {
     bool force = false,
@@ -35,23 +23,32 @@ extension _WorkspaceReminders on _WorkspaceState {
     );
     if (!force && revision == _reminderWorkspaceRevision) return;
     _reminderWorkspaceRevision = revision;
+    final generation = ++_reminderGeneration;
     _reminderDebounce?.cancel();
     if (immediate) {
-      unawaited(_reconcileReminders(data, revision));
+      unawaited(_reconcileReminders(data, generation));
     } else {
       _reminderDebounce = Timer(const Duration(milliseconds: 100), () {
-        unawaited(_reconcileReminders(data, revision));
+        unawaited(_reconcileReminders(data, generation));
       });
     }
   }
 
-  Future<void> _reconcileReminders(WorkspaceData data, Object revision) async {
+  Future<void> _reconcileReminders(WorkspaceData data, int generation) async {
+    bool isCurrent() => mounted && generation == _reminderGeneration;
     try {
-      final settings = await _deviceReminderSettings();
-      if (!mounted || revision != _reminderWorkspaceRevision) return;
-      final reminders = settings.enabled
-          ? _workspaceReminderIntents(data)
-          : const <LocalReminder>[];
+      final settings = await widget.reminderSettings.load();
+      if (!isCurrent()) return;
+      var reminders = const <LocalReminder>[];
+      if (settings.enabled) {
+        // Another open workspace can commit while this window is inactive.
+        final head = await _store!.read();
+        if (!isCurrent()) return;
+        final saved = head.revision == _persistedRevision
+            ? data
+            : WorkspaceData.decode(head.snapshot.workspaceJson);
+        reminders = _workspaceReminderIntents(saved);
+      }
       await _localReminderController.reconcile(
         settings: settings,
         reminders: reminders,
@@ -86,7 +83,7 @@ extension _WorkspaceReminders on _WorkspaceState {
 
   Future<void> _openReminderSettings() async {
     try {
-      final previous = await _deviceReminderSettings();
+      final previous = await widget.reminderSettings.load();
       if (!mounted) return;
       final settings = await showLocalReminderSettings(
         context,
@@ -95,7 +92,6 @@ extension _WorkspaceReminders on _WorkspaceState {
       );
       if (settings == null || !mounted) return;
       await widget.reminderSettings.save(settings);
-      _localReminderSettings = Future.value(settings);
       if (_reminderWorkspace case final saved?) {
         _queueReminderSync(saved, force: true, immediate: true);
       }

@@ -18,21 +18,29 @@ extension _WorkspaceTaskCompletion on _WorkspaceState {
     );
     if (updated == null) return false;
     if (!mounted) return true;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(done ? 'Task completed' : 'Task reopened'),
-        duration: const Duration(seconds: 3),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () => _commitTaskCompletion(
-            updated,
-            task.done,
-            completedAt: task.completedAt,
-          ),
-        ),
+    _showTaskFeedback(
+      done ? 'Task completed' : 'Task reopened',
+      undo: () => _commitTaskCompletion(
+        updated,
+        task.done,
+        completedAt: task.completedAt,
       ),
     );
     return true;
+  }
+
+  void _showTaskFeedback(String message, {VoidCallback? undo}) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: Duration(seconds: undo == null ? 4 : 3),
+          action: undo == null
+              ? null
+              : SnackBarAction(label: 'Undo', onPressed: undo),
+        ),
+      );
   }
 
   Future<TaskItem?> _commitTaskCompletion(
@@ -62,11 +70,11 @@ extension _WorkspaceTaskCompletion on _WorkspaceState {
       return updated;
     } on WorkspaceRevisionConflict {
       if (mounted && showFailure) {
-        _inform('This workspace changed in another window.');
+        _showTaskFeedback('This workspace changed in another window.');
       }
       return null;
     } on Object {
-      if (mounted && showFailure) _inform(_taskCompletionFailure);
+      if (mounted && showFailure) _showTaskFeedback(_taskCompletionFailure);
       return null;
     }
   }
