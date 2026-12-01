@@ -4,6 +4,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  final easternClock =
+      DateTime.utc(2026, 11, 1, 5, 30).toLocal().hour == 1 &&
+      DateTime.utc(2026, 11, 1, 6, 30).toLocal().hour == 1;
+  test('the exact editor rejects gaps and unresolved repeated wall times', () {
+    expect(
+      resolveCalendarWallTime(
+        DateTime(2026, 3, 8),
+        const TimeOfDay(hour: 2, minute: 30),
+      ),
+      isNull,
+    );
+    expect(
+      resolveCalendarWallTime(
+        DateTime(2026, 11, 1),
+        const TimeOfDay(hour: 1, minute: 30),
+      ),
+      isNull,
+    );
+    expect(
+      resolveCalendarWallTime(
+        DateTime(2026, 11, 1),
+        const TimeOfDay(hour: 2, minute: 30),
+      )?.toUtc(),
+      DateTime.utc(2026, 11, 1, 7, 30),
+    );
+  }, skip: !easternClock);
+
   for (final (label, start) in [
     ('a precise UTC event', DateTime.utc(2026, 11, 2, 1, 30, 5, 765, 432)),
     (

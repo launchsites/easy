@@ -204,6 +204,14 @@ class _RecordEditorState extends State<RecordEditor> {
   DateTime get _start => _exactStart ?? _combine(_startDate, _startTime);
   DateTime get _end => _exactEnd ?? _combine(_endDate, _endTime);
 
+  void _showEventError(String message) {
+    setState(() => _eventError = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final errorContext = _eventErrorKey.currentContext;
+      if (errorContext != null) Scrollable.ensureVisible(errorContext);
+    });
+  }
+
   Future<DateTime?> _pickDate(DateTime date, String label) => showDatePicker(
     context: context,
     initialDate: date,
@@ -462,18 +470,24 @@ class _RecordEditorState extends State<RecordEditor> {
           ),
         );
       case RecordKind.event:
-        final start = _allDay ? _startDate : _start;
-        final end = _allDay ? _shiftDay(_endDate, 1) : _end;
+        final start = _allDay
+            ? _startDate
+            : _exactStart ?? resolveCalendarWallTime(_startDate, _startTime);
+        final end = _allDay
+            ? _shiftDay(_endDate, 1)
+            : _exactEnd ?? resolveCalendarWallTime(_endDate, _endTime);
+        if (start == null || end == null) {
+          _showEventError(
+            'That time falls in a clock change. Choose another time.',
+          );
+          return;
+        }
         if (!end.isAfter(start)) {
-          setState(() {
-            _eventError = _allDay
+          _showEventError(
+            _allDay
                 ? 'End date must be on or after the start date.'
-                : 'End time must be after the start time.';
-          });
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            final errorContext = _eventErrorKey.currentContext;
-            if (errorContext != null) Scrollable.ensureVisible(errorContext);
-          });
+                : 'End time must be after the start time.',
+          );
           return;
         }
         final location = _location.text.trim();
@@ -485,6 +499,7 @@ class _RecordEditorState extends State<RecordEditor> {
             end: end,
             category: _category,
             allDay: _allDay,
+            blocksTime: widget.event?.blocksTime ?? true,
             location: location.isEmpty ? null : location,
             savedPlaceId: widget.event?.savedPlaceId,
             plannedTaskId: widget.event?.plannedTaskId,

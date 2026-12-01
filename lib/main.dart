@@ -128,6 +128,7 @@ import 'workspace_data.dart';
 part 'workspace_chrome.dart';
 part 'workspace_capture_submission.dart';
 part 'workspace_calendar_context.dart';
+part 'workspace_calendar_timing.dart';
 part 'workspace_desktop_records.dart';
 part 'workspace_note_archive.dart';
 part 'workspace_note_recovery.dart';
@@ -4077,6 +4078,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       await _editOccurrence(existing);
       return;
     }
+    if (existing is CalendarEvent && existing.canAdjustTime) {
+      await _editTimedCalendarEvent(existing, null);
+      return;
+    }
     if (_repeatingTask(existing) case final row?) {
       await _editRepeatingTask(row);
       return;
@@ -4856,6 +4861,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                     onDateChanged: _changeDate,
                     onEventTap: _openRecord,
                     onCreateTimedEvent: mobile ? null : _createTimedEvent,
+                    onEditTimedEvent: _editTimedCalendarEvent,
                   ),
                 ),
               ],

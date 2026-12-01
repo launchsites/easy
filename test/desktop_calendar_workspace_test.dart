@@ -3,6 +3,8 @@ import 'package:easy/main.dart';
 import 'package:easy/quick_capture.dart';
 import 'package:easy/record_editor.dart';
 import 'package:easy/storage/workspace_store.dart';
+import 'package:easy/sync/src/sync_change.dart' show SyncRecordKind;
+import 'package:easy/sync/src/workspace_sync_record.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -121,9 +123,121 @@ void main() {
       selectedDay,
     );
   });
+
+  testWidgets(
+    'a saved event move writes only after review and keeps record metadata',
+    (tester) async {
+      final event = _savedFixture();
+      final (store, day) = await _openCalendar(tester, events: [event]);
+      final before = await store.read();
+      await _reviewSavedMove(tester, day, event);
+      expect((await store.read()).revision, before.revision);
+      final proposed = tester
+          .widget<RecordEditor>(find.byType(RecordEditor))
+          .event!;
+      expect(proposed.id, event.id);
+      expect(proposed.start, event.start.add(const Duration(hours: 1)));
+      expect(proposed.end, event.end.add(const Duration(hours: 1)));
+      expect(proposed.blocksTime, false);
+
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      final saved = await store.read();
+      expect(saved.revision, before.revision + 1);
+      final refreshed = WorkspaceData.decode(saved.snapshot.workspaceJson)
+          .events
+          .single;
+      expect(refreshed.id, event.id);
+      expect(refreshed.start, proposed.start);
+      expect(refreshed.end, proposed.end);
+      expect(refreshed.description, event.description);
+      expect(refreshed.location, event.location);
+      expect(refreshed.blocksTime, false);
+      final portable = WorkspaceSyncRecord.fromSaved(
+        SyncRecordKind.calendarEvent,
+        workspaceEventJson(refreshed),
+      );
+      final received = WorkspaceSyncRecord.fromJournalVersion(
+        portable.key,
+        portable.document,
+      );
+      expect(received.document['blocksTime'], false);
+    },
+  );
+
+  testWidgets(
+    'a competing workspace save rejects an older event timing review',
+    (tester) async {
+      final event = _savedFixture();
+      final (store, day) = await _openCalendar(tester, events: [event]);
+      final before = await store.read();
+      await _reviewSavedMove(tester, day, event);
+
+      final later = event.withTiming(
+        DateTimeRange(
+          start: event.start.add(const Duration(hours: 3)),
+          end: event.end.add(const Duration(hours: 3)),
+        ),
+      );
+      final competing = WorkspaceData.decode(before.snapshot.workspaceJson)
+          .copyWith(events: [later]);
+      await store.save(
+        WorkspaceMutation.workspace(competing.encode()),
+        expectedRevision: before.revision,
+      );
+
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      final after = await store.read();
+      expect(after.revision, before.revision + 1);
+      expect(after.snapshot.workspaceJson, competing.encode());
+      expect(
+        find.textContaining('The event could not be saved'),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
-Future<(WorkspaceStore, DateTime)> _openCalendar(WidgetTester tester) async {
+DateTime _otherDayInWeek(DateTime day) => DateUtils.addDaysToDate(
+  day,
+  day.weekday == DateTime.monday ? 1 : 1 - day.weekday,
+);
+
+CalendarEvent _savedFixture() {
+  final day = _otherDayInWeek(DateUtils.dateOnly(DateTime.now()));
+  final start = DateTime(day.year, day.month, day.day, 9);
+  return CalendarEvent(
+    id: 'review-event',
+    title: 'Keep my event',
+    start: start,
+    end: start.add(const Duration(hours: 1)),
+    category: 'work',
+    blocksTime: false,
+    description: 'Existing event details',
+    location: 'Desk 7',
+  );
+}
+
+Future<void> _reviewSavedMove(
+  WidgetTester tester,
+  DateTime day,
+  CalendarEvent event,
+) async {
+  final card = find.byKey(ValueKey(('calendar-saved-event', day, event.id)));
+  await tester.ensureVisible(card);
+  await tester.pumpAndSettle();
+  await tester.drag(card, const Offset(0, 57), kind: PointerDeviceKind.mouse);
+  await tester.pumpAndSettle();
+  expect(find.byType(RecordEditor), findsOneWidget);
+}
+
+Future<(WorkspaceStore, DateTime)> _openCalendar(
+  WidgetTester tester, {
+  List<CalendarEvent> events = const [],
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1440, 900);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -132,7 +246,7 @@ Future<(WorkspaceStore, DateTime)> _openCalendar(WidgetTester tester) async {
   SharedPreferencesAsyncPlatform.instance =
       InMemorySharedPreferencesAsync.empty();
   addTearDown(() => SharedPreferencesAsyncPlatform.instance = platform);
-  final fixture = WorkspaceData(events: [], tasks: [], notes: []);
+  final fixture = WorkspaceData(events: events, tasks: [], notes: []);
   late WorkspaceStore store;
   await tester.pumpWidget(
     EasyApp(
@@ -155,10 +269,7 @@ Future<(WorkspaceStore, DateTime)> _openCalendar(WidgetTester tester) async {
 
   final calendar = find.byType(CalendarPage);
   final initialDay = tester.widget<CalendarPage>(calendar).date;
-  final selectedDay = DateUtils.addDaysToDate(
-    initialDay,
-    initialDay.weekday == DateTime.monday ? 1 : 1 - initialDay.weekday,
-  );
+  final selectedDay = _otherDayInWeek(initialDay);
   final localizations = MaterialLocalizations.of(tester.element(calendar));
   await tester.tap(
     find.descendant(

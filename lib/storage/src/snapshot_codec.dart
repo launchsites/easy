@@ -112,6 +112,7 @@ WorkspaceRecordCounts validateSnapshot(WorkspaceSnapshot snapshot) {
     _dateField(event, 'start');
     _dateField(event, 'end');
     _boolField(event, 'allDay');
+    if (event['blocksTime'] != null) _boolField(event, 'blocksTime');
     _optionalString(event, 'location');
     _optionalString(event, 'plannedTaskId');
     _optionalString(event, 'description');

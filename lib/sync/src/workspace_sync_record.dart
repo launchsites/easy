@@ -227,10 +227,12 @@ _Parsed _event(Map<String, dynamic> json, bool portable) {
     'end',
     'category',
     'allDay',
+    'blocksTime',
     'location',
     'description',
   });
   final allDay = _bool(json['allDay']);
+  final blocksTime = _bool(json['blocksTime'] ?? true);
   String time(Object? value) => allDay
       ? _day(value, portable)
       : _instant(value, portable).toIso8601String();
@@ -245,6 +247,7 @@ _Parsed _event(Map<String, dynamic> json, bool portable) {
       'end': end,
       'category': _text(json['category'], 160),
       'allDay': allDay,
+      if (!blocksTime) 'blocksTime': false,
       'location': ?_optionalText(json['location'], 1024),
       'description': ?_optionalText(json['description'], _recordByteLimit),
     },

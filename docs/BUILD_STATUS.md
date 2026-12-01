@@ -6,7 +6,7 @@ Easy has a native Flutter workspace with local records and optional Calendar, mo
 |---|---|
 | Workspace and focus | Blank and sample startup choices, optional presets, thumb navigation, tasks, notes and cross-focus capture. A confirmed event can offer an opt-in focus switch. |
 | Capture | One-field entry, staged calendar times, voice with hold, lock and cancel gestures, local transcription and reviewed proposals. In-workout capture updates exact sets and returns to the same session. |
-| Calendars | Device-local schedules, recurring events, iCalendar transfer, optional Apple sources and reviewed event copies. Explicitly free events stay visible without occupying planning time. Reads and active views respect reported access changes. |
+| Calendars | Device-local schedules, recurring events, iCalendar transfer, optional Apple sources and reviewed event copies. Desktop drag moves or resizes local timed events for review. Explicitly free events stay visible without occupying planning time. Reads and active views respect reported access changes. |
 | Recovery and sharing | Native history, selected restores, encrypted backups with original media, and encrypted change files for explicitly paired devices. |
 | Planning and review | Verified gaps, dependencies, hard deadlines, buffers and travel feed day and week plans. Today can flag one due task that fits a verified gap. Review confirms selected blocks before saving and can show known unbooked time. |
 | Workouts and nutrition | Recurring workout plans, freestyle logs, per-set actuals, previous weights, per-exercise rest presets, optional health measurements, recipes and manually editable meal drafts and photo suggestions. |

@@ -11,6 +11,8 @@ import 'calendar_event_index.dart';
 import 'categories/category_palette.dart';
 import 'categories/workspace_categories.dart';
 
+part 'calendar_saved_event_drag.dart';
+
 class CalendarEvent {
   const CalendarEvent({
     required this.id,
@@ -48,25 +50,37 @@ class CalendarEvent {
   final String? description;
   final Color? color;
   bool get isReadOnly => sourceLabel != null;
+  bool get canAdjustTime =>
+      !allDay &&
+      !isReadOnly &&
+      plannedTaskId == null &&
+      recurringSeriesId == null &&
+      end.isAfter(start);
 
-  CalendarEvent withPlace(String? placeId) => CalendarEvent(
-    id: id,
-    title: title,
-    start: start,
-    end: end,
-    category: category,
-    allDay: allDay,
-    blocksTime: blocksTime,
-    location: location,
-    savedPlaceId: placeId,
-    plannedTaskId: plannedTaskId,
-    initialPlannedStart: initialPlannedStart,
-    initialPlannedEnd: initialPlannedEnd,
-    recurringSeriesId: recurringSeriesId,
-    sourceLabel: sourceLabel,
-    description: description,
-    color: color,
-  );
+  CalendarEvent withPlace(String? placeId) => _copy(placeId: placeId);
+
+  CalendarEvent withTiming(DateTimeRange timing) =>
+      _copy(placeId: savedPlaceId, timing: timing);
+
+  CalendarEvent _copy({required String? placeId, DateTimeRange? timing}) =>
+      CalendarEvent(
+        id: id,
+        title: title,
+        start: timing?.start ?? start,
+        end: timing?.end ?? end,
+        category: category,
+        allDay: allDay,
+        blocksTime: blocksTime,
+        location: location,
+        savedPlaceId: placeId,
+        plannedTaskId: plannedTaskId,
+        initialPlannedStart: initialPlannedStart,
+        initialPlannedEnd: initialPlannedEnd,
+        recurringSeriesId: recurringSeriesId,
+        sourceLabel: sourceLabel,
+        description: description,
+        color: color,
+      );
 }
 
 class CalendarPage extends StatefulWidget {
@@ -76,6 +90,7 @@ class CalendarPage extends StatefulWidget {
     required this.events,
     required this.onEventTap,
     this.onCreateTimedEvent,
+    this.onEditTimedEvent,
     this.eventsRevision,
     super.key,
   });
@@ -88,6 +103,10 @@ class CalendarPage extends StatefulWidget {
   /// Opens an event draft for a range selected in the desktop timeline.
   final ValueChanged<DateTimeRange>? onCreateTimedEvent;
 
+  /// Reviews a proposed timing or opens the exact editor when timing is null.
+  final void Function(CalendarEvent event, DateTimeRange? timing)?
+  onEditTimedEvent;
+
   /// Change this when the event snapshot changes. When omitted, a new list
   /// instance is treated as a new snapshot.
   final Object? eventsRevision;
@@ -99,6 +118,7 @@ class CalendarPage extends StatefulWidget {
 class _CalendarPageState extends State<CalendarPage> {
   late CalendarEventIndex<CalendarEvent> _eventIndex;
   late int _indexedEventCount;
+  final _timingPreview = ValueNotifier<_SavedEventPreview?>(null);
 
   DateTime get _date => DateUtils.dateOnly(widget.date);
 
@@ -116,6 +136,23 @@ class _CalendarPageState extends State<CalendarPage> {
         widget.events.length != _indexedEventCount) {
       _indexEvents();
     }
+  }
+
+  @override
+  void dispose() {
+    _timingPreview.dispose();
+    super.dispose();
+  }
+
+  void _previewTiming(_SavedEventPreview? value) {
+    if (!mounted) return;
+    final previous = _timingPreview.value;
+    if (value?.range != null &&
+        value?.range == previous?.range &&
+        identical(value?.event, previous?.event)) {
+      return;
+    }
+    _timingPreview.value = value;
   }
 
   void _indexEvents() {
@@ -474,7 +511,8 @@ class _CalendarPageState extends State<CalendarPage> {
             child: _timelineColumn(
               context,
               colors,
-              axis: axes[i],
+              axes: axes,
+              index: i,
               placements: placements[i],
               ruler: ruler,
               now: now,
@@ -667,13 +705,18 @@ class _CalendarPageState extends State<CalendarPage> {
   Widget _timelineColumn(
     BuildContext context,
     _CalendarColors colors, {
-    required _DayAxis axis,
+    required List<_DayAxis> axes,
+    required int index,
     required List<_TimelinePlacement> placements,
     required _TimelineRuler ruler,
     required DateTime now,
     required bool compact,
     required ValueChanged<DateTimeRange>? onCreateTimedEvent,
   }) {
+    final axis = axes[index];
+    final canDrag =
+        widget.onEditTimedEvent != null &&
+        MediaQuery.sizeOf(context).width >= 720;
     const topInset = 2.0;
     final rule = compact ? colors.gridLine : colors.line;
     final tileInset = compact ? 4.0 : 3.0;
@@ -692,6 +735,25 @@ class _CalendarPageState extends State<CalendarPage> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
+          final rtl = Directionality.of(context) == TextDirection.rtl;
+          _TimelineHit? hit(Offset global) {
+            final box = context.findRenderObject();
+            if (box is! RenderBox || !box.attached || width <= 0) return null;
+            final local = box.globalToLocal(global);
+            final displacement = (local.dx / width).floor();
+            final selected = index + (rtl ? -displacement : displacement);
+            if (selected < 0 ||
+                selected >= axes.length ||
+                local.dy < 0 ||
+                local.dy > ruler.height) {
+              return null;
+            }
+            return (
+              axis: axes[selected],
+              minute: ruler.minuteAtOffset(local.dy),
+            );
+          }
+
           return Stack(
             clipBehavior: Clip.hardEdge,
             children: [
@@ -721,10 +783,12 @@ class _CalendarPageState extends State<CalendarPage> {
                       ruler.offset(placement.end) -
                       ruler.offset(placement.start) -
                       topInset * 2,
-                  child: _timelineEvent(
+                  child: _savedTimelineEvent(
                     context,
                     colors,
-                    placement.event,
+                    placement,
+                    axis: axis,
+                    hit: canDrag ? hit : null,
                     compact: compact,
                   ),
                 ),
@@ -748,10 +812,55 @@ class _CalendarPageState extends State<CalendarPage> {
                     ),
                   ),
                 ),
+              if (canDrag)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ValueListenableBuilder(
+                      valueListenable: _timingPreview,
+                      builder: (context, preview, _) => _showSavedEventPreview(
+                        context,
+                        colors,
+                        axis,
+                        ruler,
+                        preview,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           );
         },
       ),
+    );
+  }
+
+  Widget _savedTimelineEvent(
+    BuildContext context,
+    _CalendarColors colors,
+    _TimelinePlacement placement, {
+    required _DayAxis axis,
+    required _TimelineHit? Function(Offset)? hit,
+    required bool compact,
+  }) {
+    final event = placement.event;
+    final edit = event.canAdjustTime ? widget.onEditTimedEvent : null;
+    final child = _timelineEvent(
+      context,
+      colors,
+      event,
+      compact: compact,
+      onAdjust: edit == null ? null : () => edit(event, null),
+    );
+    if (edit == null || hit == null) return child;
+    return _SavedEventDrag(
+      key: ValueKey(('calendar-saved-event', axis.date, event.id)),
+      placement: placement,
+      axis: axis,
+      hit: hit,
+      onPreview: _previewTiming,
+      onProposed: (range) => edit(event, range),
+      accent: colors.accent,
+      child: child,
     );
   }
 
@@ -760,6 +869,7 @@ class _CalendarPageState extends State<CalendarPage> {
     _CalendarColors colors,
     CalendarEvent event, {
     required bool compact,
+    VoidCallback? onAdjust,
   }) {
     final (time, accessibleTime) = _eventTime(context, event);
     final tone = colors.event(event, week: compact);
@@ -795,6 +905,7 @@ class _CalendarPageState extends State<CalendarPage> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => widget.onEventTap(event),
+        onLongPress: onAdjust,
         focusColor: compact ? colors.accent.withValues(alpha: .16) : null,
         child: ExcludeSemantics(
           excluding: compact,
@@ -853,10 +964,20 @@ class _CalendarPageState extends State<CalendarPage> {
         ),
       ),
     );
-    return Tooltip(
+    final described = Tooltip(
       message: label,
       excludeFromSemantics: compact,
       child: compact ? Semantics(label: label, child: tile) : tile,
+    );
+    if (onAdjust == null) return described;
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.f2): onAdjust},
+      child: Semantics(
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Adjust event time'): onAdjust,
+        },
+        child: described,
+      ),
     );
   }
 
@@ -1339,6 +1460,12 @@ bool _repeatedClockTime(DateTime time) {
       time.minute == other.minute;
 }
 
+/// Interprets an explicitly picked civil time only when it identifies one instant.
+DateTime? resolveCalendarWallTime(DateTime date, TimeOfDay time) => _DayAxis(
+  DateUtils.dateOnly(date),
+  elapsed: false,
+).instantAt(time.hour * Duration.minutesPerHour + time.minute);
+
 typedef _WallClock = ({int minute, Duration? offset});
 typedef _TimelineMark = ({int minute, TimeOfDay time, DateTime? repeatedAt});
 
@@ -1591,11 +1718,18 @@ class _TimelineRuler {
   int minuteAtOffset(double position) {
     if (position <= 0) return _minutes.first;
     if (position >= height) return _minutes.last;
-    final index = _minutes.indexWhere(
-      (minute) => _offsets[minute]! >= position,
-    );
-    final before = _minutes[index - 1];
-    final after = _minutes[index];
+    var low = 1;
+    var high = _minutes.length - 1;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (_offsets[_minutes[middle]]! < position) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    final before = _minutes[low - 1];
+    final after = _minutes[low];
     final progress =
         (position - _offsets[before]!) / (_offsets[after]! - _offsets[before]!);
     return (before + (after - before) * progress).round();
