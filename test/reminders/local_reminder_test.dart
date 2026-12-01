@@ -291,6 +291,23 @@ void main() {
     );
   });
 
+  test('reminder clocks handle a half-hour daylight-saving shift', () {
+    const zone = 'Australia/Lord_Howe';
+    final fold = DateTime.utc(2026, 4, 5, 1, 45);
+    expect(
+      resolveReminderClock(fold, timeZoneId: zone),
+      DateTime.utc(2026, 4, 4, 14, 45),
+    );
+    expect(
+      resolveReminderClock(fold, timeZoneId: zone, laterFold: true),
+      DateTime.utc(2026, 4, 4, 15, 15),
+    );
+    expect(
+      resolveReminderClock(DateTime.utc(2026, 10, 4, 2, 15), timeZoneId: zone),
+      isNull,
+    );
+  });
+
   test(
     'method channel only prompts for the dedicated permission call',
     () async {
