@@ -216,6 +216,42 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  for (final size in [const Size(568, 320), const Size(320, 568)]) {
+    testWidgets(
+      'workout input stays visible with 130px above the keyboard at $size',
+      (tester) async {
+        final fixture = await _open(tester, size);
+        final before = await fixture.store.read();
+        await tester.enterText(_name, _draftName);
+        await tester.pump();
+        tester.view.viewInsets = FakeViewPadding(bottom: size.height - 130);
+        addTearDown(tester.view.resetViewInsets);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        for (final scale in [1.0, 2.0]) {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          await tester.pumpAndSettle();
+          expect(_name.hitTestable(), findsOneWidget);
+          expect(_nameText(tester), _draftName);
+          final editable = find.descendant(
+            of: _name,
+            matching: find.byType(EditableText),
+          );
+          expect(tester.getBottomRight(editable).dy, lessThanOrEqualTo(130));
+        }
+        final save = find.text('Save workout');
+        if (size.width == 320) await tester.ensureVisible(save);
+        expect(save.hitTestable(), findsOneWidget);
+        await tester.tap(save);
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        final saved = await fixture.store.read();
+        expect(saved.revision, before.revision + 1);
+        expect(_plans(saved).first.name, _draftName);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
 
 typedef _Fixture = ({

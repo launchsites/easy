@@ -1669,6 +1669,8 @@ class _PlanPage extends StatefulWidget {
   State<_PlanPage> createState() => _PlanPageState();
 }
 
+enum _PlanActionLayout { footer, toolbar, scrolling }
+
 class _PlanPageState extends State<_PlanPage> {
   final _backFocus = FocusNode(debugLabel: 'Back from workout editor');
 
@@ -1686,9 +1688,13 @@ class _PlanPageState extends State<_PlanPage> {
     super.dispose();
   }
 
-  Widget _body(double width) {
+  Widget _body(
+    double width, {
+    _PlanActionLayout actions = _PlanActionLayout.footer,
+  }) {
     final inset = width < 360 ? 16.0 : (width < 600 ? 20.0 : 36.0);
-    final padding = EdgeInsets.fromLTRB(inset, 15, inset, 24);
+    final footer = actions == _PlanActionLayout.footer;
+    final padding = EdgeInsets.fromLTRB(inset, footer ? 15 : 7, inset, 24);
     final scrolling = widget.form == null
         ? ListView(padding: padding, children: widget.children)
         : Form(
@@ -1698,7 +1704,14 @@ class _PlanPageState extends State<_PlanPage> {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: widget.children,
+                children: [
+                  ...widget.children,
+                  if (actions == _PlanActionLayout.scrolling)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: widget.action,
+                    ),
+                ],
               ),
             ),
           );
@@ -1716,17 +1729,19 @@ class _PlanPageState extends State<_PlanPage> {
                 ),
               ),
             ),
-            const Divider(),
-            Padding(
-              padding: EdgeInsets.fromLTRB(inset, 8, inset, 12),
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: SizedBox(
-                  width: width < 600 ? double.infinity : null,
-                  child: widget.action,
+            if (footer) ...[
+              const Divider(),
+              Padding(
+                padding: EdgeInsets.fromLTRB(inset, 8, inset, 12),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: SizedBox(
+                    width: width < 600 ? double.infinity : null,
+                    child: widget.action,
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -1791,6 +1806,15 @@ class _PlanPageState extends State<_PlanPage> {
       );
     }
 
+    final media = MediaQuery.of(context);
+    final visibleHeight =
+        media.size.height - media.viewInsets.bottom - media.padding.vertical;
+    // Keep space for the active input when the fixed footer would crowd it.
+    final actions = widget.form == null || visibleHeight >= 220
+        ? _PlanActionLayout.footer
+        : media.size.width >= 460
+        ? _PlanActionLayout.toolbar
+        : _PlanActionLayout.scrolling;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
@@ -1799,12 +1823,20 @@ class _PlanPageState extends State<_PlanPage> {
           fontWeight: FontWeight.w700,
         ),
         titleSpacing: 2,
+        actions: actions == _PlanActionLayout.toolbar
+            ? [
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 12),
+                  child: widget.action,
+                ),
+              ]
+            : null,
         backgroundColor: paper,
         surfaceTintColor: Colors.transparent,
       ),
       body: SafeArea(
         top: false,
-        child: _body(MediaQuery.sizeOf(context).width),
+        child: _body(media.size.width, actions: actions),
       ),
     );
   }
