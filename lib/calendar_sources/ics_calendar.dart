@@ -88,6 +88,7 @@ class IcsEvent {
     String? recurrenceRange,
     Iterable<IcsDateTime> recurrenceDates = const [],
     Iterable<IcsDateTime> exceptionDates = const [],
+    bool blocksTime = true,
   }) : this._(
          uid: uid,
          start: start,
@@ -103,6 +104,16 @@ class IcsEvent {
          recurrenceRange: recurrenceRange,
          recurrenceDates: recurrenceDates,
          exceptionDates: exceptionDates,
+         extra: blocksTime
+             ? const []
+             : const [
+                 _ContentLine(
+                   'TRANSP:TRANSPARENT',
+                   'TRANSP',
+                   {},
+                   'TRANSPARENT',
+                 ),
+               ],
        );
 
   IcsEvent._({

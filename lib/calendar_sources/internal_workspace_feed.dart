@@ -26,6 +26,7 @@ InternalEventDraft adaptSeriesDraft(
       start: old.start,
       end: old.end,
       category: value.category,
+      blocksTime: value.blocksTime,
       location: value.location,
       description: value.description,
     );
@@ -46,6 +47,7 @@ InternalEventDraft adaptSeriesDraft(
     end: basis(value.end),
     category: value.category,
     allDay: value.allDay,
+    blocksTime: value.blocksTime,
     timeZoneId: zone,
     location: value.location,
     description: value.description,
@@ -102,6 +104,7 @@ List<InternalWorkspaceEvent> expandInternalWorkspace(
           start: occurrence.start.toLocal(),
           end: occurrence.end.toLocal(),
           allDay: occurrence.event.allDay,
+          blocksTime: draft.blocksTime,
           category: draft.category,
           location: draft.location,
           description: draft.description,

@@ -496,6 +496,7 @@ private struct CalendarEventSnapshot: Sendable {
   let allDay: Bool
   let timeZoneID: String?
   let recurring: Bool
+  let availability: Int
   let status: String
   let location: String?
   let notes: String?
@@ -510,6 +511,7 @@ private struct CalendarEventSnapshot: Sendable {
     allDay = event.isAllDay
     timeZoneID = event.timeZone?.identifier
     recurring = event.hasRecurrenceRules || event.isDetached || event.occurrenceDate != nil
+    availability = event.availability.rawValue
     recurrenceID = recurring ? String(Self.milliseconds(event.occurrenceDate ?? start)) : nil
     switch event.status {
     case .confirmed: status = "confirmed"
@@ -529,6 +531,7 @@ private struct CalendarEventSnapshot: Sendable {
     value["title"] = title
     value["allDay"] = allDay
     value["recurring"] = recurring
+    value["availability"] = availability
     value["status"] = status
     value["timeZoneId"] = timeZoneID
     value["location"] = location

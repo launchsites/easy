@@ -284,6 +284,7 @@ IcsCalendar _exportWorkspaceCalendar(
           start: event.start,
           end: event.end.isAfter(event.start) ? event.end : null,
           allDay: event.allDay,
+          blocksTime: event.blocksTime,
           location: event.location,
           description: event.description,
         ),

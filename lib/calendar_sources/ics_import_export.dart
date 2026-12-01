@@ -69,6 +69,7 @@ class IcsExportRecord {
     required this.start,
     this.end,
     this.allDay = false,
+    this.blocksTime = true,
     this.description,
     this.location,
   });
@@ -78,6 +79,7 @@ class IcsExportRecord {
   final DateTime start;
   final DateTime? end;
   final bool allDay;
+  final bool blocksTime;
   final String? description;
   final String? location;
 }
@@ -104,6 +106,7 @@ IcsCalendar exportIcsRecords(
             : encodeDate(end),
         description: record.description,
         location: record.location,
+        blocksTime: record.blocksTime,
       );
     }),
   );

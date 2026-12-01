@@ -96,6 +96,7 @@ class InternalEventDraft {
     required this.start,
     required this.end,
     required this.category,
+    this.blocksTime = true,
     this.location,
     this.description,
     this.plannedTaskId,
@@ -115,6 +116,7 @@ class InternalEventDraft {
     required DateTime end,
     required String category,
     bool allDay = false,
+    bool blocksTime = true,
     String? timeZoneId,
     String? location,
     String? description,
@@ -132,6 +134,7 @@ class InternalEventDraft {
       start: convert(start),
       end: convert(end),
       category: category,
+      blocksTime: blocksTime,
       location: location,
       description: description,
       plannedTaskId: plannedTaskId,
@@ -144,6 +147,7 @@ class InternalEventDraft {
         start: _readTime(json['start']),
         end: _readTime(json['end']),
         category: json['category'] as String,
+        blocksTime: json['blocksTime'] as bool? ?? true,
         location: json['location'] as String?,
         description: json['description'] as String?,
         plannedTaskId: json['plannedTaskId'] as String?,
@@ -153,6 +157,7 @@ class InternalEventDraft {
   final IcsDateTime start;
   final IcsDateTime end;
   final String category;
+  final bool blocksTime;
   final String? location;
   final String? description;
   final String? plannedTaskId;
@@ -164,6 +169,7 @@ class InternalEventDraft {
     'start': _timeJson(start),
     'end': _timeJson(end),
     'category': category,
+    if (!blocksTime) 'blocksTime': false,
     if (location != null) 'location': location,
     if (description != null) 'description': description,
     if (plannedTaskId != null) 'plannedTaskId': plannedTaskId,
@@ -175,6 +181,7 @@ class InternalEventDraft {
         start: begin,
         end: finish,
         category: category,
+        blocksTime: blocksTime,
         location: location,
         description: description,
         plannedTaskId: plannedTaskId,
@@ -188,6 +195,9 @@ class InternalEventDraft {
     start: start,
     end: end,
     category: edited.category == before.category ? category : edited.category,
+    blocksTime: edited.blocksTime == before.blocksTime
+        ? blocksTime
+        : edited.blocksTime,
     location: edited.location == before.location ? location : edited.location,
     description: edited.description == before.description
         ? description
@@ -210,6 +220,7 @@ class InternalEventDraft {
     recurrenceRule: recurrence?._ics,
     location: location,
     description: description,
+    blocksTime: blocksTime,
   );
 }
 
@@ -425,6 +436,7 @@ class InternalRecurringEvent {
             location: changed.location,
             description: changed.description,
             recurrenceId: original,
+            blocksTime: changed.blocksTime,
           ),
         );
       }
@@ -436,6 +448,7 @@ class InternalRecurringEvent {
           end: event.end,
           location: event.location,
           description: event.description,
+          blocksTime: event.blocksTime,
           recurrenceRule: exportRule,
           recurrenceDates: extra,
           exceptionDates: excluded,

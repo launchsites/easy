@@ -6,6 +6,8 @@ Imported named times use the file's own definition when supplied. A matching pri
 
 Events marked free in Apple Calendar or carrying a valid `TRANSP:TRANSPARENT` iCalendar property stay on the agenda and leave the time available for planning. An ordinary repeating occurrence uses its series property. An imported exception needs its own explicit transparent property. Missing or invalid transparency keeps the event on the busy timeline.
 
+Easy preserves availability when creating a local repeat or exporting a calendar. Authored files include `TRANSP:TRANSPARENT` on free standalone events, series and exceptions. A busy exception keeps its own availability when reimported after export.
+
 ## Verification run
 
 The Linux AOT clock matched Python's `zoneinfo` on 849,924 UTC offsets across all 597 compiled zone names. Samples cover monthly checkpoints through year 9998 and points one second before, at, and after 2037–2040 changes. Separately, `python-dateutil` read 12 exported definitions and matched 4,608 local-noon offsets, including Lord Howe's half-hour change, Cairo's month boundary, and Gaza's future exceptions. Curl and zic were used to compile the official test data. These checks used synthetic records.
