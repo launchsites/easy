@@ -72,6 +72,7 @@ import 'mobile_home.dart';
 import 'nutrition/android_meal_photo_recovery.dart';
 import 'notes/desktop_note_editor.dart';
 import 'notes/note_drafts.dart';
+import 'notes/note_markdown_export.dart';
 import 'notes/note_preview.dart';
 import 'notes/note_recovery_dialog.dart';
 import 'notes/note_trash.dart';
@@ -131,6 +132,7 @@ part 'workspace_calendar_context.dart';
 part 'workspace_calendar_timing.dart';
 part 'workspace_desktop_records.dart';
 part 'workspace_note_archive.dart';
+part 'workspace_note_export.dart';
 part 'workspace_note_recovery.dart';
 part 'workspace_note_selection.dart';
 part 'workspace_note_trash.dart';
@@ -4222,6 +4224,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
               onArchiveNote: record is NoteItem
                   ? () => Navigator.pop(context, 'archive-note')
                   : null,
+              onExportNote: record is NoteItem
+                  ? () => Navigator.pop(context, 'export-note')
+                  : null,
               linkedNotes: _notesLinkingTo(record),
               onOpenLinkedNote: (note) => Navigator.pop(context, note),
               onEstimate: _canEstimate(record)
@@ -4275,6 +4280,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     if (action is NoteItem) await _openLinkedSourceNote(action);
     if (action == 'archive-note' && record is NoteItem) {
       await _requestNoteArchive(record);
+    }
+    if (action == 'export-note' && record is NoteItem) {
+      await _exportNoteMarkdown(record);
     }
     if (action == 'estimate' && record is TaskItem) {
       await _suggestDuration(record);

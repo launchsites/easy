@@ -652,6 +652,7 @@ class _RecordDetails extends StatelessWidget {
     this.onOpenNoteLink,
     this.onCreateFromSelection,
     this.onArchiveNote,
+    this.onExportNote,
     this.linkedNotes = const [],
     this.onOpenLinkedNote,
     this.onEstimate,
@@ -680,6 +681,7 @@ class _RecordDetails extends StatelessWidget {
   final ValueChanged<NoteLink>? onOpenNoteLink;
   final ValueChanged<NoteSelectionDraft>? onCreateFromSelection;
   final VoidCallback? onArchiveNote;
+  final VoidCallback? onExportNote;
   final List<NoteItem> linkedNotes;
   final ValueChanged<NoteItem>? onOpenLinkedNote;
   final VoidCallback? onEstimate;
@@ -990,6 +992,11 @@ class _RecordDetails extends StatelessWidget {
                           child: Text(
                             item.archived ? 'Unarchive note' : 'Archive note',
                           ),
+                        ),
+                      if (onExportNote != null && item is NoteItem)
+                        TextButton(
+                          onPressed: onExportNote,
+                          child: const Text('Export Markdown'),
                         ),
                       if (canEdit)
                         TextButton(
