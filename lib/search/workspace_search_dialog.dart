@@ -48,8 +48,11 @@ class WorkspaceSearchDialog extends StatefulWidget {
 
 typedef _SearchResult = ({SearchDocument document, String snippet});
 typedef _SearchSection = ({String? title, List<_SearchResult> results});
+typedef _SearchRow = ({String? heading, _SearchResult? result});
 
 class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
+  static const _resultCenter = ValueKey('search-results-center');
+
   late final _input = TextEditingController(text: widget.initialQuery);
   final _inputFocus = FocusNode();
   final _scroll = ScrollController();
@@ -60,6 +63,7 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
   bool _onlyFavourites = false;
   bool? _filtersExpanded;
   SearchKey? _highlighted;
+  SearchKey? _resultAnchor;
   Timer? _debounce;
   ({
     SearchIndex index,
@@ -82,6 +86,7 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
       _memo = null;
       _hits = const [];
       _highlighted = null;
+      _resultAnchor = null;
     }
   }
 
@@ -107,6 +112,7 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
     setState(() {
       _committedText = _input.text;
       _highlighted = null;
+      _resultAnchor = null;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -121,6 +127,7 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
       _onlyFavourites = favourites;
       _committedText = _input.text;
       _highlighted = null;
+      _resultAnchor = null;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -205,10 +212,22 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
       return;
     }
     setState(() => _highlighted = document.key);
+    _revealResult(document.key, step);
+  }
+
+  void _revealResult(SearchKey key, int step) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _highlighted != document.key) return;
-      final row = _resultKeys[document.key]?.currentContext;
-      if (row == null) return;
+      if (!mounted || _highlighted != key) return;
+      final row = _resultKeys[key]?.currentContext;
+      if (row == null) {
+        if (_resultAnchor == key || !_scroll.hasClients) return;
+        // A lazily built row has no render object to reveal. Center the slivers
+        // on it so the next layout can reveal the row at its measured height.
+        setState(() => _resultAnchor = key);
+        _scroll.jumpTo(0);
+        _revealResult(key, step);
+        return;
+      }
       unawaited(
         Scrollable.ensureVisible(
           row,
@@ -522,38 +541,76 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
 
   Widget _resultList(List<_SearchSection> sections) {
     final colors = Theme.of(context).colorScheme;
-    final items = sections.expand((section) => section.results);
-    final visibleKeys = {for (final item in items) item.document.key};
-    _resultKeys.removeWhere((key, _) => !visibleKeys.contains(key));
-    final highlighted = visibleKeys.contains(_highlighted)
-        ? _highlighted
-        : items.first.document.key;
-    return SingleChildScrollView(
-      controller: _scroll,
-      primary: false,
-      padding: const EdgeInsetsDirectional.fromSTEB(7, 5, 7, 7),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final section in sections) ...[
-            if (section.title case final title?)
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(10, 9, 10, 4),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      color: colors.onSurfaceVariant,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+    final rows = <_SearchRow>[
+      for (final section in sections) ...[
+        if (section.title case final title?) (heading: title, result: null),
+        for (final item in section.results) (heading: null, result: item),
+      ],
+    ];
+    final keys = {
+      for (final row in rows)
+        if (row.result case final item?) item.document.key,
+    };
+    _resultKeys.removeWhere((key, _) => !keys.contains(key));
+    final highlighted = keys.contains(_highlighted) ? _highlighted : keys.first;
+    var anchor = _resultAnchor == null
+        ? 0
+        : rows.indexWhere((row) => row.result?.document.key == _resultAnchor);
+    if (anchor < 0) anchor = 0;
+    if (anchor > 0 && rows[anchor - 1].heading != null) anchor--;
+
+    Widget buildRow(int position) {
+      final row = rows[position];
+      if (row.result case final item?) {
+        return _record(item, highlighted: item.document.key == highlighted);
+      }
+      return Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 9, 10, 4),
+        child: Semantics(
+          header: true,
+          child: Text(
+            row.heading!,
+            style: TextStyle(
+              color: colors.onSurfaceVariant,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      child: CustomScrollView(
+        controller: _scroll,
+        primary: false,
+        shrinkWrap: anchor == 0,
+        center: anchor == 0 ? null : _resultCenter,
+        semanticChildCount: rows.length,
+        slivers: [
+          if (anchor > 0)
+            SliverPadding(
+              padding: const EdgeInsets.only(top: 5),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => buildRow(anchor - 1 - index),
+                  childCount: anchor,
+                  semanticIndexCallback: (widget, index) => anchor - 1 - index,
                 ),
               ),
-            for (final item in section.results)
-              _record(item, highlighted: item.document.key == highlighted),
-          ],
+            ),
+          SliverPadding(
+            key: _resultCenter,
+            padding: EdgeInsets.only(top: anchor == 0 ? 5 : 0, bottom: 7),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => buildRow(anchor + index),
+                childCount: rows.length - anchor,
+                semanticIndexOffset: anchor,
+              ),
+            ),
+          ),
         ],
       ),
     );

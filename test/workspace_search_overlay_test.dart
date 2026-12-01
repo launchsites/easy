@@ -16,12 +16,20 @@ void main() {
   late SearchPreferences preferences;
   late SearchDocument? opened;
 
-  Widget host({required FocusNode trigger, bool reduceMotion = false}) {
-    final index = buildSearchIndex(documents);
+  Widget host({
+    required FocusNode trigger,
+    bool reduceMotion = false,
+    List<SearchDocument>? records,
+    double textScale = 1,
+  }) {
+    final index = buildSearchIndex(records ?? documents);
     return MaterialApp(
       theme: easyTheme(),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(reduceMotion: reduceMotion),
+        data: MediaQuery.of(context).copyWith(
+          reduceMotion: reduceMotion,
+          textScaler: TextScaler.linear(textScale),
+        ),
         child: child!,
       ),
       home: Scaffold(
@@ -158,4 +166,106 @@ void main() {
     expect(opened?.title, 'Meeting record 01');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'large-text search builds rows on demand and reveals keyboard ranks',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 680);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final trigger = FocusNode();
+      addTearDown(trigger.dispose);
+      final ranked = [
+        for (var index = 0; index < 75; index++)
+          SearchDocument(
+            key: SearchKey(SearchRecordKind.note, 'rank-$index'),
+            title: 'Ranked record $index',
+            body: index.isEven ? 'Brief body.' : 'Longer note content ' * 14,
+            date: DateTime.utc(2026, 11, 24).subtract(Duration(minutes: index)),
+          ),
+      ];
+      await tester.pumpWidget(
+        host(trigger: trigger, records: ranked, textScale: 2),
+      );
+      await tester.tap(find.text('Open search'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      await tester.enterText(field, 'ranked');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      expect(find.text('Ranked record 0').hitTestable(), findsOneWidget);
+      expect(find.text('Ranked record 49'), findsNothing);
+      expect(find.text('Brief body.').hitTestable(), findsWidgets);
+
+      // Manual scroll can leave the keyboard selection out of the cached range.
+      final scroll = find.byType(CustomScrollView);
+      await tester.timedDrag(
+        scroll,
+        const Offset(0, -1400),
+        const Duration(milliseconds: 450),
+      );
+      await tester.pumpAndSettle();
+      final last = find.text('Ranked record 49');
+      await tester.scrollUntilVisible(
+        last,
+        380,
+        scrollable: find.descendant(
+          of: scroll,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(last.hitTestable(), findsOneWidget);
+      expect(find.text('Ranked record 1'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(find.text('Ranked record 1').hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<TextField>(field).focusNode!.hasPrimaryFocus,
+        isTrue,
+      );
+
+      for (var offset = 1; offset < 43; offset++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Ranked record 43').hitTestable(), findsOneWidget);
+      expect(find.text('Ranked record 0'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(opened?.key, ranked[43].key);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'keyboard keeps favourites before recent records while scrolling',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 650);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final trigger = FocusNode();
+      addTearDown(trigger.dispose);
+      preferences = SearchPreferences(
+        favourites: documents.take(12).map((note) => note.key),
+        recent: documents.skip(8).map((note) => note.key),
+      );
+      await tester.pumpWidget(host(trigger: trigger, textScale: 2));
+      await tester.tap(find.text('Open search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Favourites').hitTestable(), findsOneWidget);
+      expect(find.text('Recent'), findsNothing);
+      for (var offset = 0; offset < 12; offset++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Meeting record 13').hitTestable(), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(opened?.key, documents[12].key);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
