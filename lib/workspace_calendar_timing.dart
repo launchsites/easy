@@ -145,6 +145,7 @@ extension _WorkspaceCalendarTiming on _WorkspaceState {
                 _inspected = edited;
               }
             });
+            _queueReminderSync(updated);
           } else if (mounted) {
             await _refreshCalendarEditWorkspace(revision, edited.id);
           }
