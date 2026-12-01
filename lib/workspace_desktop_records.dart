@@ -270,6 +270,11 @@ class _DesktopNotesWorkspace extends StatefulWidget {
 
 class _DesktopNotesWorkspaceState extends State<_DesktopNotesWorkspace>
     with SingleTickerProviderStateMixin {
+  final _listFocus = FocusNode(canRequestFocus: false);
+  final _editorFocus = FocusNode(canRequestFocus: false);
+  FocusNode? _originatingFocus;
+  bool _listHidden = false;
+  bool _restoreListFocus = false;
   late final _transition = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 210),
@@ -294,11 +299,48 @@ class _DesktopNotesWorkspaceState extends State<_DesktopNotesWorkspace>
     super.didUpdateWidget(oldWidget);
     final changedLayout =
         (oldWidget.details == null) != (widget.details == null);
-    if (changedLayout && !_reduceMotion) _transition.forward(from: 0);
+    if (!changedLayout) return;
+    if (widget.details != null) {
+      if (_listFocus.hasFocus) {
+        _originatingFocus = FocusManager.instance.primaryFocus;
+      }
+    } else {
+      final origin = _originatingFocus;
+      if (_restoreListFocus && origin != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              widget.details == null &&
+              origin.context?.mounted == true &&
+              origin.canRequestFocus) {
+            origin.requestFocus();
+          }
+        });
+      }
+      _originatingFocus = null;
+      _restoreListFocus = false;
+    }
+    if (!_reduceMotion) _transition.forward(from: 0);
+  }
+
+  void _updateFocusForLayout(bool hiddenList) {
+    if (_listHidden == hiddenList) return;
+    _listHidden = hiddenList;
+    if (!hiddenList) return;
+    if (_listFocus.hasFocus) {
+      _originatingFocus = FocusManager.instance.primaryFocus;
+    }
+    _restoreListFocus = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _listHidden && !_editorFocus.hasFocus) {
+        _editorFocus.traversalDescendants.firstOrNull?.requestFocus();
+      }
+    });
   }
 
   @override
   void dispose() {
+    _listFocus.dispose();
+    _editorFocus.dispose();
     _transition.dispose();
     super.dispose();
   }
@@ -312,6 +354,7 @@ class _DesktopNotesWorkspaceState extends State<_DesktopNotesWorkspace>
         final split = editor != null && width >= _desktopRecordSplitWidth;
         final companionWidth = _desktopRecordCompanionWidth(width);
         final hiddenList = editor != null && !split;
+        _updateFocusForLayout(hiddenList);
         return ColoredBox(
           color: shell,
           child: Stack(
@@ -322,18 +365,22 @@ class _DesktopNotesWorkspaceState extends State<_DesktopNotesWorkspace>
                 top: 0,
                 bottom: 0,
                 // Keep one list mounted at its final position in either layout.
-                child: Offstage(
-                  offstage: hiddenList,
-                  child: ExcludeFocus(
-                    excluding: hiddenList,
-                    child: _Surface(
-                      child: FadeTransition(
-                        key: const ValueKey('desktop-note-list-reveal'),
-                        opacity: editor == null
-                            ? _listOpacity
-                            : const AlwaysStoppedAnimation(1.0),
-                        alwaysIncludeSemantics: true,
-                        child: widget.list,
+                child: Focus(
+                  focusNode: _listFocus,
+                  includeSemantics: false,
+                  child: Offstage(
+                    offstage: hiddenList,
+                    child: ExcludeFocus(
+                      excluding: hiddenList,
+                      child: _Surface(
+                        child: FadeTransition(
+                          key: const ValueKey('desktop-note-list-reveal'),
+                          opacity: editor == null
+                              ? _listOpacity
+                              : const AlwaysStoppedAnimation(1.0),
+                          alwaysIncludeSemantics: true,
+                          child: widget.list,
+                        ),
                       ),
                     ),
                   ),
@@ -345,12 +392,16 @@ class _DesktopNotesWorkspaceState extends State<_DesktopNotesWorkspace>
                   end: split ? companionWidth + 12 : 0,
                   top: 0,
                   bottom: 0,
-                  child: _Surface(
-                    child: FadeTransition(
-                      key: const ValueKey('desktop-note-reveal'),
-                      opacity: _editorOpacity,
-                      alwaysIncludeSemantics: true,
-                      child: editor,
+                  child: Focus(
+                    focusNode: _editorFocus,
+                    includeSemantics: false,
+                    child: _Surface(
+                      child: FadeTransition(
+                        key: const ValueKey('desktop-note-reveal'),
+                        opacity: _editorOpacity,
+                        alwaysIncludeSemantics: true,
+                        child: editor,
+                      ),
                     ),
                   ),
                 ),

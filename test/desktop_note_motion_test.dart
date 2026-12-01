@@ -3,6 +3,7 @@ import 'package:easy/main.dart';
 import 'package:easy/notes/desktop_note_editor.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/workspace_data.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -106,6 +107,50 @@ void main() {
     await tester.pump();
     expect(_opacity(tester, _listReveal), 1);
   });
+
+  for (final reduceMotion in [false, true]) {
+    testWidgets('Narrow Notes restores row focus after close ($reduceMotion)', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(reduceMotion: reduceMotion);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await _openNotes(tester, width: 750);
+      final row = _row('Project log');
+      final origin = Focus.of(tester.element(row));
+      origin.requestFocus();
+      await tester.pump();
+      expect(origin.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(_list, findsNothing);
+      expect(_editor, findsOneWidget);
+      final closeIcon = find.byType(BackButtonIcon);
+      expect(Focus.of(tester.element(closeIcon)).hasPrimaryFocus, isTrue);
+
+      final body = find
+          .descendant(of: _editor, matching: find.byType(TextField))
+          .last;
+      await tester.tap(body);
+      await tester.pump();
+      expect(tester.widget<TextField>(body).focusNode!.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_editor, findsNothing);
+      expect(origin.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Close details'));
+      await tester.pumpAndSettle();
+      expect(_editor, findsNothing);
+      expect(origin.hasPrimaryFocus, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
 
 Finder _row(String label) =>
@@ -114,9 +159,9 @@ Finder _row(String label) =>
 double _opacity(WidgetTester tester, [Finder? target]) =>
     tester.widget<FadeTransition>(target ?? _reveal).opacity.value;
 
-Future<void> _openNotes(WidgetTester tester) async {
+Future<void> _openNotes(WidgetTester tester, {double width = 1440}) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(1440, 900);
+  tester.view.physicalSize = Size(width, 900);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   final previous = SharedPreferencesAsyncPlatform.instance;
@@ -155,6 +200,10 @@ Future<void> _openNotes(WidgetTester tester) async {
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Notes'));
+  await tester.tap(
+    find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == 'Notes',
+    ),
+  );
   await tester.pumpAndSettle();
 }
