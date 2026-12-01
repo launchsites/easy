@@ -25,6 +25,19 @@ final _titleField = find
 final _notesField = find.byKey(const ValueKey('task-notes'));
 
 void main() {
+  testWidgets('task record text fields opt out of browser autofill', (
+    tester,
+  ) async {
+    await _open(tester);
+    for (final field in [_titleField, _notesField]) {
+      final input = find.descendant(
+        of: field,
+        matching: find.byType(TextField),
+      );
+      expect(tester.widget<TextField>(input).autofillHints, isNull);
+    }
+  });
+
   testWidgets(
     'a subtask insert retains its input through rejection and retry',
     (tester) async {

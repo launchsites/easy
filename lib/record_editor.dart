@@ -1560,7 +1560,7 @@ class _RecordEditorState extends State<RecordEditor> {
             else ...[
               TextFormField(
                 controller: _title,
-                autofillHints: _kind == RecordKind.note ? null : const [],
+                autofillHints: null,
                 onChanged: (_) => _checkpointNote(),
                 focusNode: _titleFocus,
                 autofocus: !_editing,

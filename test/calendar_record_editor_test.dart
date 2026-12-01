@@ -79,7 +79,10 @@ void main() {
 
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField).first, 'Edited title');
+      final title = find.byType(TextFormField).first;
+      final input = find.descendant(of: title, matching: find.byType(TextField));
+      expect(tester.widget<TextField>(input).autofillHints, isNull);
+      await tester.enterText(title, 'Edited title');
       await tester.ensureVisible(find.text('Save changes'));
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
