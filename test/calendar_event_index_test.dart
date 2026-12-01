@@ -233,10 +233,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final tint = Color.alphaBlend(
-        color.withValues(alpha: .09),
-        palette.paper,
-      );
+      final tint = Color.alphaBlend(color.withValues(alpha: .09), Colors.white);
       for (final event in events) {
         final text = find.text(event.title);
         final ink = tester.widget<Text>(text).style!.color!.computeLuminance();
