@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -333,6 +334,104 @@ void main() {
         });
         expect(value, expected);
       }
+    },
+  );
+
+  test(
+    'eight browser connections keep one winner and durable retries',
+    () async {
+      final databaseName = _testDatabase();
+      final random = Random(624316);
+      final stores = await Future.wait([
+        for (var tab = 0; tab < 8; tab++)
+          openIndexedDbWorkspaceStore(
+            databaseName: databaseName,
+            readLegacy: () async => _note('Starting workspace'),
+          ),
+      ]);
+      addTearDown(() => Future.wait(stores.map((store) => store.close())));
+      final first = stores.first;
+      await first.nameHistoryPoint(
+        'Before concurrent edits',
+        expectedRevision: 1,
+      );
+      final successful = <(String, WorkspaceMutation)>[];
+
+      for (var round = 0; round < 32; round++) {
+        final order = List.generate(stores.length, (tab) => tab)
+          ..shuffle(random);
+        final previous = await first.read();
+        final writes = [
+          for (final tab in order)
+            (
+              'round-$round-tab-$tab',
+              _change('Note body from round $round tab $tab'),
+            ),
+        ];
+        final outcomes = await Future.wait([
+          for (final (position, tab) in order.indexed)
+            () async {
+              final (operation, mutation) = writes[position];
+              try {
+                return await stores[tab].save(
+                  mutation,
+                  expectedRevision: previous.revision,
+                  operationId: operation,
+                );
+              } on WorkspaceRevisionConflict catch (error) {
+                return error;
+              }
+            }(),
+        ]);
+        final winner = outcomes.indexWhere(
+          (result) => result is WorkspaceRevision,
+        );
+        expect(outcomes.whereType<WorkspaceRevision>(), hasLength(1));
+        expect(outcomes.whereType<WorkspaceRevisionConflict>(), hasLength(7));
+        final current = outcomes[winner] as WorkspaceRevision;
+        expect(current.revision, previous.revision + 1);
+        for (final conflict
+            in outcomes.whereType<WorkspaceRevisionConflict>()) {
+          expect(conflict.actual, current.revision);
+        }
+        successful.add(writes[winner]);
+        final (operation, mutation) =
+            successful[random.nextInt(successful.length)];
+        final repeated = await stores[order.last].save(
+          mutation,
+          expectedRevision: 1,
+          operationId: operation,
+        );
+        expect(repeated.revision, current.revision);
+        expect(repeated.snapshot.workspaceJson, current.snapshot.workspaceJson);
+      }
+
+      final reopened = await openIndexedDbWorkspaceStore(
+        databaseName: databaseName,
+        readLegacy: () async =>
+            fail('An existing browser workspace was reseeded.'),
+      );
+      addTearDown(reopened.close);
+      final latest = await reopened.read();
+      expect(latest.revision, 33);
+      expect(
+        (await reopened.listHistory()).last.name,
+        'Before concurrent edits',
+      );
+      for (final store in stores) {
+        expect(
+          (await store.read()).snapshot.workspaceJson,
+          latest.snapshot.workspaceJson,
+        );
+      }
+      await expectLater(
+        reopened.save(
+          _change('different content'),
+          operationId: successful.first.$1,
+        ),
+        throwsA(isA<WorkspaceStoreException>()),
+      );
+      expect((await reopened.read()).revision, 33);
     },
   );
 }
