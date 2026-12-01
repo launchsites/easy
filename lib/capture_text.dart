@@ -333,6 +333,7 @@ TaskCaptureText parseTaskCapture(
   String input, {
   required DateTime date,
   DateTime? now,
+  bool voiceTranscript = false,
 }) {
   final text = input.trim();
   if (taskEntryUsesRepeat(text)) {
@@ -397,7 +398,7 @@ TaskCaptureText parseTaskCapture(
             );
     }
   }
-  final phrase = _takeDate(text, reference);
+  final phrase = _takeDate(text, reference, spokenRelativeDay: voiceTranscript);
   if (phrase.value == null || phrase.text.isEmpty) {
     return TaskCaptureText(title: text);
   }
@@ -471,6 +472,11 @@ final _dateQualifier = RegExp(
   r'(?:^|\s)(?:on|by|for|due(?:\s+(?:by|on))?:?)[ \t]+$',
   caseSensitive: false,
 );
+final _spokenDayQualifier = RegExp(r'(?:^|\s)at[ \t]+$', caseSensitive: false);
+final _relativeDay = RegExp(
+  r'^(?:today|tomorrow|yesterday)$',
+  caseSensitive: false,
+);
 final _schedulePunctuation = RegExp(r'^[\s,;.!?]*$');
 final _taskDeadlineDate = RegExp(
   '(?<![\\w/:-])$_datePattern\\.?\$',
@@ -510,6 +516,7 @@ bool _hasUnresolvedEventDate(String text, {required bool hasSchedulingCue}) =>
   String text,
   DateTime reference, {
   bool allowLeading = false,
+  bool spokenRelativeDay = false,
 }) {
   final matches = <({int start, int end, String token})>[];
   for (final match in _dates.allMatches(text)) {
@@ -517,8 +524,12 @@ bool _hasUnresolvedEventDate(String text, {required bool hasSchedulingCue}) =>
     final token = match[0]!;
     final before = text.substring(0, match.start);
     final after = text.substring(match.end);
-    final qualifier = _dateQualifier.firstMatch(before);
     final terminal = _schedulePunctuation.hasMatch(after);
+    final qualifier =
+        _dateQualifier.firstMatch(before) ??
+        (spokenRelativeDay && terminal && _relativeDay.hasMatch(token)
+            ? _spokenDayQualifier.firstMatch(before)
+            : null);
     final leading = allowLeading && before.trim().isEmpty;
     if (terminal ||
         leading ||

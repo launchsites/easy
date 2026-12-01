@@ -767,7 +767,12 @@ Object _makeProposal(
         );
         break;
       }
-      final parsed = parseTaskCapture(text, date: anchor, now: anchor);
+      final parsed = parseTaskCapture(
+        text,
+        date: anchor,
+        now: anchor,
+        voiceTranscript: input.voiceTranscript,
+      );
       var due = parsed.dueDate;
       final unresolvedNumericDate = _hasUnresolvedNumericDate(text);
       final deadline =

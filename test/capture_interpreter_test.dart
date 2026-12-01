@@ -2,6 +2,27 @@ import 'package:easy/capture/capture_interpreter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('recorded relative days keep the source and drop a stray connector', () {
+    const raw = 'For Personal, I need to return the blue book at tomorrow.';
+    final spoken = _input(raw, voiceTranscript: true);
+    final proposal = interpretCapture(spoken).proposals.single;
+    final task = proposal.draft as CaptureTaskDraft;
+    expect(proposal.isReady, isTrue);
+    expect(proposal.span.textFrom(spoken.text), raw);
+    expect(task.title, 'return the blue book');
+    expect(task.category, 'personal');
+    expect(task.dueDate, DateTime(2026, 11, 24));
+    expect(task.dueAt, isNull);
+
+    final typed = interpretCapture(_input(raw)).proposals.single;
+    expect(typed.draft.title, 'return the blue book at');
+    final literal = interpretCapture(
+      _input('Task: Review “at tomorrow”', voiceTranscript: true),
+    ).proposals.single;
+    expect(literal.draft.title, 'Review “at tomorrow”');
+    expect((literal.draft as CaptureTaskDraft).dueDate, isNull);
+  });
+
   test('review retains anchored deadlines on explicit tasks', () {
     for (final (text, title, hour) in [
       ("Task in Work: Web Design Tomorrow, 10 o'clock", 'Web Design', 10),
