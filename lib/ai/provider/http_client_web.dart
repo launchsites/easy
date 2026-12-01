@@ -24,6 +24,9 @@ class _BrowserAiClient extends http.BaseClient {
     }
     try {
       final bytes = await request.finalize().toBytes();
+      if (controller.signal.aborted) {
+        throw http.RequestAbortedException(request.url);
+      }
       final response = await web.window
           .fetch(
             request.url.toString().toJS,
@@ -40,11 +43,17 @@ class _BrowserAiClient extends http.BaseClient {
             ),
           )
           .toDart;
+      if (controller.signal.aborted) {
+        response.body?.cancel().toDart.ignore();
+        throw http.RequestAbortedException(request.url);
+      }
       final reader =
           response.body?.getReader() as web.ReadableStreamDefaultReader?;
       if (reader == null) _active.remove(controller);
       return http.StreamedResponse(
-        reader == null ? const Stream.empty() : _readBody(reader, controller),
+        reader == null
+            ? const Stream.empty()
+            : _readBody(reader, controller, request.url),
         response.status,
         contentLength: int.tryParse(
           response.headers.get('content-length') ?? '',
@@ -66,22 +75,60 @@ class _BrowserAiClient extends http.BaseClient {
   Stream<List<int>> _readBody(
     web.ReadableStreamDefaultReader reader,
     web.AbortController controller,
-  ) async* {
-    var reachedEnd = false;
-    try {
-      while (true) {
-        final chunk = await reader.read().toDart;
-        if (chunk.done) {
-          reachedEnd = true;
-          break;
-        }
-        yield (chunk.value as JSUint8Array).toDart;
+    Uri uri,
+  ) {
+    final stream = StreamController<List<int>>();
+    final signal = controller.signal;
+    var closed = false;
+    var reading = false;
+    late final web.EventListener onAbort;
+
+    void finish({bool abortFetch = false, Object? error, StackTrace? trace}) {
+      if (closed) return;
+      closed = true;
+      signal.removeEventListener('abort', onAbort);
+      if (abortFetch) {
+        _abort(controller);
+      } else {
+        _active.remove(controller);
       }
-    } finally {
-      if (!reachedEnd) _abort(controller);
-      _active.remove(controller);
+      // Cancellation can occur during an unresolved read or before listen.
+      // Release immediately even if the underlying cancel promise stalls.
+      if (signal.aborted) reader.cancel().toDart.ignore();
       reader.releaseLock();
+      if (error != null) stream.addError(error, trace);
+      unawaited(stream.close());
     }
+
+    Future<void> pump() async {
+      if (reading || closed) return;
+      reading = true;
+      try {
+        while (!stream.isPaused && !closed) {
+          final chunk = await reader.read().toDart;
+          if (closed) break;
+          if (chunk.done) {
+            finish();
+            break;
+          }
+          stream.add((chunk.value as JSUint8Array).toDart);
+        }
+      } catch (error, trace) {
+        finish(abortFetch: true, error: error, trace: trace);
+      } finally {
+        reading = false;
+      }
+    }
+
+    onAbort = ((web.Event _) {
+      finish(error: http.RequestAbortedException(uri));
+    }).toJS;
+    signal.addEventListener('abort', onAbort);
+    stream
+      ..onListen = pump
+      ..onResume = pump
+      ..onCancel = () => finish(abortFetch: true);
+    return stream.stream;
   }
 
   void _abort(web.AbortController controller) {

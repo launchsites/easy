@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:easy/capture/local_transcriber.dart';
+import 'package:easy/capture/src/transcriber_native.dart' as native;
 import 'package:easy/capture/voice_recording.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -122,4 +124,106 @@ printf '{"transcription":[{"text":" Review this first. "}]}\n' > "$output.json"
     },
     skip: !Platform.isLinux && !Platform.isMacOS,
   );
+
+  for (final duringStartup in [true, false]) {
+    test(
+      'cancellation releases scratch and pipes '
+      '${duringStartup ? 'while launch is pending' : 'during output drain'}',
+      () async {
+        final directory = await Directory.systemTemp.createTemp(
+          'easy-voice-shutdown-test-',
+        );
+        addTearDown(() => directory.delete(recursive: true));
+        final model = File.fromUri(directory.uri.resolve('weights.bin'));
+        await model.writeAsBytes([0x6c, 0x6d, 0x67, 0x67, 1]);
+        final wave = (VoiceSamples()..add(Uint8List(7000))).toWav();
+        final spawned = Completer<String>();
+        final handle = Completer<Process>();
+        final process = _StalledProcess();
+        addTearDown(process.release);
+        var starts = 0;
+        final transcriber = native.Transcriber(
+          startProcess: (tool, arguments, scratch) async {
+            if (++starts == 1) {
+              spawned.complete(scratch);
+              return handle.future;
+            }
+            final prefix = arguments[arguments.indexOf('--output-file') + 1];
+            await File(
+              '$prefix.json',
+            ).writeAsString('{"transcription":[{"text":"A new recording"}]}');
+            return _StalledProcess()..release();
+          },
+        );
+
+        Future<String> run() =>
+            transcriber.transcribe('/bin/sh', model.path, wave);
+        final stopped = expectLater(
+          run(),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'Local transcription was stopped.',
+            ),
+          ),
+        );
+        final scratch = await spawned.future;
+        if (!duringStartup) {
+          handle.complete(process);
+          await process.listening.future;
+          process.exit.complete(0);
+          await Future<void>.delayed(Duration.zero);
+        }
+        transcriber.cancel();
+        transcriber.cancel();
+        if (duringStartup) handle.complete(process);
+        await stopped.timeout(
+          duringStartup
+              ? const Duration(seconds: 4)
+              : const Duration(seconds: 1),
+        );
+
+        expect(process.killCalls, duringStartup ? greaterThan(0) : 0);
+        expect(process.hasListeners, isFalse);
+        expect(await Directory(scratch).exists(), isFalse);
+        expect(await run(), 'A new recording');
+      },
+      skip: !Platform.isLinux && !Platform.isMacOS,
+    );
+  }
+}
+
+class _StalledProcess implements Process {
+  final listening = Completer<void>();
+  final exit = Completer<int>();
+  final _out = StreamController<List<int>>();
+  late final _err = StreamController<List<int>>(onListen: listening.complete);
+  var killCalls = 0;
+
+  @override
+  Future<int> get exitCode => exit.future;
+
+  @override
+  Stream<List<int>> get stdout => _out.stream;
+
+  @override
+  Stream<List<int>> get stderr => _err.stream;
+
+  bool get hasListeners => _out.hasListener || _err.hasListener;
+
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    killCalls++;
+    return false;
+  }
+
+  void release() {
+    if (!exit.isCompleted) exit.complete(0);
+    unawaited(_out.close());
+    unawaited(_err.close());
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

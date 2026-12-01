@@ -87,4 +87,81 @@ void main() {
       expect(signal.aborted, isTrue);
     },
   );
+
+  test('cancelling a pending body read releases Fetch immediately', () async {
+    final original = _fetch;
+    addTearDown(() => _fetch = original);
+    final client = createAiProviderHttpClient();
+    addTearDown(client.close);
+    final fixture = _StalledBody();
+    addTearDown(fixture.finish);
+    _fetch = fixture.fetch;
+
+    final reply = await client.send(http.Request('POST', gateway));
+    final subscription = reply.stream.listen((_) => fail('Unexpected data.'));
+    await fixture.reading.future.timeout(const Duration(seconds: 2));
+    await subscription.cancel().timeout(const Duration(seconds: 2));
+
+    expect(fixture.signal.aborted, isTrue);
+    expect(fixture.cancelled, isTrue);
+    expect(fixture.body.locked, isFalse);
+  });
+
+  test('closing before a body listener claims it releases Fetch', () async {
+    final original = _fetch;
+    addTearDown(() => _fetch = original);
+    final client = createAiProviderHttpClient();
+    addTearDown(client.close);
+    final fixture = _StalledBody();
+    addTearDown(fixture.finish);
+    _fetch = fixture.fetch;
+
+    final reply = await client.send(http.Request('POST', gateway));
+    client.close();
+    client.close();
+
+    expect(fixture.signal.aborted, isTrue);
+    expect(fixture.cancelled, isTrue);
+    expect(fixture.body.locked, isFalse);
+    await expectLater(
+      reply.stream.bytesToString(),
+      throwsA(isA<http.RequestAbortedException>()),
+    );
+  });
+}
+
+class _StalledBody {
+  final reading = Completer<void>();
+  final _stall = Completer<JSAny?>();
+  late web.ReadableStreamDefaultController _controller;
+  late web.AbortSignal signal;
+  var cancelled = false;
+
+  late final body = web.ReadableStream(
+    {
+          'start': ((web.ReadableStreamDefaultController controller) {
+            _controller = controller;
+          }).toJS,
+          'pull': ((web.ReadableStreamDefaultController _) {
+            if (!reading.isCompleted) reading.complete();
+            return _stall.future.toJS;
+          }).toJS,
+          'cancel': ((JSAny? _) {
+            cancelled = true;
+            return _stall.future.toJS;
+          }).toJS,
+        }.jsify()!
+        as JSObject,
+    web.QueuingStrategy(highWaterMark: 0),
+  );
+
+  JSFunction get fetch => ((JSString _, web.RequestInit init) {
+    signal = init.signal!;
+    return Future.value(web.Response(body)).toJS;
+  }).toJS;
+
+  void finish() {
+    if (!cancelled) _controller.close();
+    _stall.complete(null);
+  }
 }

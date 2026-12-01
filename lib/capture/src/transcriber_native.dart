@@ -11,6 +11,8 @@ bool get supported =>
 
 const _maxModelBytes = 4 * 1024 * 1024 * 1024;
 const _whisperWeightsMagic = 0x67676d6c;
+const _workerLimit = Duration(minutes: 4);
+const _shutdownLimit = Duration(seconds: 2);
 final _linuxCpuList = RegExp(
   r'^Cpus_allowed_list:[ \t]*([\d,-]+)$',
   multiLine: true,
@@ -95,9 +97,12 @@ Future<File> _localFile(String path, String message) async {
 }
 
 class Transcriber {
-  var _running = false;
-  var _generation = 0;
-  Process? _process;
+  Transcriber({
+    Future<Process> Function(String, List<String>, String)? startProcess,
+  }) : _startProcess = startProcess ?? _startWhisper;
+
+  final Future<Process> Function(String, List<String>, String) _startProcess;
+  Completer<void>? _stop;
 
   Future<String> transcribe(
     String executable,
@@ -107,72 +112,70 @@ class Transcriber {
     if (!supported) {
       throw UnsupportedError('Local transcription is unavailable.');
     }
-    if (_running) throw StateError('Another recording is being transcribed.');
+    if (_stop != null) {
+      throw StateError('Another recording is being transcribed.');
+    }
     if (wave.length <= 44 || wave.length > VoiceSamples.maximumBytes + 44) {
       throw const FormatException('This recording exceeds the supported size.');
     }
-    _running = true;
-    final generation = ++_generation;
+    final stop = Completer<void>();
+    _stop = stop;
     Directory? scratch;
+    Process? process;
+    StreamSubscription<List<int>>? stdout;
+    StreamSubscription<List<int>>? stderr;
+    var exited = false;
     try {
       final installation = await _installation(executable, model);
+      _checkStopped(stop);
       scratch = await Directory.systemTemp.createTemp('easy-voice-');
       final audio = File.fromUri(scratch.uri.resolve('recording.wav'));
       await audio.writeAsBytes(wave, flush: true);
       final threads = await _threadCount();
-      _checkGeneration(generation);
+      _checkStopped(stop);
       final prefix = scratch.uri.resolve('transcript').toFilePath();
-      final process = await Process.start(
-        installation.executable,
-        [
-          '--model',
-          installation.model,
-          '--file',
-          audio.path,
-          '--language',
-          'auto',
-          '--threads',
-          threads.toString(),
-          '--processors',
-          '1',
-          '--no-gpu',
-          '--output-json',
-          '--output-file',
-          prefix,
-          '--no-prints',
-        ],
-        workingDirectory: scratch.path,
-        includeParentEnvironment: false,
-        runInShell: false,
-      );
-      _process = process;
-      if (generation != _generation) {
-        _kill(process);
-        await process.exitCode;
-        _checkGeneration(generation);
-      }
-      final drained = Future.wait<void>([
-        process.stdout.drain<void>(),
-        process.stderr.drain<void>(),
+      process = await _startProcess(installation.executable, [
+        '--model',
+        installation.model,
+        '--file',
+        audio.path,
+        '--language',
+        'auto',
+        '--threads',
+        threads.toString(),
+        '--processors',
+        '1',
+        '--no-gpu',
+        '--output-json',
+        '--output-file',
+        prefix,
+        '--no-prints',
+      ], scratch.path);
+      stdout = process.stdout.listen(null);
+      stderr = process.stderr.listen(null);
+      final drained = Future.wait([
+        stdout.asFuture<void>(),
+        stderr.asFuture<void>(),
       ]);
-      final code = await process.exitCode.timeout(
-        const Duration(minutes: 4),
-        onTimeout: () async {
-          _kill(process);
-          await process.exitCode.timeout(
-            const Duration(seconds: 2),
-            onTimeout: () => -1,
-          );
-          return -1;
-        },
-      );
-      await drained.timeout(const Duration(seconds: 2));
-      _checkGeneration(generation);
+      drained.ignore();
+      final exit = process.exitCode.then((code) {
+        exited = true;
+        return code;
+      });
+      final code = await Future.any<int?>([exit, stop.future.then((_) => null)])
+          .timeout(_workerLimit, onTimeout: () => null);
+      if (code == null && !exited) {
+        _kill(process);
+        await exit.timeout(_shutdownLimit, onTimeout: () => -1);
+      }
+      _checkStopped(stop);
       if (code != 0) {
         throw StateError(
           'The local runtime could not transcribe this recording.',
         );
       }
+      await Future.any([drained, stop.future]).timeout(_shutdownLimit);
+      _checkStopped(stop);
       final file = File('$prefix.json');
       if (await FileSystemEntity.type(file.path, followLinks: false) !=
               FileSystemEntityType.file ||
@@ -188,31 +191,40 @@ class Transcriber {
         }
         output.addAll(bytes);
       }
-      _checkGeneration(generation);
+      _checkStopped(stop);
       return parseWhisperOutput(jsonDecode(utf8.decode(output)));
+    } catch (_) {
+      _checkStopped(stop);
+      rethrow;
     } finally {
-      final process = _process;
-      if (process != null) _kill(process);
-      _process = null;
+      if (process != null && !exited) _kill(process);
+      try {
+        await Future.wait<void>([
+          if (stdout != null) stdout.cancel(),
+          if (stderr != null) stderr.cancel(),
+        ]).timeout(_shutdownLimit);
+      } catch (_) {
+        // Terminating stream cleanup must not retain the active job.
+      }
       try {
         if (scratch != null) await scratch.delete(recursive: true);
       } on FileSystemException {
         // Temporary directories can be removed by OS cleanup after a crash.
+      } finally {
+        _stop = null;
       }
-      _running = false;
     }
   }
 
-  void _checkGeneration(int generation) {
-    if (_generation != generation) {
+  void _checkStopped(Completer<void> stop) {
+    if (stop.isCompleted) {
       throw StateError('Local transcription was stopped.');
     }
   }
 
   void cancel() {
-    _generation++;
-    final process = _process;
-    if (process != null) _kill(process);
+    final stop = _stop;
+    if (stop != null && !stop.isCompleted) stop.complete();
   }
 
   void _kill(Process process) {
@@ -220,4 +232,16 @@ class Transcriber {
       Platform.isWindows ? ProcessSignal.sigterm : ProcessSignal.sigkill,
     );
   }
+
+  static Future<Process> _startWhisper(
+    String executable,
+    List<String> arguments,
+    String workingDirectory,
+  ) => Process.start(
+    executable,
+    arguments,
+    workingDirectory: workingDirectory,
+    includeParentEnvironment: false,
+    runInShell: false,
+  );
 }

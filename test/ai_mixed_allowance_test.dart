@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -272,6 +273,59 @@ void main() {
     expect(find.textContaining('At least 60 minutes apart'), findsOneWidget);
     expect(fixture.requests, isEmpty);
   });
+
+  test(
+    'approved retry after cancellation sends a new opaque estimate ID',
+    () async {
+      final first = Completer<(http.AbortableRequest, http.StreamedResponse)>();
+      final lateReply = Completer<http.StreamedResponse>();
+      final fixture = _Replay(
+        cap: 40000000,
+        prior: 0,
+        onEstimate: (request, response) async {
+          if (first.isCompleted) return response;
+          first.complete((request, response));
+          return lateReply.future;
+        },
+      );
+      final runtime = await fixture.open();
+      const taskId = 'private-estimate-cancelled-task';
+      const title = 'Outline the project notes';
+      final approvedIds = <String>[];
+      Future<AiRuntimeOutcome<AiDurationReview>> run() => runtime.runEstimate(
+        source: _source(taskId, title),
+        input: AiEstimateInput(title: title),
+        currentRevision: (id) {
+          expect(id, taskId);
+          return _live(id);
+        },
+        authorize: (preview) async {
+          approvedIds.add(preview.fields['captureId'] as String);
+          return true;
+        },
+      );
+
+      final pending = run();
+      final (request, response) = await first.future;
+      final held = runtime.budget.reservedMicros;
+      expect(held, isPositive);
+      runtime.cancelCurrent();
+      await request.abortTrigger!;
+      expect((await pending).status, AiRunStatus.declined);
+      expect(runtime.budget.reservedMicros, 0);
+      expect(runtime.budget.chargedMicros, held);
+
+      expect((await run()).status, AiRunStatus.ready);
+      lateReply.complete(response);
+      expect(fixture.requests, ['estimate', 'estimate']);
+      expect(approvedIds.toSet(), hasLength(2));
+      expect(fixture.estimateWireId, approvedIds.last);
+      expect(runtime.pendingEstimates, isEmpty);
+      expect(runtime.budget.reservedMicros, 0);
+      expect(runtime.budget.missingUsageCalls, 1);
+      expect(runtime.budget.chargedMicros, held + 2900);
+    },
+  );
 }
 
 Future<AiVisionImage> _image() async {
@@ -321,11 +375,17 @@ class _Replay extends http.BaseClient {
     required this.cap,
     required this.prior,
     this.omitEstimateUsage = false,
+    this.onEstimate,
   });
 
   final int cap;
   final int prior;
   final bool omitEstimateUsage;
+  final Future<http.StreamedResponse> Function(
+    http.AbortableRequest,
+    http.StreamedResponse,
+  )?
+  onEstimate;
   final requests = <String>[];
   var at = _now;
   late AiStoredState stored;
@@ -544,13 +604,16 @@ class _Replay extends http.BaseClient {
     estimateLimit = body['max_completion_tokens'] as int;
     requestedRange = instructions.contains('lowerMinutes');
     estimateQuote = reserved;
-    return _completion({
+    final response = _completion({
       'captureId': fields['captureId'],
       'sourceRevision': fields['sourceRevision'],
       'contextRevision': fields['contextRevision'],
       'minutes': 40,
       if (requestedRange!) 'range': {'lowerMinutes': 30, 'upperMinutes': 50},
     }, usage: omitEstimateUsage ? null : (200, 45));
+    return onEstimate == null
+        ? response
+        : onEstimate!(request as http.AbortableRequest, response);
   }
 }
 
