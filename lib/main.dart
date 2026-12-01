@@ -397,6 +397,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   Object? _inspected;
   _Destination? _inspectedReturnDestination;
   DesktopNoteEdits? _desktopNoteEdits;
+  _VisibleNoteUndo? _visibleNoteUndo;
   NoteDraftWriter? _activeNoteDraft;
   late final _noteDraftStore = openNoteDraftStore(
     _legacyPreferences,

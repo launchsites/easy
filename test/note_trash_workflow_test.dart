@@ -124,6 +124,124 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final action in ['Duplicate note', 'Archive note']) {
+    testWidgets('a stale $action replaces feedback about another note', (
+      tester,
+    ) async {
+      final other = _note
+          .withId('other-note')
+          .withContent(title: 'Another note', body: 'An independent archive.');
+      final workspace = await _WorkspaceFixture.open(
+        tester,
+        seed: WorkspaceData(events: [], tasks: [], notes: [_note, other]),
+      );
+      await tester.tap(find.text(other.title).hitTestable());
+      await tester.pumpAndSettle();
+      await _reviewArchive(tester);
+      await _confirmArchive(tester);
+      expect(find.text('Note archived'), findsOneWidget);
+      expect(find.widgetWithText(SnackBarAction, 'Undo'), findsOneWidget);
+      await workspace.openNote();
+      if (action == 'Duplicate note') {
+        await _reviewDuplicate(tester);
+      } else {
+        await _reviewArchive(tester);
+      }
+
+      final newer = await _editSourceOutsideWindow(workspace.store);
+      if (action == 'Duplicate note') {
+        await _confirmDuplicate(tester);
+        expect(
+          find.text('This note changed. Review it before creating a copy.'),
+          findsOneWidget,
+        );
+      } else {
+        await _confirmArchive(tester);
+        expect(
+          find.text('The note changed. Review its current version.'),
+          findsOneWidget,
+        );
+      }
+      expect(find.text('Note archived'), findsNothing);
+      expect(find.widgetWithText(SnackBarAction, 'Undo'), findsNothing);
+      final saved = await workspace.store.read();
+      expect(saved.revision, newer.revision);
+      expect(saved.snapshot.workspaceJson, newer.snapshot.workspaceJson);
+    });
+  }
+
+  testWidgets('a stale duplicate retains a valid Undo for the same note', (
+    tester,
+  ) async {
+    final workspace = await _WorkspaceFixture.open(tester);
+    await workspace.openNote();
+    await _reviewArchive(tester);
+    await _confirmArchive(tester);
+    await _openArchivedNote(tester);
+    await _reviewDuplicate(tester);
+
+    final newer = await _editSourceOutsideWindow(workspace.store);
+    await _confirmDuplicate(tester);
+    expect(find.text('Note archived'), findsNothing);
+    expect(find.widgetWithText(SnackBarAction, 'Undo'), findsOneWidget);
+    expect(
+      find.text('This note changed. Review it before creating a copy.'),
+      findsOneWidget,
+    );
+    expect((await workspace.store.read()).revision, newer.revision);
+    await _snackAction(tester, 'Undo');
+    final restored = await workspace.store.read();
+    expect(restored.revision, newer.revision + 1);
+    final beforeUndo = WorkspaceData.decode(newer.snapshot.workspaceJson);
+    expect(
+      WorkspaceData.decode(restored.snapshot.workspaceJson).notes.single
+          .toJson(),
+      beforeUndo.notes.single.withArchive(null).toJson(),
+    );
+  });
+
+  testWidgets('copy retry updates its status and keeps a valid Archive Undo', (
+    tester,
+  ) async {
+    final workspace = await _WorkspaceFixture.open(tester);
+    await workspace.openNote();
+    await _reviewArchive(tester);
+    await _confirmArchive(tester);
+    await _openArchivedNote(tester);
+    await _reviewDuplicate(tester);
+    final before = await workspace.store.read();
+    workspace.preferences.rejectNextWrite = true;
+
+    await _confirmDuplicate(tester);
+    expect(find.text('The note copy could not be confirmed.'), findsOneWidget);
+    expect(find.widgetWithText(SnackBarAction, 'Undo'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Retry'), findsOneWidget);
+    expect((await workspace.store.read()).revision, before.revision);
+
+    await _snackAction(tester, 'Retry');
+    expect(find.text('The note copy could not be confirmed.'), findsNothing);
+    expect(find.text('Note copied'), findsOneWidget);
+    expect(find.widgetWithText(SnackBarAction, 'Undo'), findsOneWidget);
+    final copied = await workspace.store.read();
+    expect(copied.revision, before.revision + 1);
+    final copies = WorkspaceData.decode(copied.snapshot.workspaceJson).notes;
+    expect(copies, hasLength(2));
+    expect(copies.every((note) => note.archived), isTrue);
+
+    await _snackAction(tester, 'Undo');
+    final finalNotes = WorkspaceData.decode(
+      (await workspace.store.read()).snapshot.workspaceJson,
+    ).notes;
+    expect(
+      finalNotes.singleWhere((note) => note.id == _note.id).archived,
+      isFalse,
+    );
+    expect(
+      finalNotes.singleWhere((note) => note.id != _note.id).archived,
+      isTrue,
+    );
+  });
+
   testWidgets('mobile saved note details can create a copy', (tester) async {
     final workspace = await _WorkspaceFixture.open(
       tester,
@@ -364,8 +482,57 @@ Future<void> _confirmDuplicate(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _reviewArchive(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Note options').hitTestable());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Archive note').hitTestable());
+  await tester.pumpAndSettle();
+  expect(find.text('Archive note?'), findsOneWidget);
+}
+
+Future<void> _confirmArchive(WidgetTester tester) async {
+  await tester.tap(
+    find.widgetWithText(FilledButton, 'Archive note').hitTestable(),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openArchivedNote(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Note recovery').hitTestable());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Archive').hitTestable());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Open note').hitTestable());
+  await tester.pumpAndSettle();
+}
+
+Future<WorkspaceRevision> _editSourceOutsideWindow(WorkspaceStore store) async {
+  final before = await store.read();
+  final workspace = WorkspaceData.decode(before.snapshot.workspaceJson);
+  return store.save(
+    WorkspaceMutation.workspace(
+      workspace
+          .copyWith(
+            notes: [
+              for (final note in workspace.notes)
+                if (note.id == _note.id)
+                  note.withContent(title: _title, body: 'The newer saved note.')
+                else
+                  note,
+            ],
+          )
+          .encode(),
+    ),
+    expectedRevision: before.revision,
+  );
+}
+
 Future<void> _snackAction(WidgetTester tester, String label) async {
-  await tester.tap(find.widgetWithText(SnackBarAction, label).hitTestable());
+  final primary = find.widgetWithText(SnackBarAction, label).hitTestable();
+  final action = primary.evaluate().isEmpty
+      ? find.widgetWithText(TextButton, label).hitTestable()
+      : primary;
+  await tester.tap(action);
   await tester.pumpAndSettle();
 }
 

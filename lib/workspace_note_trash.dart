@@ -11,7 +11,9 @@ extension _WorkspaceNoteTrash on _WorkspaceState {
     if (_reviewSaving) return;
     final edits = _desktopNoteEdits;
     if (edits != null && !await edits.flush(note.id)) {
-      if (mounted) _inform('Save the note’s changes before moving it.');
+      if (mounted) {
+        _showNoteFeedback(note.id, 'Save the note’s changes before moving it.');
+      }
       return;
     }
     if (!mounted) return;
@@ -46,13 +48,21 @@ extension _WorkspaceNoteTrash on _WorkspaceState {
     if (!mounted || _reviewSaving) return false;
     final edits = _desktopNoteEdits;
     if (edits != null && !await edits.flush(expected.id)) {
-      if (mounted) _inform('Save the note’s changes before moving it.');
+      if (mounted) {
+        _showNoteFeedback(
+          expected.id,
+          'Save the note’s changes before moving it.',
+        );
+      }
       return false;
     }
     if (!mounted || _reviewSaving) return false;
     final previous = _data;
     if (!previous.notes.any((note) => identical(note, expected))) {
-      _inform('This note changed. Open it again before moving it.');
+      _showNoteFeedback(
+        expected.id,
+        'This note changed. Open it again before moving it.',
+      );
       return false;
     }
     final entry = NoteTrashEntry.capture(expected, at: DateTime.now());
@@ -63,19 +73,26 @@ extension _WorkspaceNoteTrash on _WorkspaceState {
     if (!await _commitNoteTrash(
       previous,
       updated,
+      noteId: expected.id,
       failure: 'The note could not be moved to Recently Deleted.',
       retry: () => _moveNoteToTrash(expected),
     )) {
       return false;
     }
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Note moved to Recently Deleted'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () => _restoreTrashedNote(entry),
-          ),
+      _showNoteFeedback(
+        expected.id,
+        'Note moved to Recently Deleted',
+        undo: (
+          noteId: expected.id,
+          available: () =>
+              _canRestoreTrashedNoteAsOriginal(entry) &&
+              _noteTrash.any(
+                (value) =>
+                    value.id == entry.id &&
+                    jsonEncode(value.toJson()) == jsonEncode(entry.toJson()),
+              ),
+          perform: () => _restoreTrashedNote(entry),
         ),
       );
     }
@@ -92,16 +109,23 @@ extension _WorkspaceNoteTrash on _WorkspaceState {
         .where((item) => item.id == entry.id)
         .firstOrNull;
     if (archived == null) {
-      _inform('This note is no longer in Recently Deleted.');
+      _showNoteFeedback(
+        entry.note.id,
+        'This note is no longer in Recently Deleted.',
+      );
       return false;
     }
     if (!identical(entry, archived) &&
         jsonEncode(entry.toJson()) != jsonEncode(archived.toJson())) {
-      _inform('This deleted note changed. Review it again before restoring.');
+      _showNoteFeedback(
+        entry.note.id,
+        'This deleted note changed. Review it again before restoring.',
+      );
       return false;
     }
     if (!asCopy && !_canRestoreTrashedNoteAsOriginal(entry)) {
-      _inform(
+      _showNoteFeedback(
+        entry.note.id,
         'This note is already in your workspace. You can restore a copy.',
       );
       return false;
@@ -117,18 +141,25 @@ extension _WorkspaceNoteTrash on _WorkspaceState {
     if (!await _commitNoteTrash(
       previous,
       updated,
+      noteId: entry.note.id,
       failure: 'The note could not be restored.',
       retry: () => _restoreTrashedNote(entry, asCopy: asCopy),
     )) {
       return false;
     }
-    if (mounted) _inform(asCopy ? 'Note restored as a copy' : 'Note restored');
+    if (mounted) {
+      _showNoteFeedback(
+        entry.note.id,
+        asCopy ? 'Note restored as a copy' : 'Note restored',
+      );
+    }
     return true;
   }
 
   Future<bool> _commitNoteTrash(
     WorkspaceData previous,
     WorkspaceData updated, {
+    required String noteId,
     required String failure,
     required VoidCallback retry,
   }) async {
@@ -137,19 +168,15 @@ extension _WorkspaceNoteTrash on _WorkspaceState {
       return true;
     } on WorkspaceRevisionConflict {
       if (mounted) {
-        _inform(
+        _showNoteFeedback(
+          noteId,
           'This workspace changed in another window. Reload to try again.',
         );
       }
       return false;
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(failure),
-            action: SnackBarAction(label: 'Retry', onPressed: retry),
-          ),
-        );
+        _showNoteFeedback(noteId, failure, retry: retry);
       }
       return false;
     }

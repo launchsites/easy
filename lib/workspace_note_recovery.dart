@@ -7,17 +7,24 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
     try {
       if (await _desktopNoteEdits?.flush(note.id) == false ||
           !await _refreshSavedWorkspace()) {
-        if (mounted) _inform('Save the note’s changes before duplicating it.');
+        if (mounted) {
+          _showNoteFeedback(
+            note.id,
+            'Save the note’s changes before duplicating it.',
+          );
+        }
         return;
       }
       source = _activeNote(note.id);
     } on Object {
-      if (mounted) _inform('The saved note could not be opened.');
+      if (mounted) {
+        _showNoteFeedback(note.id, 'The saved note could not be opened.');
+      }
       return;
     }
     if (!mounted) return;
     if (source == null) {
-      _inform('This note is no longer available.');
+      _showNoteFeedback(note.id, 'This note is no longer available.');
       return;
     }
     final title = _recordTitle(source);
@@ -44,17 +51,29 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
     }
   }
 
-  Future<void> _saveNoteDuplicate(NoteItem source, NoteItem copy) async {
+  Future<void> _saveNoteDuplicate(
+    NoteItem source,
+    NoteItem copy, {
+    bool reportSuccess = false,
+  }) async {
     if (!mounted || _reviewSaving) return;
     try {
       if (!await _refreshSavedWorkspace()) {
-        if (mounted) _inform('The workspace changed. Open the note again.');
+        if (mounted) {
+          _showNoteFeedback(
+            source.id,
+            'The workspace changed. Open the note again.',
+          );
+        }
         return;
       }
       final savedCopy = _activeNote(copy.id);
       if (savedCopy != null) {
         if (jsonEncode(savedCopy.toJson()) != jsonEncode(copy.toJson())) {
-          _inform('This copy changed. Open it from Notes.');
+          _showNoteFeedback(
+            source.id,
+            'This copy changed. Open it from Notes.',
+          );
           return;
         }
       } else {
@@ -62,7 +81,10 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
         final current = _activeNote(source.id);
         if (current == null ||
             jsonEncode(current.toJson()) != jsonEncode(source.toJson())) {
-          _inform('This note changed. Review it before creating a copy.');
+          _showNoteFeedback(
+            source.id,
+            'This note changed. Review it before creating a copy.',
+          );
           return;
         }
         await _commitReviewedData(
@@ -73,19 +95,18 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
       }
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('The note copy could not be confirmed.'),
-            action: SnackBarAction(
-              label: 'Retry',
-              onPressed: () => _saveNoteDuplicate(source, copy),
-            ),
-          ),
+        _showNoteFeedback(
+          source.id,
+          'The note copy could not be confirmed.',
+          retry: () => _saveNoteDuplicate(source, copy, reportSuccess: true),
         );
       }
       return;
     }
-    if (mounted) await _openLinkedSourceNote(copy);
+    if (mounted) {
+      if (reportSuccess) _showNoteFeedback(source.id, 'Note copied');
+      await _openLinkedSourceNote(copy);
+    }
   }
 
   Future<void> _openNoteRecovery() async {
