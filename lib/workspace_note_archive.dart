@@ -76,7 +76,7 @@ extension _WorkspaceNoteArchive on _WorkspaceState {
         ? 'The note could not be unarchived.'
         : 'The note could not be archived.';
     try {
-      if (!await _refreshNoteWorkspace()) {
+      if (!await _refreshSavedWorkspace()) {
         if (mounted) _inform(message);
         return null;
       }

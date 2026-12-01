@@ -6,7 +6,7 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
     final NoteItem? source;
     try {
       if (await _desktopNoteEdits?.flush(note.id) == false ||
-          !await _refreshNoteWorkspace()) {
+          !await _refreshSavedWorkspace()) {
         if (mounted) _inform('Save the note’s changes before duplicating it.');
         return;
       }
@@ -47,7 +47,7 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
   Future<void> _saveNoteDuplicate(NoteItem source, NoteItem copy) async {
     if (!mounted || _reviewSaving) return;
     try {
-      if (!await _refreshNoteWorkspace()) {
+      if (!await _refreshSavedWorkspace()) {
         if (mounted) _inform('The workspace changed. Open the note again.');
         return;
       }
@@ -199,7 +199,7 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
 
   Future<NoteRecoverySnapshot> _noteRecoverySnapshot() async {
     try {
-      await _refreshNoteWorkspace();
+      await _refreshSavedWorkspace();
     } catch (_) {
       // The local journal can still be reviewed while the workspace is unavailable.
     }
@@ -249,13 +249,17 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
 
   /// Use the latest durable revision before applying a draft. Pending changes
   /// elsewhere in this window must finish before replacing its view of the store.
-  Future<bool> _refreshNoteWorkspace() async {
+  Future<bool> _refreshSavedWorkspace() async {
     await _pendingSave;
     if (!mounted || _reviewSaving) return false;
     final revision = await _store!.read();
     if (!mounted || _reviewSaving) return false;
     if (revision.revision == _persistedRevision) return true;
-    if (!identical(_data, _savedWorkspace)) return false;
+    if (!identical(_data, _savedWorkspace) ||
+        !identical(_gymSessions, _savedGymSessions) ||
+        !identical(_workoutPlans, _savedWorkoutPlans)) {
+      return false;
+    }
     await _loadRevision(revision);
     return mounted;
   }
@@ -292,7 +296,7 @@ extension _WorkspaceNoteRecovery on _WorkspaceState {
   }) async {
     try {
       await _desktopNoteEdits?.settleRecovery(draft);
-      if (!await _refreshNoteWorkspace()) return NoteRecoveryResult.failed;
+      if (!await _refreshSavedWorkspace()) return NoteRecoveryResult.failed;
       final original = _activeNote(draft.note.id);
       final copy = _activeNote(draft.copyId);
       if (original != null && draft.matchesSaved(original) ||

@@ -238,6 +238,58 @@ void main() {
     },
   );
 
+  testWidgets('rejected meal writes keep the photo and edited text for retry', (
+    tester,
+  ) async {
+    final photo = AttachmentRef(
+      id: 'c' * 64,
+      format: AttachmentFormat.jpeg,
+      byteLength: 128,
+    );
+    final attempts = <NutritionMeal>[];
+    final previous = <NutritionMeal?>[];
+    var attachments = 0;
+    await _mount(
+      tester,
+      onChanged: (_) => fail('The durable callback must own the meal save.'),
+      attach: () async {
+        attachments++;
+        return photo;
+      },
+      commit: (before, after) async {
+        previous.add(before);
+        attempts.add(after!);
+        if (attempts.length.isOdd) throw StateError('Storage is full.');
+        return NutritionData(meals: [after]);
+      },
+      review: (_, _, _) async => [
+        NutritionPortion(food: _fruit(), amount: 90, unit: NutritionUnit.grams),
+      ],
+    );
+    await _tap(tester, 'Attach photo');
+    expect(find.text('Meal draft'), findsNothing);
+    expect(find.text('Retry saving meal photo'), findsOneWidget);
+    await _tap(tester, 'Retry saving meal photo');
+    expect(attachments, 1);
+    expect(attempts.map((item) => item.id).toSet(), hasLength(1));
+    expect(attempts.first.photo, same(photo));
+    expect(find.text('Meal draft'), findsOneWidget);
+
+    await _enter(tester, 'Meal name', 'Recovery lunch');
+    await _tap(tester, 'Suggest foods from photo');
+    await _tap(tester, 'Save meal');
+    expect(find.textContaining('Your edits are still here'), findsOneWidget);
+    expect(find.text('Recovery lunch'), findsOneWidget);
+    expect(find.text('Example fruit'), findsOneWidget);
+    await _tap(tester, 'Save meal');
+    expect(find.text('Recovery lunch'), findsOneWidget);
+    expect(find.text('Daily totals'), findsOneWidget);
+    expect(previous[2], same(attempts[1]));
+    expect(attempts.map((item) => item.id).toSet(), hasLength(1));
+    expect(attempts.last.portions.single.amount, 90);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'meal applies reviewed weights and skips repeat photo estimates',
     (tester) async {
@@ -293,6 +345,7 @@ Future<void> _mount(
   WidgetTester tester, {
   required ValueChanged<NutritionData> onChanged,
   Future<AttachmentRef?> Function()? attach,
+  Future<NutritionData> Function(NutritionMeal?, NutritionMeal?)? commit,
   Future<void> Function(AttachmentRef)? view,
   ReviewMealPhoto? review,
 }) async {
@@ -308,6 +361,7 @@ Future<void> _mount(
         meals: const [],
         onChanged: onChanged,
         clock: () => _day,
+        onCommitMeal: commit,
         onAttachPhoto: attach,
         onViewPhoto: view,
         onReviewPhoto: review,

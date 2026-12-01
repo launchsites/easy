@@ -43,6 +43,7 @@ class NutritionPage extends StatefulWidget {
     this.day,
     this.initialMealId,
     this.clock,
+    this.onCommitMeal,
     this.onAttachPhoto,
     this.onViewPhoto,
     this.onReviewPhoto,
@@ -57,6 +58,11 @@ class NutritionPage extends StatefulWidget {
   final DateTime? day;
   final String? initialMealId;
   final DateTime Function()? clock;
+  final Future<NutritionData> Function(
+    NutritionMeal? previous,
+    NutritionMeal? updated,
+  )?
+  onCommitMeal;
   final Future<AttachmentRef?> Function()? onAttachPhoto;
   final Future<void> Function(AttachmentRef)? onViewPhoto;
   final ReviewMealPhoto? onReviewPhoto;
@@ -72,6 +78,7 @@ class _NutritionPageState extends State<NutritionPage> {
   late DateTime _day;
   late NutritionData _data;
   var _attaching = false;
+  NutritionMeal? _pendingPhoto;
 
   DateTime get _now => (widget.clock ?? DateTime.now)().toLocal();
 
@@ -124,7 +131,15 @@ class _NutritionPageState extends State<NutritionPage> {
     _updated(_data.foods, (record: food, removed: false), (item) => item.id),
   );
 
-  void _applyMeal(_RecordEdit<NutritionMeal> edit) {
+  Future<void> _applyMeal(
+    NutritionMeal? previous,
+    _RecordEdit<NutritionMeal> edit,
+  ) async {
+    if (widget.onCommitMeal case final commit?) {
+      final saved = await commit(previous, edit.removed ? null : edit.record);
+      if (mounted) setState(() => _data = saved);
+      return;
+    }
     _publish(
       _data.copyWith(meals: _updated(_data.meals, edit, (meal) => meal.id)),
     );
@@ -198,6 +213,7 @@ class _NutritionPageState extends State<NutritionPage> {
         initialPortions: initialPortions,
         date: _defaultMealTime(),
         foods: _data.foods,
+        onCommit: (edit) => _applyMeal(meal, edit),
         onFoodSaved: _saveFood,
         onSaveRecipe: _saveAsRecipe,
         onViewPhoto: widget.onViewPhoto,
@@ -206,7 +222,6 @@ class _NutritionPageState extends State<NutritionPage> {
       ),
     );
     if (!mounted || edit == null) return;
-    _applyMeal(edit);
     if (!edit.removed) {
       setState(() => _day = DateUtils.dateOnly(edit.record.eatenAt.toLocal()));
     }
@@ -218,19 +233,24 @@ class _NutritionPageState extends State<NutritionPage> {
     final date = _defaultMealTime();
     setState(() => _attaching = true);
     try {
-      final photo = await attach();
-      if (!mounted || photo == null) return;
-      final draft = NutritionMeal(
-        id: newNutritionId(),
-        name: 'Meal photo',
-        eatenAt: date,
-        photo: photo,
-        draft: true,
-      );
-      _applyMeal((record: draft, removed: false));
+      if (_pendingPhoto == null) {
+        final photo = await attach();
+        if (!mounted || photo == null) return;
+        _pendingPhoto = NutritionMeal(
+          id: newNutritionId(),
+          name: 'Meal photo',
+          eatenAt: date,
+          photo: photo,
+          draft: true,
+        );
+      }
+      final draft = _pendingPhoto!;
+      await _applyMeal(null, (record: draft, removed: false));
+      if (!mounted) return;
+      setState(() => _pendingPhoto = null);
       await _editMeal(meal: draft);
     } catch (_) {
-      if (mounted) {
+      if (mounted && _pendingPhoto == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not attach this photo.')),
         );
@@ -246,6 +266,9 @@ class _NutritionPageState extends State<NutritionPage> {
     final localizations = MaterialLocalizations.of(context);
     return _NutritionScreen(
       title: 'Nutrition',
+      error: _pendingPhoto != null && !_attaching
+          ? 'The meal photo is still here. Try saving its draft again.'
+          : null,
       appBarActions: [
         IconButton(
           tooltip: 'Saved recipes',
@@ -274,10 +297,12 @@ class _NutritionPageState extends State<NutritionPage> {
             OutlinedButton.icon(
               onPressed: _attaching ? null : _attachPhoto,
               icon: const Icon(Icons.add_a_photo_outlined, size: 18),
-              label: const Text(
-                'Attach photo',
-                semanticsLabel: 'Attach meal photo',
-              ),
+              label: _pendingPhoto == null
+                  ? const Text(
+                      'Attach photo',
+                      semanticsLabel: 'Attach meal photo',
+                    )
+                  : const Text('Retry saving meal photo'),
             ),
         ],
       ),
@@ -645,6 +670,7 @@ class _MealEditor extends StatefulWidget {
     required this.initialPortions,
     required this.date,
     required this.foods,
+    required this.onCommit,
     required this.onFoodSaved,
     required this.onSaveRecipe,
     required this.onViewPhoto,
@@ -657,6 +683,7 @@ class _MealEditor extends StatefulWidget {
   final List<NutritionPortion> initialPortions;
   final DateTime date;
   final List<NutritionFood> foods;
+  final Future<void> Function(_RecordEdit<NutritionMeal>) onCommit;
   final ValueChanged<NutritionFood> onFoodSaved;
   final Future<void> Function(String, List<NutritionPortion>) onSaveRecipe;
   final Future<void> Function(AttachmentRef)? onViewPhoto;
@@ -673,10 +700,12 @@ class _MealEditorState extends State<_MealEditor> {
   );
   late final _portions = [...widget.meal?.portions ?? widget.initialPortions];
   late final _foods = [...widget.foods];
+  late final _mealId = widget.meal?.id ?? newNutritionId();
   late DateTime _eatenAt = widget.meal?.eatenAt.toLocal() ?? widget.date;
   String? _error;
   String? _photoNotice;
   var _reviewingPhoto = false;
+  var _saving = false;
 
   Future<void> _reviewPhoto() async {
     final meal = widget.meal;
@@ -782,31 +811,50 @@ class _MealEditorState extends State<_MealEditor> {
     });
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_saving || _reviewingPhoto) return;
     try {
       final name = _name.text.trim();
       final meal = NutritionMeal(
-        id: widget.meal?.id ?? newNutritionId(),
+        id: _mealId,
         name: name.isEmpty ? 'Meal' : name,
         eatenAt: _eatenAt,
         portions: _portions,
         photo: widget.meal?.photo,
       );
-      Navigator.pop<_RecordEdit<NutritionMeal>>(context, (
-        record: meal,
-        removed: false,
-      ));
+      await _submit((record: meal, removed: false));
     } on FormatException catch (error) {
       setState(() => _error = error.message);
     }
   }
 
   Future<void> _remove(NutritionMeal meal) async {
+    if (_saving || _reviewingPhoto) return;
     if (await _confirm(context, 'Remove this meal?') && mounted) {
-      Navigator.pop<_RecordEdit<NutritionMeal>>(context, (
-        record: meal,
-        removed: true,
-      ));
+      await _submit((record: meal, removed: true));
+    }
+  }
+
+  Future<void> _submit(_RecordEdit<NutritionMeal> edit) async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.onCommit(edit);
+      if (mounted) Navigator.pop(context, edit);
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on Object {
+      if (mounted) {
+        setState(
+          () => _error =
+              'The meal could not be saved. Your edits are still here.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -825,11 +873,11 @@ class _MealEditorState extends State<_MealEditor> {
   @override
   Widget build(BuildContext context) {
     final foodName = widget.meal?.draft == true ? 'Meal draft' : 'Edit meal';
-    return _NutritionScreen(
+    final screen = _NutritionScreen(
       title: widget.meal == null ? 'New meal' : foodName,
       error: _error,
       footer: FilledButton(
-        onPressed: _reviewingPhoto ? null : _save,
+        onPressed: _reviewingPhoto || _saving ? null : _save,
         child: const Text('Save meal'),
       ),
       children: [
@@ -913,6 +961,10 @@ class _MealEditorState extends State<_MealEditor> {
         if (widget.meal case final meal?)
           _RemoveAction(label: 'Remove meal', onPressed: () => _remove(meal)),
       ],
+    );
+    return PopScope(
+      canPop: !_saving,
+      child: AbsorbPointer(absorbing: _saving, child: screen),
     );
   }
 }

@@ -1931,6 +1931,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           recipes: nutrition.recipes,
           onChanged: (values) =>
               _update(_data.withSection(_nutritionKey, values.toJson())),
+          onCommitMeal: _commitNutritionMeal,
           onAttachPhoto:
               platformMediaAttachmentsAvailable &&
                   _allows(EasyFeature.captureMedia)

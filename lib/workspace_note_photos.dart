@@ -31,7 +31,7 @@ extension _WorkspaceNotePhotos on _WorkspaceState {
   }
 
   Future<NoteItem> _latestPhotoNote(String noteId) async {
-    if (!await _refreshNoteWorkspace()) {
+    if (!await _refreshSavedWorkspace()) {
       throw const NotePhotoActionFailure(
         'The workspace changed. Reopen the note to try again.',
       );
@@ -63,9 +63,7 @@ extension _WorkspaceNotePhotos on _WorkspaceState {
     final current = await _latestPhotoNote(noteId);
     final length = await picked.length();
     if (length < 1 || length > AttachmentLimits.photoByteLimit) {
-      throw const NotePhotoActionFailure(
-        'Choose an image file up to 25 MB.',
-      );
+      throw const NotePhotoActionFailure('Choose an image file up to 25 MB.');
     }
     _checkNotePhotoSpace(current, length);
     final store = await _openAttachments();

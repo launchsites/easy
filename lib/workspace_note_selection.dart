@@ -82,7 +82,7 @@ extension _WorkspaceNoteSelection on _WorkspaceState {
     const retry =
         'The linked draft could not be saved. Your text is still here.';
     try {
-      if (!await _refreshNoteWorkspace()) return retry;
+      if (!await _refreshSavedWorkspace()) return retry;
       final source = _activeNote(noteId);
       if (source == null) {
         return 'The source note is unavailable. Restore it before saving this draft.';
