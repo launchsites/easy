@@ -51,6 +51,7 @@ final _spaceSuffix = RegExp(
 );
 final _scopeConnector = RegExp(r'\s+(?:for|in)\s+', caseSensitive: false);
 final _hardSeparator = RegExp(r'[\r\n;•]');
+final _singleLineBreak = RegExp(r'^(?:\r\n|\r|\n)$');
 final _taskPhrase = RegExp(
   r'^(?:(?:i\s+)?(?:need|have)\s+to|remind\s+me\s+to|remember\s+to)\s+',
   caseSensitive: false,
@@ -135,7 +136,7 @@ CaptureReview interpretCapture(
   final names = _CategoryNames(input.context.categories);
   final proposals = <CaptureProposal>[];
   final issues = <CaptureIssue>[];
-  for (final clause in _split(source, names, matchesLiveWorkout)) {
+  for (final clause in _split(input, source, names, matchesLiveWorkout)) {
     final scope = _readScope(clause, names);
     final lead = _readScopedLead(scope, matchesLiveWorkout: matchesLiveWorkout);
     if (lead == null || lead.blocked) {
@@ -443,6 +444,7 @@ _Lead? _readLead(
 }
 
 Iterable<_Slice> _split(
+  CaptureInput input,
   _Slice source,
   _CategoryNames names, [
   bool Function(String text)? matchesLiveWorkout,
@@ -498,6 +500,12 @@ Iterable<_Slice> _split(
             CaptureIntentKind.note;
       }
       if (noteClause) continue;
+      if (input.voiceTranscript &&
+          next.text.isNotEmpty &&
+          _singleLineBreak.hasMatch(match[0]!) &&
+          _finishesVoiceCalendarTitle(input, clause, next, names)) {
+        continue;
+      }
     }
     if (clause.start < clause.end) yield clause;
     from = match.end;
@@ -505,6 +513,51 @@ Iterable<_Slice> _split(
   }
   final last = source.skip(from);
   if (last.start < last.end) yield last;
+}
+
+bool _finishesVoiceCalendarTitle(
+  CaptureInput input,
+  _Slice clause,
+  _Slice next,
+  _CategoryNames names,
+) {
+  final scope = _readScope(clause, names);
+  final lead = _readScopedLead(scope);
+  if (lead == null || lead.blocked || lead.kind != CaptureIntentKind.event) {
+    return false;
+  }
+  final first = _makeProposal(input, clause, lead, scope, names);
+  if (first
+      case CaptureProposal(
+        draft: final CaptureEventDraft incomplete,
+        missingRequired: ['title'],
+        issues: [],
+      )
+      when incomplete.usesRepeatOrTimeZone) {
+    // Keep the source and its offsets. Only the clause boundary can move.
+    final span = _Slice(clause.source, clause.start, next.end);
+    final afterScope = _readScope(span, names);
+    final afterLead = _readScopedLead(afterScope);
+    if (afterLead == null ||
+        afterLead.blocked ||
+        afterLead.kind != CaptureIntentKind.event) {
+      return false;
+    }
+    final after = _makeProposal(input, span, afterLead, afterScope, names);
+    if (after case CaptureProposal(draft: final CaptureEventDraft complete)) {
+      return after.isReady &&
+          complete.category == incomplete.category &&
+          complete.date == incomplete.date &&
+          complete.start == incomplete.start &&
+          complete.end == incomplete.end &&
+          complete.duration == incomplete.duration &&
+          complete.repeatWeekday == incomplete.repeatWeekday &&
+          complete.timeZoneId == incomplete.timeZoneId &&
+          complete.allDay == incomplete.allDay &&
+          complete.location == incomplete.location;
+    }
+  }
+  return false;
 }
 
 class _Quotes {

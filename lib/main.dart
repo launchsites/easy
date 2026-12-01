@@ -3721,7 +3721,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         current?.applied != false) {
       throw StateError('The draft changed while transcribing.');
     }
-    return _saveCaptureDraft(draftId: draft.id, text: transcript);
+    return _saveCaptureDraft(
+      draftId: draft.id,
+      text: transcript,
+      voiceTranscript: true,
+    );
   }
 
   Future<({CaptureArchiveEntry? draft, String? message})>
@@ -3773,7 +3777,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     if (live(draft.id)?.sourceRevision != draft.revision) {
       return (draft: null, message: 'The recording draft changed. Reopen it.');
     }
-    final updated = await _saveCaptureDraft(draftId: draft.id, text: text);
+    final updated = await _saveCaptureDraft(
+      draftId: draft.id,
+      text: text,
+      voiceTranscript: true,
+    );
     return (draft: updated, message: null);
   }
 
@@ -3781,6 +3789,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     id: source.id,
     revision: source.revision,
     text: source.text,
+    voiceTranscript: source.voiceTranscript,
     context: CaptureContext(
       anchor: source.capturedAt,
       revision: _contentRevision,
@@ -3863,6 +3872,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   Future<CaptureArchiveEntry> _saveCaptureDraft({
     String? draftId,
     required String text,
+    bool voiceTranscript = false,
   }) async {
     if (text.trim().isEmpty || text.length > 12000) {
       throw ArgumentError('Capture text is outside the supported range.');
@@ -3874,6 +3884,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     if (old?.applied == true) {
       throw StateError('This capture is already applied.');
     }
+    if (voiceTranscript && old?.audio == null) {
+      throw StateError('A saved recording is required for a transcript.');
+    }
     final now = DateTime.now();
     final source = old == null
         ? CaptureArchiveEntry(
@@ -3881,9 +3894,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
             text: text,
             capturedAt: now,
           )
-        : old.text == text
+        : old.text == text && (!voiceTranscript || old.voiceTranscript)
         ? old
-        : old.revised(text);
+        : old.revised(text, voiceTranscript: voiceTranscript);
     if (!identical(source, old)) {
       await _commitReviewedData(
         previous,

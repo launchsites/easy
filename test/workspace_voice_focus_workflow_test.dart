@@ -171,6 +171,7 @@ test -s "$wave"
         );
         expect(saved.captures.last.audio, isNotNull);
         expect(saved.captures.last.text, isEmpty);
+        expect(saved.captures.last.voiceTranscript, isFalse);
         await _tap(
           tester,
           find.text('Transcribe locally'),
@@ -201,6 +202,7 @@ test -s "$wave"
       expect(savedDraft.tasks, isEmpty);
       expect(savedDraft.events, isEmpty);
       expect(savedDraft.captures.single.text, _speech);
+      expect(savedDraft.captures.single.voiceTranscript, isTrue);
       expect(savedDraft.captures.single.applied, isFalse);
       expect(paused.snapshot.gymSessionJson.single, workout.encode());
 
@@ -270,8 +272,10 @@ test -s "$wave"
       expect(capture.text, _speech);
       expect(capture.audio?.id, savedDraft.captures.single.audio?.id);
       expect(capture.applied, isTrue);
+      expect(capture.voiceTranscript, isTrue);
       expect(data.captures.last.text, _ambiguousSpeech);
       expect(data.captures.last.applied, isFalse);
+      expect(data.captures.last.voiceTranscript, isTrue);
       expect(data.captures, hasLength(2));
       final recordings = await tester.runAsync(() async {
         final store = (await openAttachmentStore(
@@ -305,6 +309,32 @@ test -s "$wave"
         durableWorkout.progressFor('bench', setId: 'two'),
         GymProgress.pending,
       );
+
+      await openReview();
+      await _tap(tester, find.text('Saved drafts'));
+      await _tap(tester, find.text(_ambiguousSpeech));
+      const manual = 'every Tuesday at 7 p.m.\nBoxing';
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(CaptureReviewSheet),
+          matching: find.byType(TextField),
+        ),
+        manual,
+      );
+      await _tap(
+        tester,
+        find.widgetWithText(FilledButton, 'Review'),
+        waitFor: find.textContaining('Needs title'),
+      );
+      final edited = WorkspaceData.decode(
+        (await persisted()).snapshot.workspaceJson,
+      );
+      expect(edited.captures.last.text, manual);
+      expect(edited.captures.last.voiceTranscript, isFalse);
+      expect(edited.captures.last.audio?.id, data.captures.last.audio?.id);
+      expect(edited.events.single.id, event.id);
+      await _tap(tester, find.byTooltip('Close capture review'));
+
       await tester.pumpWidget(const SizedBox());
       // The device AI ledger may still be finishing its bounded startup read.
       await tester.pump(const Duration(seconds: 5));

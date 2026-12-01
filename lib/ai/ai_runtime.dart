@@ -515,6 +515,7 @@ class AiRuntime extends ChangeNotifier {
       id: _opaqueRequestId(),
       revision: 0,
       text: input.text,
+      voiceTranscript: input.voiceTranscript,
       context: CaptureContext(
         anchor: input.context.anchor,
         timezone: input.context.timezone,

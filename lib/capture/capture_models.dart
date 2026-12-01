@@ -5,12 +5,16 @@ class CaptureInput {
     required this.revision,
     required this.text,
     required this.context,
+    this.voiceTranscript = false,
   });
 
   final String id;
   final int revision;
   final String text;
   final CaptureContext context;
+
+  /// True for text preserved from a completed speech recognition result.
+  final bool voiceTranscript;
 }
 
 const _defaultCategories = {
@@ -299,6 +303,7 @@ class CaptureReview {
     if (input.id != current.id ||
         input.revision != current.revision ||
         input.text != current.text ||
+        input.voiceTranscript != current.voiceTranscript ||
         input.context.revision != current.context.revision ||
         input.context.anchor != current.context.anchor ||
         input.context.timezone != current.context.timezone ||

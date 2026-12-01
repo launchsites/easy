@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:easy/capture/capture_archive.dart';
 import 'package:easy/gym_session.dart';
+import 'package:easy/storage/attachment_store.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -117,4 +118,48 @@ void main() {
       start.add(const Duration(minutes: 2)).toUtc(),
     );
   });
+
+  test(
+    'actual speech provenance survives reload and clears on manual changes',
+    () {
+      const raw = 'every Tuesday at 7 p.m.\nBoxing';
+      final initial = CaptureArchiveEntry(
+        id: 'saved-voice',
+        text: raw,
+        capturedAt: DateTime(2026, 12, 1),
+        audio: AttachmentRef(
+          id: 'a' * 64,
+          format: AttachmentFormat.wav,
+          byteLength: 160044,
+        ),
+      );
+      expect(initial.voiceTranscript, isFalse);
+      expect(initial.toJson(), isNot(contains('voiceTranscript')));
+      expect(
+        CaptureArchiveEntry.fromJson(initial.toJson()).voiceTranscript,
+        isFalse,
+      );
+      final stored = WorkspaceData(
+        events: [],
+        tasks: [],
+        notes: [],
+        captures: [initial.revised(raw, voiceTranscript: true)],
+      ).encode();
+      final restored = WorkspaceData.decode(stored).captures.single;
+      expect(restored.voiceTranscript, isTrue);
+      expect(restored.audio?.id, initial.audio?.id);
+      expect(restored.text, raw);
+      expect(restored.markApplied().voiceTranscript, isTrue);
+
+      final edited = restored.revised('every Tuesday at 7 p.m.\nBoxing class');
+      expect(edited.audio?.id, initial.audio?.id);
+      expect(edited.voiceTranscript, isFalse);
+      expect(edited.toJson(), isNot(contains('voiceTranscript')));
+      final unmarkedCopy = {...restored.toJson()}..remove('audio');
+      expect(
+        CaptureArchiveEntry.fromJson(unmarkedCopy).voiceTranscript,
+        isFalse,
+      );
+    },
+  );
 }

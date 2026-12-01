@@ -98,6 +98,72 @@ void main() {
     expect(literal.draft.title, 'Every Tuesday @UTC');
   });
 
+  test('a wrapped speech title completes the same reviewed weekly event', () {
+    const raw = 'every Tuesday at 7 p.m.\nBoxing';
+    final speech = _input(raw, voiceTranscript: true);
+    final review = interpretCapture(speech);
+    expect(review.input.text, raw);
+    expect(review.issues, isEmpty);
+    final proposal = review.proposals.single;
+    final event = proposal.draft as CaptureEventDraft;
+    expect(event.title, 'Boxing');
+    expect(event.repeatWeekday, DateTime.tuesday);
+    expect(proposal.isReady, isTrue);
+    expect(proposal.requiresManualSelection, isTrue);
+    expect(proposal.span.textFrom(raw), raw);
+    expect(captureEnrichmentChoices(speech), isEmpty);
+
+    final typed = _input(raw);
+    expect(review.isCurrentFor(typed), isFalse);
+    final typedReview = interpretCapture(typed);
+    expect(typedReview.proposals.single.missingRequired, ['title']);
+    expect(typedReview.issues.single.span?.textFrom(raw), 'Boxing');
+  });
+
+  test(
+    'voice calendar wrap preserves other intents and distinct boundaries',
+    () {
+      const tasks = 'Task: Send the brief';
+      const note = 'Note: Keep this\nSecond note line';
+      const schedule = 'every Tuesday at 7 p.m.';
+      const withTitle = '$schedule\nBoxing\n$tasks\n$note';
+      final input = _input(withTitle, voiceTranscript: true);
+      final review = interpretCapture(input);
+      expect(review.proposals.map((row) => row.draft.title), [
+        'Boxing',
+        'Send the brief',
+        'Keep this',
+      ]);
+      expect(review.proposals.map((row) => row.span.textFrom(withTitle)), [
+        '$schedule\nBoxing',
+        tasks,
+        note,
+      ]);
+      expect(
+        (review.proposals.last.draft as CaptureNoteDraft).body,
+        'Second note line',
+      );
+      expect(
+        captureEnrichmentChoices(input).map((clause) => clause['clause']),
+        [1, 2],
+      );
+
+      final nextIntent = interpretCapture(
+        _input('$schedule\n$tasks', voiceTranscript: true),
+      );
+      expect(nextIntent.proposals.first.missingRequired, ['title']);
+      expect(nextIntent.proposals.last.draft, isA<CaptureTaskDraft>());
+      expect(nextIntent.proposals.last.isReady, isTrue);
+
+      for (final separator in [';', '\n\n', '\n;']) {
+        final blocked = interpretCapture(
+          _input('$schedule${separator}Boxing', voiceTranscript: true),
+        );
+        expect(blocked.proposals.single.missingRequired, ['title']);
+      }
+    },
+  );
+
   test(
     'mixed intents keep source evidence, Unicode, and explicit categories',
     () {
@@ -552,9 +618,14 @@ CaptureContext _context({
   selectedRecordId: selected,
 );
 
-CaptureInput _input(String text, {CaptureContext? context}) => CaptureInput(
+CaptureInput _input(
+  String text, {
+  CaptureContext? context,
+  bool voiceTranscript = false,
+}) => CaptureInput(
   id: 'test-capture',
   revision: 3,
   text: text,
   context: context ?? _context(),
+  voiceTranscript: voiceTranscript,
 );

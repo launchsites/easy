@@ -47,7 +47,7 @@ List<_CaptureClause> _modelClauses(CaptureInput input, CaptureReview original) {
       if (issue.code == CaptureIssueCode.unrecognizedIntent) issue.span,
   };
   return [
-    for (final slice in _split(source, names).take(24))
+    for (final slice in _split(input, source, names).take(24))
       _classifyClause(
         slice,
         _readScope(slice, names),

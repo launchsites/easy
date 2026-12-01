@@ -382,6 +382,82 @@ void main() {
     },
   );
 
+  test(
+    'speech wrap provenance stays local when enriching other clauses',
+    () async {
+      final store = _Store();
+      final template = _capture();
+      const speech = 'every Tuesday at 7 p.m.\nBoxing';
+      final source = CaptureInput(
+        id: template.id,
+        revision: template.revision,
+        text: '$speech; ${template.text}',
+        context: template.context,
+        voiceTranscript: true,
+      );
+      final runtime = store.runtime(
+        send: (request) async {
+          final fields = _userPayload(request);
+          expect(
+            fields.keys,
+            unorderedEquals([
+              'version',
+              'captureId',
+              'sourceRevision',
+              'contextRevision',
+              'categoryIds',
+              'clauses',
+            ]),
+          );
+          expect((fields['clauses'] as List).single, {
+            'clause': 1,
+            'text': template.text,
+            'choices': ['category'],
+            'existingKind': 'task',
+          });
+          final content = jsonEncode({
+            'version': 2,
+            'captureId': fields['captureId'],
+            'sourceRevision': fields['sourceRevision'],
+            'contextRevision': fields['contextRevision'],
+            'suggestions': [
+              {'clause': 1, 'kind': 'category', 'category': 'work'},
+            ],
+          });
+          return http.StreamedResponse(
+            Stream.value(
+              utf8.encode(
+                jsonEncode({
+                  'choices': [
+                    {
+                      'message': {'content': content},
+                    },
+                  ],
+                }),
+              ),
+            ),
+            200,
+          );
+        },
+      );
+      addTearDown(runtime.dispose);
+      expect(
+        await runtime.saveSettings(_paid(), apiKey: _testKey),
+        AiSettingsSaveStatus.saved,
+      );
+      final outcome = await runtime.runCapture(
+        input: source,
+        currentRevision: _revision,
+        authorize: (_) async => true,
+      );
+      expect(outcome.status, AiRunStatus.ready);
+      final proposals = outcome.value!.proposals;
+      expect(proposals.first.span.textFrom(source.text), speech);
+      expect(proposals.first.requiresManualSelection, isTrue);
+      expect(proposals.last.draft.category, 'work');
+    },
+  );
+
   for (final changeContext in [false, true]) {
     test(
       'capture result expires when the saved ${changeContext ? 'workspace' : 'draft'} revision changes',
