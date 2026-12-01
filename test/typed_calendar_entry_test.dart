@@ -16,13 +16,18 @@ void main() {
       );
 
   test('office-style weekly entries start at their next civil slot', () {
-    final boxing = parse('every Tuesday 19:00 boxing');
-    expect(boxing.title, 'boxing');
-    expect(boxing.repeatWeekday, DateTime.tuesday);
-    expect(boxing.date, DateTime(2026, 11, 10));
-    expect(boxing.start, DateTime(2026, 11, 10, 19));
-    expect(boxing.end, DateTime(2026, 11, 10, 20));
-    expect(boxing.error, isNull);
+    for (final input in [
+      'every Tuesday 19:00 boxing',
+      'boxing every Tuesday 19:00',
+    ]) {
+      final boxing = parse(input);
+      expect(boxing.title, 'boxing', reason: input);
+      expect(boxing.repeatWeekday, DateTime.tuesday, reason: input);
+      expect(boxing.date, DateTime(2026, 11, 10), reason: input);
+      expect(boxing.start, DateTime(2026, 11, 10, 19), reason: input);
+      expect(boxing.end, DateTime(2026, 11, 10, 20), reason: input);
+      expect(boxing.error, isNull, reason: input);
+    }
     final lesson = parse('every Monday 6pm–7pm class');
     expect(lesson.title, 'class');
     expect(lesson.repeatWeekday, DateTime.monday);
@@ -64,7 +69,7 @@ void main() {
       'every Monday class',
       'every Monday 2026-11-16 19:00 class',
       'every Monday tomorrow 19:00 class',
-      'boxing every Tuesday 19:00',
+      'boxing every Tuesday at 7',
       'every second Tuesday 19:00 boxing',
       'every Friday all day Holiday @UTC',
     ]) {
