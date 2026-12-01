@@ -603,6 +603,9 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                             child: const Text('Review with AI'),
                           ),
                         FilledButton(
+                          key: ValueKey(
+                            review == null ? 'review-capture' : 'apply-capture',
+                          ),
                           onPressed: _working
                               ? null
                               : review == null
