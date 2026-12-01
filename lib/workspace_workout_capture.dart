@@ -60,7 +60,11 @@ extension _WorkspaceWorkoutCapture on _WorkspaceState {
     final recordedAt = review.input.context.anchor;
     final session = _liveWorkoutFor(recordedAt, _gymSessions ?? const []);
     if (session == null) {
-      return (draft: null, detail: 'Save to workout history');
+      return (
+        draft: null,
+        detail: 'Save to workout history',
+        requiresNoteSelection: false,
+      );
     }
     final checked = reviewGymWorkoutCapture(
       session: session,
@@ -73,8 +77,9 @@ extension _WorkspaceWorkoutCapture on _WorkspaceState {
       return (
         draft: null,
         detail: checked.issue?.message ?? 'Save as a session note',
+        requiresNoteSelection: true,
       );
     }
-    return (draft: draft, detail: draft.detail);
+    return (draft: draft, detail: draft.detail, requiresNoteSelection: false);
   }
 }

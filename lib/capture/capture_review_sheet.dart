@@ -32,6 +32,7 @@ typedef ApplyCaptureItems = Future<String?> Function(
 typedef CaptureWorkoutPreview = ({
   GymWorkoutCaptureDraft? draft,
   String detail,
+  bool requiresNoteSelection,
 });
 typedef CaptureWorkoutSelection = ({
   GymWorkoutCaptureDraft draft,
@@ -173,6 +174,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
               (proposal) =>
                   proposal.isReady &&
                   !proposal.requiresManualSelection &&
+                  _workouts[proposal]?.requiresNoteSelection != true &&
                   !widget.disabledKinds.contains(proposal.draft.kind),
             ),
           );
@@ -570,6 +572,7 @@ class _ProposalTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final draft = proposal.draft;
+    final sessionNote = workout?.requiresNoteSelection == true ? workout : null;
     final localizations = MaterialLocalizations.of(context);
     String date(DateTime value) => localizations.formatMediumDate(value);
     String time(DateTime value) => localizations.formatTimeOfDay(
@@ -647,22 +650,28 @@ class _ProposalTile extends StatelessWidget {
           value: selected,
           onChanged: toggle,
           controlAffinity: ListTileControlAffinity.leading,
-          title: Text(workout?.draft?.title ?? draft.title),
+          title: Text(
+            sessionNote == null
+                ? workout?.draft?.title ?? draft.title
+                : 'Save as session note',
+          ),
           subtitle: Text(
-            [
-              label,
-              if (category != null)
-                WorkspaceCategoryPalette.labelFor(context, category),
-              if (featureDisabled) 'Feature turned off',
-              if (proposal.requiresSelection) 'AI suggestion',
-              if (draft is CaptureTaskDraft)
-                ?taskSchedulingHoldHint(draft.title)?.message,
-              ?detail,
-              ?workout?.detail,
-              if (proposal.missingRequired.isNotEmpty)
-                'Needs ${proposal.missingRequired.join(', ')}',
-              for (final issue in proposal.issues) issue.message,
-            ].join(' · '),
+            sessionNote != null
+                ? '${draft.title}\n${sessionNote.detail}'
+                : [
+                    label,
+                    if (category != null)
+                      WorkspaceCategoryPalette.labelFor(context, category),
+                    if (featureDisabled) 'Feature turned off',
+                    if (proposal.requiresSelection) 'AI suggestion',
+                    if (draft is CaptureTaskDraft)
+                      ?taskSchedulingHoldHint(draft.title)?.message,
+                    ?detail,
+                    ?workout?.detail,
+                    if (proposal.missingRequired.isNotEmpty)
+                      'Needs ${proposal.missingRequired.join(', ')}',
+                    for (final issue in proposal.issues) issue.message,
+                  ].join(' · '),
           ),
         ),
         if (selected && workout?.draft?.canConfirmCompletion == true)
