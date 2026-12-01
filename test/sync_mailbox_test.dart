@@ -164,8 +164,10 @@ void main() {
       expect(replayed.duplicateCount, 1);
       final duplicate = await destination.commitIncoming(replayed);
       expect(duplicate.revision, committed.revision);
+      server.fault = _RelayFault.dropAfterPut;
       await recipient().acknowledge(replayed, duplicate);
       expect(server.publications, 2);
+      expect(server.slots[(false, 'progress')]?.bytes, isNotEmpty);
 
       final next = (await sender().send())!;
       expect(next.retryOfPending, isFalse);
@@ -226,6 +228,22 @@ void main() {
       final saved = (await right.read(_inbox))!;
       expect(saved.bytes, [1]);
       expect(await right.read(_outbox), isNull);
+      await expectLater(
+        unauthenticated.publish(
+          _outbox,
+          Uint8List.fromList([42]),
+          priorVersion: saved.version,
+        ),
+        throwsA(
+          isA<SyncJournalException>().having(
+            (error) => error.message,
+            'message',
+            contains('access token'),
+          ),
+        ),
+      );
+      expect((await left.read(_outbox))?.bytes, saved.bytes);
+      expect(server.publications, 1);
 
       Future<bool> replace(int value) async {
         try {

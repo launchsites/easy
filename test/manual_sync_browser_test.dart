@@ -284,6 +284,102 @@ void main() {
   });
 
   test(
+    'a retired browser installation cannot export, apply or revoke',
+    () async {
+      final profile = _profile();
+      final old = installation(profile);
+      final retired = await old.enable(null);
+      final peer = await installation(_profile()).enable(retired.workspaceId);
+      await _pair(peer, retired);
+      final origin = await openIndexedDbWorkspaceStore(
+        databaseName: 'easy.test.$profile.peer',
+        readLegacy: () async =>
+            _workspace(body: 'Incoming change from the retired workspace'),
+      );
+      addTearDown(origin.close);
+      final outgoing = WorkspaceManualSyncProjector(store: origin);
+      await outgoing.stageOutgoing(
+        await outgoing.previewOutgoing(sync: peer),
+        selected: {_note},
+      );
+      final peerId = peer.device.fingerprint;
+      final bundle = (await peer.exportFor(retired.device.fingerprint))!;
+      final received = await retired.previewIncoming(
+        bytes: bundle.bytes,
+        senderId: peerId,
+      );
+      final committed = await retired.commitIncoming(received);
+      final store = await openIndexedDbWorkspaceStore(
+        databaseName: 'easy.test.$profile.retirement',
+        readLegacy: () async => _workspace(),
+      );
+      addTearDown(store.close);
+      var applied = 0;
+      final projector = WorkspaceManualSyncProjector(
+        store: store,
+        onRestored: (_) async => applied++,
+      );
+      final reviewed = await projector.previewIncoming(
+        sync: retired,
+        imported: received,
+        committed: committed,
+      );
+      expect(reviewed.records.single.selectable, isTrue);
+      final revoke = await retired.reviewRevocation(peerId);
+      final replacement = installation(profile);
+      final fresh = await replacement.replace(
+        await replacement.reviewReplacement(),
+      );
+      final stale = throwsA(isA<SyncVaultException>());
+      final before = await store.read();
+      await expectLater(
+        projector.applyIncoming(reviewed, selected: {_note}),
+        stale,
+      );
+      expect((await store.read()).revision, before.revision);
+      final late = await store.save(
+        WorkspaceMutation.workspace(
+          _workspace(body: 'Independent edit').workspaceJson,
+        ),
+      );
+      await expectLater(
+        projector.applyIncoming(reviewed, selected: {_note}),
+        stale,
+      );
+      await expectLater(retired.exportFor(peerId), stale);
+      await expectLater(retired.confirmRevocation(revoke), stale);
+      await expectLater(retired.retryRevocationCleanup(revoke), stale);
+      expect(
+        (await store.read()).snapshot.workspaceJson,
+        late.snapshot.workspaceJson,
+      );
+      expect(await store.readRecoveryBackup(), isNull);
+      expect(applied, 0);
+      expect((await fresh.status()).revision, 0);
+
+      // Losing just the active pointer after the browser's atomic publication
+      // must keep the old browser vault and journal retired.
+      final config = await openIndexedDbRecords(browserSyncDatabase(profile));
+      addTearDown(config.close);
+      await config.transact<void>((transaction) {
+        transaction.delete('active-profile');
+        transaction.finish(null);
+      }, write: true);
+      await expectLater(
+        installation(profile).openConfigured(),
+        throwsA(
+          isA<SyncVaultException>().having(
+            (error) => error.replacementAvailable,
+            'can replace',
+            true,
+          ),
+        ),
+      );
+      await expectLater(retired.exportFor(peerId), stale);
+    },
+  );
+
+  test(
     'a damaged saved browser journal fails closed after reopening',
     () async {
       final profile = _profile();

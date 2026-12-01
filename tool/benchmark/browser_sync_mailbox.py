@@ -71,6 +71,7 @@ class FaultRelay:
         self.committed_bundle_dropped = False
         self.refused_receipt = False
         self.interrupted_receipt = None
+        self.committed_receipt_dropped = False
 
     async def __call__(self, scope, receive, send):
         path = scope["path"]
@@ -94,18 +95,9 @@ class FaultRelay:
         if origin == self.approved and method == "PUT":
             if path == OUT_BUNDLE and token == self.sender and not self.committed_bundle_dropped:
                 self.committed_bundle_dropped = True
-                response_status = []
-
-                async def withhold(message):
-                    if message["type"] == "http.response.start":
-                        response_status.append(message["status"])
-
-                await self.app(scope, receive, withhold)
-                if response_status != [204]:
-                    self.failures.append("The interrupted bundle never became durable.")
-                self.faults.append("bundle-response-lost-after-commit")
-                await self._drop(send)
-                return
+                return await self._commit_then_drop(
+                    scope, receive, send, "bundle-response-lost-after-commit"
+                )
             if path == OUT_PROGRESS and token == self.recipient:
                 if not self.refused_receipt:
                     self.refused_receipt = True
@@ -131,8 +123,26 @@ class FaultRelay:
                 async def received():
                     return {"type": "http.request", "body": bytes(payload)}
 
+                if not self.committed_receipt_dropped:
+                    self.committed_receipt_dropped = True
+                    return await self._commit_then_drop(
+                        scope, received, send, "receipt-response-lost-after-commit"
+                    )
                 return await self.app(scope, received, send)
         await self.app(scope, receive, send)
+
+    async def _commit_then_drop(self, scope, receive, send, fault):
+        response_status = []
+
+        async def withhold(message):
+            if message["type"] == "http.response.start":
+                response_status.append(message["status"])
+
+        await self.app(scope, receive, withhold)
+        if response_status != [204]:
+            self.failures.append(f"{fault} never became durable.")
+        self.faults.append(fault)
+        await self._drop(send)
 
     async def _drop(self, send):
         # The fixture uses Uvicorn's pinned h11 protocol. Dropping its socket
@@ -335,7 +345,7 @@ def main():
                     assert {b"authorization", b"if-match", b"if-none-match"} <= relay.preflights
                     assert relay.faults == [
                         "bundle-response-lost-after-commit", "receipt-refused-403",
-                        "receipt-interrupted-before-commit",
+                        "receipt-interrupted-before-commit", "receipt-response-lost-after-commit",
                     ], relay.faults
                     assert not relay.failures, relay.failures
                     print(json.dumps(result, sort_keys=True))

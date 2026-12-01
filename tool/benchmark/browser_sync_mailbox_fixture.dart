@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:typed_data';
 
 import 'package:easy/storage/src/indexed_db_workspace_store.dart';
 import 'package:easy/storage/workspace_store.dart';
@@ -251,6 +252,23 @@ Future<Map<String, Object>> _verifyExchange() async {
     final incoming = (await receiver().reviewIncoming())!;
     final saved = await destination.commitIncoming(incoming);
     final baseline = await destinationStore.read();
+    final wrongToken = base64Url
+        .encode(List<int>.filled(32, 42))
+        .split('=')
+        .first;
+    final wrong = openSyncMailbox(_configuration(wrongToken));
+    await _fails(
+      () => wrong.read(_incomingBundle),
+      'did not accept this access token',
+    );
+    await _fails(
+      () => wrong.publish(
+        _outgoingProgress,
+        Uint8List.fromList([1]),
+        priorVersion: null,
+      ),
+      'did not accept this access token',
+    );
     await _fails(
       () => receiver().acknowledge(incoming, saved),
       'did not accept this access token',
@@ -287,6 +305,9 @@ Future<Map<String, Object>> _verifyExchange() async {
     );
     await target.applyIncoming(apply, selected: {_note});
     await receiver().acknowledge(replay, again);
+    await destinationInstall.close();
+    destinationInstall = _installation('recipient');
+    destination = (await destinationInstall.openConfigured())!;
 
     final next = (await sender.send())!;
     _require(
@@ -330,8 +351,10 @@ Future<Map<String, Object>> _verifyExchange() async {
     );
     return {
       'lostPublicationReconciled': true,
+      'wrongTokenPreservedWorkspace': true,
       'forbiddenReceiptPreservedWorkspace': true,
       'interruptedReceiptPreservedWorkspace': true,
+      'committedReceiptSurvivedLostResponseAndRestart': true,
       'replayKeptJournalRevision': true,
       'reviewedWorkspaceConverged': true,
       'rejectedHiddenEtagOversizeAndRedirect': true,

@@ -21,6 +21,7 @@ base class PairedSyncExchange {
     await _requirePair();
     const slot = (kind: SyncExchangePacketKind.bundle, incoming: false);
     final pending = await _readForRetry(slot);
+    await _requirePair();
     final receipt = await _readForRetry((
       kind: SyncExchangePacketKind.progress,
       incoming: true,
@@ -92,5 +93,6 @@ base class PairedSyncExchange {
     if (!(await _workspace.status()).approvedPairKeyIds.containsKey(peerId)) {
       throw const SyncTrustException('This peer is no longer paired.');
     }
+    await _workspace.verifyActiveInstallation();
   }
 }

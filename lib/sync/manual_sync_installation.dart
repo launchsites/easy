@@ -74,6 +74,9 @@ final class ManualSyncInstallation {
     final marker = _observed = await _read();
     final saved = _decode(marker);
     if (saved == null || !saved.initialized) return null;
+    if (marker.active case final pointer?) {
+      await _completeActivation(pointer);
+    }
     final paths = await _paths(saved);
     final credentials = await _openCredentials(
       saved.generation,
@@ -111,6 +114,9 @@ final class ManualSyncInstallation {
         final before = _observed = await _read();
         final beforeUnlock = _decode(before);
         _checkJoinWorkspace(beforeUnlock?.id, joinWorkspace);
+        if (before.active case final pointer?) {
+          await _completeActivation(pointer);
+        }
         if (_session case final workspace?) {
           await workspace.verifyActiveInstallation();
           return workspace;
@@ -372,6 +378,21 @@ final class ManualSyncInstallation {
       fromPreferences: marker == null && legacy != null,
       lostActive: false,
     );
+  }
+
+  Future<void> _completeActivation(String pointer) async {
+    // A native process can stop after the pointer rename and before it writes
+    // the witness. Keep the published generation authoritative on restart.
+    if (!await hasActivatedSyncInstallation(_databasePath)) {
+      await lockSyncInstallation(_databasePath, () async {
+        if (await readActiveSyncInstallation(_databasePath) != pointer) {
+          throw _configurationChanged;
+        }
+        if (!await hasActivatedSyncInstallation(_databasePath)) {
+          await writeActiveSyncInstallation(_databasePath, pointer);
+        }
+      });
+    }
   }
 
   _SavedSyncInstallation? _decode(_InstallationMarker marker) {

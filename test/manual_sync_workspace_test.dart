@@ -6,7 +6,10 @@ import 'dart:typed_data';
 import 'package:easy/notes/note_trash.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/sync/manual_sync_contracts.dart';
+import 'package:easy/sync/manual_sync_installation.dart';
 import 'package:easy/sync/manual_sync_workspace.dart';
+import 'package:easy/sync/src/paired_sync_exchange.dart';
+import 'package:easy/sync/src/paired_sync_transport.dart';
 import 'package:easy/sync/workspace_manual_sync.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -919,6 +922,97 @@ void main() {
   );
 
   test(
+    'a retired native installation cannot export, apply or revoke',
+    () async {
+      final oldPath = temporary.uri.resolve('old/ledger.db').toFilePath();
+      ManualSyncInstallation settings() => ManualSyncInstallation(
+        preferences: SharedPreferencesAsync(),
+        credentials: firstCredentials,
+        databasePath: oldPath,
+      );
+      final first = settings();
+      final replacementSettings = settings();
+      addTearDown(first.close);
+      addTearDown(replacementSettings.close);
+      final retired = await first.enable(null);
+      final peer = await create(isSecond: true, id: retired.workspaceId);
+      final (localPair, remotePair) = await review(retired, peer);
+      await retired.approvePair(localPair, expectedRevision: 0);
+      await peer.approvePair(remotePair, expectedRevision: 0);
+      final source = await localStore('old-peer', _sourceSnapshot());
+      final peerProjection = WorkspaceManualSyncProjector(store: source);
+      final outgoing = await peerProjection.previewOutgoing(sync: peer);
+      await peerProjection.stageOutgoing(outgoing, selected: {_task});
+      final destination = await localStore('live-local', _snapshot());
+      var published = 0;
+      final projection = WorkspaceManualSyncProjector(
+        store: destination,
+        onRestored: (_) async => published++,
+      );
+      final incoming = await receive(peer, retired, projection);
+      final peerId = peer.device.fingerprint;
+      final revoke = await retired.reviewRevocation(peerId);
+      final before = await destination.read();
+      final savedJournal = await retired.status();
+      final stale = throwsA(isA<SyncVaultException>());
+      final transport = _PausedExchange();
+      final exchange = PairedSyncExchange(
+        workspace: retired,
+        peerId: peerId,
+        transport: transport,
+      );
+      final blockedSend = expectLater(exchange.send(), stale);
+      await transport.started.future.timeout(const Duration(seconds: 10));
+      final replacement = await replacementSettings.replace(
+        await replacementSettings.reviewReplacement(),
+      );
+      transport.resume.complete();
+      await blockedSend;
+      expect(transport.reads, 1);
+      expect(transport.publishes, 0);
+
+      await expectLater(
+        projection.applyIncoming(incoming, selected: {_task}),
+        stale,
+      );
+      expect((await destination.read()).revision, before.revision);
+      final edited = await destination.save(
+        WorkspaceMutation.workspace(
+          _snapshot(sections: {'independentLocalEdit': true}).workspaceJson,
+        ),
+      );
+      await expectLater(
+        projection.applyIncoming(incoming, selected: {_task}),
+        stale,
+      );
+      await expectLater(retired.exportFor(peerId), stale);
+      await expectLater(retired.progressFor(peerId), stale);
+      await expectLater(retired.confirmRevocation(revoke), stale);
+      await expectLater(retired.retryRevocationCleanup(revoke), stale);
+      expect(
+        (await destination.read()).snapshot.workspaceJson,
+        edited.snapshot.workspaceJson,
+      );
+      expect(published, 0);
+      expect(await destination.readRecoveryBackup(), isNull);
+      expect((await replacement.status()).revision, 0);
+
+      final archived = await ManualSyncWorkspace.open(
+        credentials: firstCredentials,
+        workspaceId: retired.workspaceId,
+        databasePath: oldPath,
+      );
+      addTearDown(archived.close);
+      expect((await archived.status()).revision, savedJournal.revision);
+      expect(
+        (await archived.status()).approvedPairKeyIds,
+        savedJournal.approvedPairKeyIds,
+      );
+      expect(await archived.progressFor(peerId), isNotEmpty);
+    },
+  );
+
+  test(
     'an unapplied peer edit cannot be replaced by staging a stale note',
     () async {
       final (sender, receiver) = await pair();
@@ -1391,6 +1485,31 @@ void main() {
     await failed;
     expect((await writer).revision, revision + 1);
   });
+}
+
+final class _PausedExchange implements PairedSyncTransport {
+  final started = Completer<void>();
+  final resume = Completer<void>();
+  var reads = 0;
+  var publishes = 0;
+
+  @override
+  Future<SyncExchangePacket?> read(SyncExchangeSlot slot) async {
+    if (reads++ == 0) {
+      started.complete();
+      await resume.future;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> publish(
+    SyncExchangeSlot slot,
+    Uint8List bytes, {
+    required String? priorVersion,
+  }) async {
+    publishes++;
+  }
 }
 
 final class _TrialVault implements SyncSecretVault {

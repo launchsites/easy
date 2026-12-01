@@ -387,6 +387,49 @@ void main() {
   );
 
   test(
+    'restarting after pointer publication completes the interrupted witness',
+    () async {
+      final initial = installation();
+      final old = await initial.enable(null);
+      final previousId = old.workspaceId;
+      final fingerprint = old.device.fingerprint;
+      final originalMarker = await marker().readAsString();
+      final replacement = installation();
+      final review = await replacement.reviewReplacement();
+      final witness = File('${temp.path}/profile-activated.json');
+      final collision = Directory(witness.path);
+      vault.afterWrite = (key) async {
+        if (key.startsWith('easy.sync.v1.profile.')) await collision.create();
+      };
+      // Inject a failure in the post-rename witness operation. The active
+      // pointer itself and the prepared vault and journal are already durable.
+      await expectLater(
+        replacement.replace(review),
+        throwsA(isA<SyncVaultException>()),
+      );
+      vault.afterWrite = null;
+      final pointer = await activePointer().readAsString();
+      final activeId = (jsonDecode(pointer) as List<Object?>)[2] as String;
+      expect(activeId, isNot(previousId.value));
+      expect(await marker().readAsString(), originalMarker);
+      await expectLater(old.status(), throwsA(isA<SyncVaultException>()));
+      await initial.close();
+      await replacement.close();
+
+      await collision.delete();
+      expect(await witness.exists(), isFalse);
+      final restarted = installation();
+      final reopened = (await restarted.openConfigured())!;
+      expect(reopened.workspaceId.value, activeId);
+      expect(reopened.device.fingerprint, isNot(fingerprint));
+      expect((await reopened.status()).revision, 0);
+      expect(await activePointer().readAsString(), pointer);
+      expect(await witness.exists(), isTrue);
+      await restarted.close();
+    },
+  );
+
+  test(
     'a competing replacement invalidates old Settings and signing reviews',
     () async {
       const note = (kind: SyncRecordKind.note, id: 'stale-author');
