@@ -107,6 +107,8 @@ def main():
     parser.add_argument("--flutter", default="flutter")
     parser.add_argument("--dart")
     parser.add_argument("--output", type=Path, default=Path("build/web"))
+    parser.add_argument("--wasm", action="store_true",
+                        help="Include WebAssembly with the JavaScript fallback.")
     args = parser.parse_args()
     output = args.output.resolve()
     repository = Path(__file__).resolve().parents[1]
@@ -122,7 +124,7 @@ def main():
             "--no-pub",
             "--no-web-resources-cdn",
             "--web-content-hash",
-            "--no-wasm-dry-run",
+            *(["--wasm"] if args.wasm else ["--no-wasm-dry-run"]),
             "--output",
             str(output),
         ],

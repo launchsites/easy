@@ -11,7 +11,20 @@ Fresh Chromium profiles alternated between JavaScript with CanvasKit and WebAsse
 | 1280 × 800 | 2.67 s | 1.15 s | 3 |
 | 390 × 844, throttled | 23.22 s | 9.48 s | 3 |
 
-The WebAssembly bundle includes the JavaScript route for browsers that need it. Its full offline manifest occupied 44.6 MB. The JavaScript build's manifest occupied 26.0 MB. The experiment verified startup and navigation in Chromium. Checking full offline, media, and Unicode editing journeys across the supported engines is part of evaluating wider release use.
+The WebAssembly bundle includes the JavaScript route for browsers that need it. Its full offline manifest occupied 44.6 MB. The JavaScript build's manifest occupied 26.0 MB. The experiment verified startup and navigation in Chromium. Build a WebAssembly candidate with `python3 tool/build_web.py --wasm --output build/web-wasm`. Checking full offline, media, and Unicode editing journeys across the supported engines is part of evaluating wider release use.
+
+The `2a6c7a1` candidate includes 63 verified assets totaling 57.4 MB with bundled fonts. Skwasm in Chromium saved and reopened a note through ordinary pointer and keyboard input, recorded and reopened a synthetic WAV, and reopened PNG and JPEG originals with matching digests. WebKit used CanvasKit and reopened the saved workspace during an origin outage. Firefox used CanvasKit and activated the candidate service worker in a separate persistent-profile check. [Browser recovery evidence](TEST_EVIDENCE.md#browser-recovery-and-release-checks)
+
+## Bundled font delivery
+
+Fresh Chromium profiles opened the phone layout at 390 × 844 with 4× CPU throttling, 750,000 bytes/sec and 120 ms latency. Before `98aa068`, all 21 fallback WOFF2 downloads finished before the first frame on every run. With deferred registration, none had started before the first frame. A separate held-response test verified that the app opened a note while the font requests waited, repainted its text when they finished, and reopened it during a real offline reload. All font requests stayed on the app's origin.
+
+| Release | First-frame samples | Median | Fallback WOFF2 bytes before first frame |
+| --- | --- | ---: | ---: |
+| `c8561b6` | 39.46 s, 34.69 s, 33.86 s | 34.69 s | 12,609,200 |
+| `98aa068` | 20.60 s, 16.93 s, 13.82 s | 16.93 s | 0 |
+
+These were consecutive runs on the shared host. Other builds ran during both sets of samples.
 
 ## Scheduler
 
