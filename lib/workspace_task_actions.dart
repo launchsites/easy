@@ -68,16 +68,22 @@ extension _WorkspaceTaskActions on _WorkspaceState {
 
   Future<void> _addSubtask(TaskItem parent) async {
     if (!_canAddSubtask(parent) || _reviewSaving) return;
-    final editor = RecordEditor(
-      date: _today,
-      kind: RecordKind.task,
-      initialCategory: _catalog.canonicalId(parent.category),
-      initialTaskParentId: parent.id,
-      taskItems: _data.tasks,
+    await _showEditor(
+      RecordEditor(
+        date: _today,
+        kind: RecordKind.task,
+        initialCategory: _catalog.canonicalId(parent.category),
+        initialTaskParentId: parent.id,
+        taskItems: _data.tasks,
+        saveTaskEdit: (draft, _) async {
+          final problem = await _saveQuickCapture(draft, subtask: true);
+          return problem == null
+              ? const TaskEditResult.saved()
+              : TaskEditResult.failed(problem);
+        },
+      ),
+      allowImplicitDismissal: false,
     );
-    final result = await _showEditor(editor);
-    if (!mounted || result is! TaskItem) return;
-    _saveRecord(result);
   }
 
   Future<void> _breakDownTask(TaskItem parent) async {

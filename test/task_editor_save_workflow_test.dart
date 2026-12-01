@@ -25,6 +25,107 @@ final _titleField = find
 final _notesField = find.byKey(const ValueKey('task-notes'));
 
 void main() {
+  testWidgets(
+    'a subtask insert retains its input through rejection and retry',
+    (tester) async {
+      final fixture = await _open(tester, addSubtask: true);
+      await _draft(tester);
+      final other = await _externalChange(fixture.store, {
+        'other': {'title': 'Saved in the other window', 'futureField': true},
+      });
+      fixture.preferences.rejectWrite = true;
+
+      await _press(tester, 'Add task');
+      expect(_editor, findsOneWidget);
+      expect(_fieldText(tester, _titleField), _editedTitle);
+      expect(_fieldText(tester, _notesField), _notes);
+      final rejected = await fixture.store.read();
+      expect(rejected.revision, other.revision);
+      expect(rejected.snapshot.workspaceJson, other.snapshot.workspaceJson);
+
+      await _press(tester, 'Retry save');
+      final saved = await fixture.store.read();
+      expect(saved.revision, other.revision + 1);
+      expect(_editor, findsNothing);
+      expect(_rawTask(saved, 'target'), _rawTask(other, 'target'));
+      expect(_rawTask(saved, 'other'), _rawTask(other, 'other'));
+      final added = (_document(saved)['tasks'] as List).singleWhere(
+        (task) => task['title'] == _editedTitle,
+      );
+      expect(added['parentId'], 'target');
+      expect(added['notes'], _notes);
+      expect(added['done'], isFalse);
+    },
+  );
+
+  for (final action in ['completed', 'removed']) {
+    testWidgets('a subtask cannot be saved under a $action parent', (
+      tester,
+    ) async {
+      final fixture = await _open(tester, addSubtask: true);
+      await _draft(tester);
+      final before = await fixture.store.read();
+      final document = _document(before);
+      final tasks = (document['tasks'] as List).cast<Map<String, Object?>>();
+      if (action == 'completed') {
+        final parent = tasks.singleWhere((task) => task['id'] == 'target');
+        parent['done'] = true;
+        parent['completedAt'] = fixture.today.toUtc().toIso8601String();
+      } else {
+        tasks.removeWhere((task) => task['id'] == 'target');
+      }
+      final newer = await fixture.store.save(
+        WorkspaceMutation.workspace(jsonEncode(document)),
+        expectedRevision: before.revision,
+      );
+
+      await _press(tester, 'Add task');
+      expect(_editor, findsOneWidget);
+      expect(_fieldText(tester, _titleField), _editedTitle);
+      expect(_fieldText(tester, _notesField), _notes);
+      expect(
+        find.bySemanticsLabel(
+          'The selected parent is no longer available. Your text is still here.',
+        ),
+        findsOneWidget,
+      );
+      await _press(tester, 'Retry save');
+      final rejected = await fixture.store.read();
+      expect(rejected.revision, newer.revision);
+      expect(rejected.snapshot.workspaceJson, newer.snapshot.workspaceJson);
+    });
+  }
+
+  testWidgets('a rejected acknowledgement can replay an existing subtask', (
+    tester,
+  ) async {
+    final fixture = await _open(tester, addSubtask: true);
+    await _draft(tester);
+    final before = await fixture.store.read();
+    fixture.preferences.rejectAcknowledgement = true;
+    await _press(tester, 'Add task');
+    expect(_editor, findsOneWidget);
+    final inserted = await fixture.store.read();
+    expect(inserted.revision, before.revision + 1);
+    final updated = await _externalChange(fixture.store, {
+      'target': {
+        'done': true,
+        'completedAt': fixture.today.toUtc().toIso8601String(),
+      },
+    });
+
+    await _press(tester, 'Retry save');
+    expect(_editor, findsNothing);
+    final replayed = await fixture.store.read();
+    expect(replayed.revision, updated.revision);
+    expect(replayed.snapshot.workspaceJson, updated.snapshot.workspaceJson);
+    final saved = (_document(replayed)['tasks'] as List).singleWhere(
+      (task) => task['title'] == _editedTitle,
+    );
+    expect(saved['parentId'], 'target');
+    expect(saved['notes'], _notes);
+  });
+
   testWidgets('a repeating task draft survives an unrelated save and retry', (
     tester,
   ) async {
@@ -256,7 +357,11 @@ void main() {
 Future<
   ({WorkspaceStore store, _ControlledPreferences preferences, DateTime today})
 >
-_open(WidgetTester tester, {bool repeating = false}) async {
+_open(
+  WidgetTester tester, {
+  bool repeating = false,
+  bool addSubtask = false,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1440, 900);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -316,7 +421,7 @@ _open(WidgetTester tester, {bool repeating = false}) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text(_title).hitTestable());
   await tester.pumpAndSettle();
-  await _press(tester, 'Edit');
+  await _press(tester, addSubtask ? 'Add subtask' : 'Edit');
   if (repeating) await _press(tester, 'This occurrence');
   expect(_editor, findsOneWidget);
   return (store: store, preferences: preferences, today: today);
@@ -374,6 +479,7 @@ final class _ControlledPreferences extends InMemorySharedPreferencesAsync {
   _ControlledPreferences() : super.empty();
 
   bool rejectWrite = false;
+  bool rejectAcknowledgement = false;
   Completer<void>? blockWrite;
 
   @override
@@ -390,6 +496,11 @@ final class _ControlledPreferences extends InMemorySharedPreferencesAsync {
       if (rejectWrite) {
         rejectWrite = false;
         throw StateError('Synthetic workspace write failure');
+      }
+      if (rejectAcknowledgement) {
+        rejectAcknowledgement = false;
+        await super.setString(key, value, options);
+        throw StateError('Synthetic lost workspace acknowledgement');
       }
     }
     return super.setString(key, value, options);

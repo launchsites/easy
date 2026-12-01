@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -37,9 +38,7 @@ class RecordEditor extends StatefulWidget {
        assert(
          notePersistence == null || (kind == RecordKind.note && note != null),
        ),
-       assert(
-         saveTaskEdit == null || (kind == RecordKind.task && task != null),
-       ),
+       assert(saveTaskEdit == null || kind == RecordKind.task),
        assert(
          saveCalendarEdit == null ||
              (kind == RecordKind.event && event != null),
@@ -140,7 +139,11 @@ class _RecordEditorState extends State<RecordEditor> {
       text: (task?.minimumChunkMinutes ?? defaultTaskChunkMinutes).toString(),
     );
     _taskNotes = TextEditingController(text: task?.notes);
-    _taskId = task?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
+    _taskId =
+        task?.id ??
+        (widget.saveTaskEdit == null
+            ? DateTime.now().microsecondsSinceEpoch.toString()
+            : _newTaskId());
     _taskParentId = task == null ? widget.initialTaskParentId : task.parentId;
     _priority = task?.priority;
     _earliestStart = task?.earliestStart?.toLocal();
@@ -196,6 +199,15 @@ class _RecordEditorState extends State<RecordEditor> {
     _endTime = _allDay
         ? const TimeOfDay(hour: 10, minute: 0)
         : TimeOfDay.fromDateTime(end);
+  }
+
+  String _newTaskId() {
+    final random = Random.secure();
+    final suffix = List.generate(
+      12,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    return 'task-$suffix';
   }
 
   @override
