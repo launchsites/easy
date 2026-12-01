@@ -24,7 +24,8 @@ extension _WorkspaceWorkoutCapture on _WorkspaceState {
       icon: Icons.graphic_eq_rounded,
       heroTag: null,
       onTap: () => capture(null),
-      onHeldRecord: !kIsWeb && _allows(EasyFeature.captureMedia)
+      onHeldRecord:
+          platformVoiceRecordingAvailable && _allows(EasyFeature.captureMedia)
           ? capture
           : null,
     );
