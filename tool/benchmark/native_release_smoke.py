@@ -283,9 +283,9 @@ def run(args, stage, report):
 
         click_at(screen, 76, PAGES[3][1])
         screen.send("key", "ctrl+k")
-        check("desktop-search", "Search workspace", "615x145+333+189")
+        check("desktop-search", "Search workspace", "656x70+312+118")
         screen.send("type", "--delay", 2, "saffron")
-        check("desktop-search-result", TASK, "615x430+332+189")
+        check("desktop-search-result", TASK, "656x430+312+118")
         screen.send("key", "Escape")
 
         resize(screen, PHONE)
