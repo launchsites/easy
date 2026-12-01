@@ -451,6 +451,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                     ),
                   TextField(
                     controller: _controller,
+                    autofillHints: null,
                     enabled: !_working,
                     minLines: 2,
                     maxLines: 6,
