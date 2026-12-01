@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy/focus/focus_mode.dart';
 import 'package:easy/focus/focus_modes_page.dart';
 import 'package:easy/ui_theme.dart';
@@ -12,6 +14,46 @@ const _categories = {
 };
 
 void main() {
+  testWidgets(
+    'keeps the same new mode draft during a rejected save and retry',
+    (tester) async {
+      final gate = Completer<FocusModeSaveResult>();
+      final drafts = <FocusMode>[];
+      await _show(
+        tester,
+        const [],
+        (_) {},
+        onSave: (original, draft) async {
+          expect(original, isNull);
+          drafts.add(draft!);
+          if (drafts.length == 1) return gate.future;
+          return FocusModeSaveResult.saved([draft]);
+        },
+      );
+      await _tap(tester, find.text('New mode'));
+      await tester.enterText(find.byType(TextFormField), 'Studio view');
+      await _tap(tester, find.byTooltip('Red'));
+      await tester.tap(find.text('Save mode'));
+      await tester.pump();
+      expect(find.text('Saving…'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pump();
+      expect(find.text('New focus mode'), findsOneWidget);
+
+      const warning =
+          'The mode could not be saved. Your changes are still here.';
+      gate.complete(const FocusModeSaveResult.failed(warning));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(warning), findsOneWidget);
+      expect(find.text('Studio view'), findsOneWidget);
+      await _tap(tester, find.text('Retry save'));
+      expect(find.text('Focus modes'), findsOneWidget);
+      expect(find.text('Studio view'), findsOneWidget);
+      expect(drafts[0].toJson(), drafts[1].toJson());
+      expect(drafts[1].color, 0xffb24f43);
+    },
+  );
+
   testWidgets('creates a mode with independent display and capture choices', (
     tester,
   ) async {
@@ -113,11 +155,13 @@ Future<void> _show(
   ValueChanged<List<FocusMode>> onChanged, {
   Size size = const Size(390, 844),
   double textScale = 1,
+  SaveFocusMode? onSave,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
+  var current = List<FocusMode>.unmodifiable(modes);
   await tester.pumpWidget(
     MaterialApp(
       theme: easyTheme(),
@@ -131,7 +175,17 @@ Future<void> _show(
       home: FocusModesPage(
         modes: modes,
         categories: _categories,
-        onChanged: onChanged,
+        onSave:
+            onSave ??
+            (original, replacement) async {
+              current = List<FocusMode>.unmodifiable([
+                for (final mode in current)
+                  if (mode.id != original?.id) mode else ?replacement,
+                if (original == null) ?replacement,
+              ]);
+              onChanged(current);
+              return FocusModeSaveResult.saved(current);
+            },
       ),
     ),
   );

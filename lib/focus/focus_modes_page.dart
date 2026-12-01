@@ -1,19 +1,35 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../ui_theme.dart';
 import 'focus_mode.dart';
 
+typedef SaveFocusMode = Future<FocusModeSaveResult> Function(
+  FocusMode? original,
+  FocusMode? replacement,
+);
+
+class FocusModeSaveResult {
+  const FocusModeSaveResult.saved(List<FocusMode> this.modes) : problem = null;
+
+  const FocusModeSaveResult.failed(String this.problem, {this.modes});
+
+  final List<FocusMode>? modes;
+  final String? problem;
+}
+
 class FocusModesPage extends StatefulWidget {
   const FocusModesPage({
     required this.modes,
     required this.categories,
-    required this.onChanged,
+    required this.onSave,
     super.key,
   });
 
   final List<FocusMode> modes;
   final Map<String, String> categories;
-  final ValueChanged<List<FocusMode>> onChanged;
+  final SaveFocusMode onSave;
 
   @override
   State<FocusModesPage> createState() => _FocusModesPageState();
@@ -31,27 +47,21 @@ class _FocusModesPageState extends State<FocusModesPage> {
   }
 
   Future<void> _edit([FocusMode? mode]) async {
-    final change = await Navigator.of(context).push<_ModeChange>(
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => _ModeEditor(
           mode: mode,
           categories: Map.unmodifiable(widget.categories),
+          save: (replacement) async {
+            final result = await widget.onSave(mode, replacement);
+            if (result.modes case final modes? when mounted) {
+              setState(() => _modes = List.unmodifiable(modes));
+            }
+            return result.problem;
+          },
         ),
       ),
     );
-    if (!mounted || change == null) return;
-
-    final current = _modes.indexWhere((item) => item.id == change.id);
-    if (mode != null && current < 0) return;
-
-    final updated = _modes.toList();
-    if (current >= 0) updated.removeAt(current);
-    if (change.replacement case final replacement?) {
-      updated.insert(current >= 0 ? current : updated.length, replacement);
-    }
-    final snapshot = List<FocusMode>.unmodifiable(updated);
-    setState(() => _modes = snapshot);
-    widget.onChanged(snapshot);
   }
 
   @override
@@ -133,7 +143,14 @@ class _FocusModesPageState extends State<FocusModesPage> {
   }
 }
 
-typedef _ModeChange = ({String id, FocusMode? replacement});
+String _newModeId() {
+  final random = Random.secure();
+  final suffix = List.generate(
+    12,
+    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+  return 'mode-$suffix';
+}
 
 const _focusColors = <int, String>{
   0xff426651: 'Moss',
@@ -147,10 +164,15 @@ const _focusColors = <int, String>{
 };
 
 class _ModeEditor extends StatefulWidget {
-  const _ModeEditor({required this.mode, required this.categories});
+  const _ModeEditor({
+    required this.mode,
+    required this.categories,
+    required this.save,
+  });
 
   final FocusMode? mode;
   final Map<String, String> categories;
+  final Future<String?> Function(FocusMode? replacement) save;
 
   @override
   State<_ModeEditor> createState() => _ModeEditorState();
@@ -159,6 +181,7 @@ class _ModeEditor extends StatefulWidget {
 class _ModeEditorState extends State<_ModeEditor> {
   final _form = GlobalKey<FormState>();
   final _nameField = GlobalKey();
+  late final _id = widget.mode?.id ?? _newModeId();
   late String _name = widget.mode?.name ?? '';
   late int _color = widget.mode?.color ?? accent.toARGB32();
   late bool _showAllCategories = widget.mode?.categories == null;
@@ -168,29 +191,30 @@ class _ModeEditorState extends State<_ModeEditor> {
   };
   late String? _preferredCategory = widget.mode?.preferredCategory;
   bool _dirty = false;
+  bool _saving = false;
+  bool _retrySave = false;
+  String? _problem;
 
   void _markDirty() {
     if (!_dirty) setState(() => _dirty = true);
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!_form.currentState!.validate()) {
       if (_nameField.currentContext case final field?) {
         Scrollable.ensureVisible(field);
       }
       return;
     }
-    final id =
-        widget.mode?.id ?? 'mode-${DateTime.now().microsecondsSinceEpoch}';
     final replacement = FocusMode(
-      id: id,
+      id: _id,
       name: _name.trim(),
       color: _color,
       categories: _showAllCategories ? null : _categories,
       sections: _sections,
       preferredCategory: _preferredCategory,
     );
-    Navigator.pop<_ModeChange>(context, (id: id, replacement: replacement));
+    await _submit(replacement);
   }
 
   Future<void> _delete() async {
@@ -201,9 +225,43 @@ class _ModeEditorState extends State<_ModeEditor> {
       action: 'Delete mode',
       destructive: true,
     );
-    if (confirmed && mounted) {
-      Navigator.pop<_ModeChange>(context, (id: mode.id, replacement: null));
+    if (confirmed && mounted) await _submit(null);
+  }
+
+  Future<void> _submit(FocusMode? replacement) async {
+    if (_saving) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _problem = null;
+    });
+    final String? problem;
+    try {
+      problem = await widget.save(replacement);
+    } on Object {
+      if (!mounted) return;
+      _showProblem(
+        replacement == null
+            ? 'The mode could not be deleted. Try again.'
+            : 'The mode could not be saved. Your changes are still here.',
+        retrySave: replacement != null,
+      );
+      return;
     }
+    if (!mounted) return;
+    if (problem == null) {
+      Navigator.of(context).pop();
+    } else {
+      _showProblem(problem, retrySave: replacement != null);
+    }
+  }
+
+  void _showProblem(String problem, {required bool retrySave}) {
+    setState(() {
+      _saving = false;
+      _problem = problem;
+      _retrySave = retrySave;
+    });
   }
 
   Future<bool> _confirm({
@@ -248,10 +306,11 @@ class _ModeEditorState extends State<_ModeEditor> {
       })
         if (!widget.categories.containsKey(category)) category: category,
     };
-    return PopScope<_ModeChange>(
-      canPop: !_dirty,
+    return PopScope<void>(
+      canPop: !_dirty && !_saving,
       onPopInvokedWithResult: (didPop, _) async {
         if (!didPop &&
+            !_saving &&
             _dirty &&
             await _confirm(title: 'Discard changes?', action: 'Discard') &&
             context.mounted) {
@@ -260,7 +319,14 @@ class _ModeEditorState extends State<_ModeEditor> {
       },
       child: _ModePage(
         title: widget.mode == null ? 'New focus mode' : 'Edit focus mode',
-        action: FilledButton(onPressed: _save, child: const Text('Save mode')),
+        busy: _saving,
+        status: _problem,
+        action: FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(
+            _saving ? 'Saving…' : (_retrySave ? 'Retry save' : 'Save mode'),
+          ),
+        ),
         builder: (context, padding) => Form(
           key: _form,
           child: SingleChildScrollView(
@@ -516,11 +582,15 @@ class _ModePage extends StatelessWidget {
     required this.title,
     required this.action,
     required this.builder,
+    this.busy = false,
+    this.status,
   });
 
   final String title;
   final Widget action;
   final Widget Function(BuildContext, EdgeInsetsGeometry) builder;
+  final bool busy;
+  final String? status;
 
   @override
   Widget build(BuildContext context) {
@@ -548,12 +618,36 @@ class _ModePage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: builder(
-                    context,
-                    EdgeInsetsDirectional.fromSTEB(inset, 14, inset, 26),
+                  child: Focus(
+                    canRequestFocus: false,
+                    descendantsAreFocusable: !busy,
+                    child: AbsorbPointer(
+                      absorbing: busy,
+                      child: builder(
+                        context,
+                        EdgeInsetsDirectional.fromSTEB(inset, 14, inset, 26),
+                      ),
+                    ),
                   ),
                 ),
                 const Divider(),
+                if (status case final message?)
+                  Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(inset, 6, inset, 0),
+                    child: Semantics(
+                      container: true,
+                      liveRegion: true,
+                      label: message,
+                      child: ExcludeSemantics(
+                        child: Text(
+                          message,
+                          style: contentMetadataStyle.copyWith(
+                            color: colors.error,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Padding(
                   padding: EdgeInsetsDirectional.fromSTEB(inset, 8, inset, 12),
                   child: Align(

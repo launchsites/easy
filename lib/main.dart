@@ -150,6 +150,7 @@ part 'workspace_note_trash.dart';
 part 'workspace_record_deletion.dart';
 part 'workspace_repeating_tasks.dart';
 part 'workspace_category_views.dart';
+part 'workspace_focus_modes.dart';
 part 'workspace_search.dart';
 part 'workspace_task_actions.dart';
 part 'workspace_reminders.dart';
@@ -981,31 +982,6 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       ? events
       : events.where((event) => !_eventSeriesIds.contains(event.id));
 
-  void _changeFocusModes(List<FocusMode> modes) {
-    _modes = modes;
-    if (_focus == null) _space = null;
-    var updated = _data.withSection(_focusProfilesKey, [
-      for (final mode in modes) mode.toJson(),
-    ]);
-    if (_calendarPreferences case final current?) {
-      final defaults = _defaultCalendarPreferences();
-      final next = CalendarSourcePreferences(
-        allCalendars: current.allCalendars,
-        defaultWriteCalendar: current.defaultWriteCalendar,
-        memberships: CalendarModeMemberships({
-          for (final mode in modes)
-            mode.id:
-                current.memberships.byMode[mode.id] ??
-                defaults.calendarsFor(mode.id),
-        }),
-      );
-      _calendarPreferences = next;
-      updated = updated.withSection(_calendarPreferencesKey, next.toJson());
-    }
-    _update(updated);
-    _refreshCalendarViews();
-  }
-
   void _changeCalendarPreferences(CalendarSourcePreferences preferences) {
     _calendarPreferences = preferences;
     _update(_data.withSection(_calendarPreferencesKey, preferences.toJson()));
@@ -1590,7 +1566,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       builder: (context) => FocusModesPage(
         modes: _modes,
         categories: _categories(),
-        onChanged: _changeFocusModes,
+        onSave: _saveFocusMode,
       ),
     ),
   );
