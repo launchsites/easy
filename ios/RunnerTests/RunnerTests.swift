@@ -124,6 +124,9 @@ final class EventKitSimulatorReadTests: XCTestCase {
     XCTAssertFalse(both.contains { ($0["title"] as? String)?.contains("at start") == true
       || ($0["title"] as? String)?.contains("at end") == true })
 
+    let timed = try XCTUnwrap(firstRows.first { $0["title"] as? String == label + " timed" })
+    XCTAssertEqual(timed["recurring"] as? Bool, false)
+    XCTAssertNil(timed["recurrenceId"])
     let allDay = try XCTUnwrap(firstRows.first { $0["title"] as? String == label + " all-day" })
     XCTAssertEqual(allDay["allDay"] as? Bool, true)
     XCTAssertEqual(allDay["startDate"] as? String, "2026-12-02")
@@ -245,6 +248,10 @@ final class EventKitSimulatorReadTests: XCTestCase {
     let diagnosticText = try JSONSerialization.data(withJSONObject: diagnostics, options: [.sortedKeys])
     print("EASY_EVENTKIT_CREATED_DIAGNOSTICS \(String(decoding: diagnosticText, as: UTF8.self))")
     try report(["writeDiagnostics": diagnostics, "stage": "principal reviewed create returned"])
+    XCTAssertEqual(diagnostics["bridgeMatches"] as? Int, 1)
+    XCTAssertEqual(diagnostics["bridgeEventIdMatches"] as? Bool, true)
+    XCTAssertEqual(diagnostics["bridgeMarkedRecurring"] as? Bool, false)
+    XCTAssertEqual(diagnostics["bridgeHasRecurrenceId"] as? Bool, false)
     let copyEvents = try readFixture(store, ids, from: from, to: to)
     XCTAssertEqual(copyEvents.count, original.count + 1)
     let copy = try XCTUnwrap(copyEvents.first { $0.event == eventID })
