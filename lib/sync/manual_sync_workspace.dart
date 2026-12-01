@@ -60,47 +60,47 @@ final class ManualSyncWorkspace {
     required String? databasePath,
     required bool initialize,
   }) async {
-    final savedIdentity = await credentials.loadIdentity();
-    if (savedIdentity == null && !initialize) {
+    var identity = await credentials.loadIdentity();
+    if (identity == null && !initialize) {
       throw const SyncVaultException(
         'This workspace needs its existing device key.',
       );
     }
-    final identity = savedIdentity ?? await credentials.createIdentity();
+    SyncJournalKey? key;
     try {
-      final existingKey = await credentials.loadJournalKey(workspaceId);
-      if (existingKey == null && !initialize) {
+      key = await credentials.loadJournalKey(workspaceId);
+      if (identity == null && key != null) {
+        throw const SyncVaultException(
+          'This workspace needs its existing device key.',
+        );
+      }
+      if (key == null && !initialize) {
         throw const SyncVaultException(
           'This workspace needs its existing journal key.',
         );
       }
-      final key =
-          existingKey ?? await credentials.createJournalKey(workspaceId);
-      try {
-        final journal = await openSyncJournal(
-          workspaceId: workspaceId,
-          localDevicePublicKey: identity.publicKey,
-          journalKey: key,
-          databasePath: databasePath,
-          createIfMissing: initialize,
-        );
-        if (journal == null) {
-          throw const SyncJournalException(
-            'Manual sync needs a native workspace.',
-          );
-        }
-        return ManualSyncWorkspace._(
-          workspaceId,
-          identity,
-          credentials,
-          journal,
-        );
-      } finally {
-        key.destroy();
+      // A saved key can belong to an installation that already wrote changes,
+      // even if its setup marker was lost. Recreating the ledger would reuse
+      // this device's author counters.
+      final createJournal = initialize && key == null;
+      identity ??= await credentials.createIdentity();
+      key ??= await credentials.createJournalKey(workspaceId);
+      final journal = await openSyncJournal(
+        workspaceId: workspaceId,
+        localDevicePublicKey: identity.publicKey,
+        journalKey: key,
+        databasePath: databasePath,
+        createIfMissing: createJournal,
+      );
+      if (journal == null) {
+        throw const SyncJournalException('Manual sync needs a local journal.');
       }
+      return ManualSyncWorkspace._(workspaceId, identity, credentials, journal);
     } catch (_) {
-      identity.destroy();
+      identity?.destroy();
       rethrow;
+    } finally {
+      key?.destroy();
     }
   }
 

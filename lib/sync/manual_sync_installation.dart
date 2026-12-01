@@ -44,13 +44,17 @@ final class ManualSyncInstallation {
     final saved = await _read();
     if (saved == null || !saved.initialized) return null;
     final credentials = await _openCredentials(forSetup: false);
-    if (!saved.legacyPreference) return _openSaved(saved, credentials);
+    if (!saved.legacyPreference) return _openExisting(saved.id, credentials);
     return lockSyncInstallation(_databasePath, () async {
       final current = await _read();
       if (current == null || current.id != saved.id || !current.initialized) {
         throw const SyncVaultException('The sync configuration changed.');
       }
-      return _openSaved(current, credentials);
+      return _openExisting(
+        current.id,
+        credentials,
+        publishMarker: current.legacyPreference,
+      );
     });
   });
 
@@ -73,9 +77,20 @@ final class ManualSyncInstallation {
           _checkJoinWorkspace(saved?.id, joinWorkspace);
           final id = saved?.id ?? joinWorkspace ?? SyncWorkspaceId.generate();
           if (saved != null && saved.initialized) {
-            return _openSaved(saved, credentials);
+            return _openExisting(
+              saved.id,
+              credentials,
+              publishMarker: saved.legacyPreference,
+            );
           }
           if (saved == null) {
+            // The vault can outlive a missing marker. Reopen the authenticated
+            // journal before publishing a recovered configuration.
+            final existing = await credentials.loadJournalKey(id);
+            if (existing != null) {
+              existing.destroy();
+              return _openExisting(id, credentials, publishMarker: true);
+            }
             // Persist vault contents before the pending marker. A restarted
             // passphrase setup requires this existing file when it resumes.
             final identity =
@@ -99,17 +114,18 @@ final class ManualSyncInstallation {
         });
       });
 
-  Future<ManualSyncWorkspace> _openSaved(
-    _SavedSyncInstallation saved,
-    SyncDeviceCredentials credentials,
-  ) async {
+  Future<ManualSyncWorkspace> _openExisting(
+    SyncWorkspaceId id,
+    SyncDeviceCredentials credentials, {
+    bool publishMarker = false,
+  }) async {
     final workspace = await ManualSyncWorkspace.open(
       credentials: credentials,
-      workspaceId: saved.id,
+      workspaceId: id,
       databasePath: _databasePath,
     );
     try {
-      if (saved.legacyPreference) await _write(saved.id, initialized: true);
+      if (publishMarker) await _write(id, initialized: true);
       return _session = workspace;
     } catch (_) {
       await workspace.close();

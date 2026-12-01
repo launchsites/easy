@@ -311,4 +311,57 @@ void main() {
       );
     },
   );
+
+  test('browser setup cannot recreate a lost journal under the old key', () async {
+    final profile = _profile();
+    final initial = installation(profile);
+    final sync = await initial.enable(null);
+    await sync.writeLocalChange(
+      record: _note,
+      kind: SyncChangeKind.patch,
+      fields: {'body': 'Previously signed browser note'},
+    );
+    final id = sync.workspaceId;
+    final head = 'journal/${id.value}/head';
+    final entry = 'journal/${id.value}/entry/1';
+    await initial.close();
+
+    final records = await openIndexedDbRecords(browserSyncDatabase(profile));
+    addTearDown(records.close);
+    final prior = (await records.transact<Uint8List?>((transaction) {
+      transaction.getBytes('credentials', transaction.finish);
+    }))!;
+    // Simulate a partial origin restore where only the encrypted vault remains.
+    await records.transact<void>((transaction) {
+      transaction.delete('installation');
+      transaction.delete(head);
+      transaction.delete(entry);
+      transaction.finish(null);
+    }, write: true);
+    final recovery = installation(profile);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      await expectLater(
+        recovery.enable(id),
+        throwsA(isA<SyncJournalException>()),
+      );
+      expect(
+        await records.transact<String?>((transaction) {
+          transaction.get('installation', transaction.finish);
+        }),
+        isNull,
+      );
+      expect(
+        await records.transact<Uint8List?>((transaction) {
+          transaction.getBytes(head, transaction.finish);
+        }),
+        isNull,
+      );
+      expect(
+        await records.transact<Uint8List?>((transaction) {
+          transaction.getBytes('credentials', transaction.finish);
+        }),
+        prior,
+      );
+    }
+  });
 }

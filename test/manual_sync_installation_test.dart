@@ -180,6 +180,79 @@ void main() {
     await reopened.close();
   });
 
+  test('a lost marker only recovers the original journal', () async {
+    final id = SyncWorkspaceId.generate();
+    const note = (kind: SyncRecordKind.note, id: 'earlier-note');
+    final first = installation();
+    final created = await first.enable(id);
+    final device = created.device.fingerprint;
+    final committed = await created.writeLocalChange(
+      record: note,
+      kind: SyncChangeKind.patch,
+      fields: {'title': 'Already signed'},
+    );
+    await first.close();
+    final savedCredentials = Map.of(vault.values);
+
+    await marker().delete();
+    final recovered = installation();
+    final session = await recovered.enable(id);
+    expect(session.device.fingerprint, device);
+    expect((await session.status()).revision, committed.revision);
+    expect(
+      (await session.readRecord(note))?.fields['title']?.single.value,
+      'Already signed',
+    );
+    expect(jsonDecode(await marker().readAsString()), [1, id.value, true]);
+    await recovered.close();
+
+    final journal = File('${temp.path}/journal.sqlite3');
+    await marker().delete();
+    await journal.delete();
+    final damaged = installation();
+    for (var attempt = 0; attempt < 2; attempt++) {
+      await expectLater(
+        damaged.enable(id),
+        throwsA(isA<SyncJournalException>()),
+      );
+      expect(await marker().exists(), isFalse);
+      expect(await journal.exists(), isFalse);
+      expect(vault.values, savedCredentials);
+    }
+    await damaged.close();
+
+    final pendingMarker = jsonEncode([1, id.value, false]);
+    await marker().writeAsString(pendingMarker);
+    final pending = installation();
+    await expectLater(
+      pending.enable(null),
+      throwsA(isA<SyncJournalException>()),
+    );
+    expect(await journal.exists(), isFalse);
+    expect(await marker().readAsString(), pendingMarker);
+    expect(vault.values, savedCredentials);
+    await pending.close();
+  });
+
+  test('an existing journal key cannot authorize a replacement seed', () async {
+    final id = SyncWorkspaceId.generate();
+    final first = installation();
+    await first.enable(id);
+    await first.close();
+    vault.values.remove('easy.sync.v1.device');
+    final remaining = Map.of(vault.values);
+
+    await expectLater(
+      ManualSyncWorkspace.create(
+        credentials: SyncDeviceCredentials(vault),
+        workspaceId: id,
+        databasePath: '${temp.path}/journal.sqlite3',
+      ),
+      throwsA(isA<SyncVaultException>()),
+    );
+    expect(vault.values, remaining);
+  });
+
   test(
     'a malformed native marker stays closed even with a valid legacy value',
     () async {
