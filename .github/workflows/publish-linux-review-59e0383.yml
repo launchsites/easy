@@ -1,0 +1,49 @@
+name: Publish verified Linux review archive
+on:
+  push:
+    branches: [ops/publish-linux-review-59e0383]
+    paths: [.github/workflows/publish-linux-review-59e0383.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_ID: '464310349'
+      RELEASE_TAG: linux-review-59e0383
+      SOURCE_REVISION: 59e038339043608fdc41a5140f02852bfbb7e08a
+      ARCHIVE_SHA: 9bb4c7fffefe00e79e0508630bfa26d83d28b1b2594b01d4360a1d8bd1566556
+    steps:
+      - name: Verify the source artifact and the draft release
+        run: |
+          test "$GITHUB_REPOSITORY" = launchsites/easy
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" |
+            jq -e --arg tag "$RELEASE_TAG" --arg sha "$SOURCE_REVISION" \
+              '.draft and .prerelease and .tag_name == $tag and .target_commitish == $sha and (.assets | length) == 0'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46579124460" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" '
+              .head_repository.full_name == $repo and .status == "completed" and
+              .path == ".github/workflows/proof-final-linux-package.yml" and .conclusion == "success"'
+          gh run download 46578763977 --repo "$GITHUB_REPOSITORY" --name easy-linux-x64 --dir "$RUNNER_TEMP/easy-linux"
+          cd "$RUNNER_TEMP/easy-linux"
+          printf '%s  %s\n' "$ARCHIVE_SHA" easy-linux-x64.tar.gz | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          tar -xOzf easy-linux-x64.tar.gz easy/BUILD.txt | grep -Fx "Source: https://github.com/$GITHUB_REPOSITORY/tree/$SOURCE_REVISION"
+      - name: Upload and publish the public Linux review build
+        run: |
+          cd "$RUNNER_TEMP/easy-linux"
+          gh release upload "$RELEASE_TAG" easy-linux-x64.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" |
+            jq -e --arg digest "sha256:$ARCHIVE_SHA" \
+              'any(.assets[]; .name == "easy-linux-x64.tar.gz" and .state == "uploaded" and .digest == $digest) and any(.assets[]; .name == "SHA256SUMS" and .state == "uploaded")'
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+      - name: Download the public archive without credentials
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 --max-time 90 \
+            --output public-easy-linux.tar.gz \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/easy-linux-x64.tar.gz"
+          printf '%s  %s\n' "$ARCHIVE_SHA" public-easy-linux.tar.gz | sha256sum -c -
