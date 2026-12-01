@@ -83,14 +83,17 @@ class GymWorkoutOverview extends StatelessWidget {
     final name = workoutName?.trim() ?? '';
     final date = scheduleLabel?.trim() ?? '';
     final preview = exercises.take(5).toList();
-    final compact = MediaQuery.sizeOf(context).width < 360;
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.width < 360;
+    final shortMobile = size.width < 720 && size.height < 400;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(
+            Flexible(
+              fit: shortMobile ? FlexFit.loose : FlexFit.tight,
               child: Semantics(
                 container: true,
                 header: true,
@@ -104,6 +107,7 @@ class GymWorkoutOverview extends StatelessWidget {
                 ),
               ),
             ),
+            if (shortMobile) const SizedBox(width: 12),
             TextButton.icon(
               focusNode: plansFocusNode,
               onPressed: onPlans,

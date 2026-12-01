@@ -1,4 +1,5 @@
 import 'package:easy/main.dart';
+import 'package:easy/quick_capture.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/ui_theme.dart';
 import 'package:easy/workout_plan.dart';
@@ -303,6 +304,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('short mobile Gym keeps Plans clear of both floating controls', (
+    tester,
+  ) async {
+    await _openWorkspace(tester, const Size(568, 320));
+    await _tap(tester, 'Mode');
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Gym'));
+    await tester.pumpAndSettle();
+
+    final plans = find.widgetWithText(TextButton, 'Plans');
+    final capture = find.byTooltip('Add item');
+    final navigation = find.byTooltip('Navigate');
+    final bounds = tester.getRect(plans);
+    expect(bounds.right, lessThan(tester.getRect(capture).left));
+    expect(bounds.left, greaterThan(tester.getRect(navigation).right));
+
+    await tester.tapAt(bounds.center);
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutPlansPage), findsOneWidget);
+    expect(find.byType(QuickCapture), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(capture);
+    await tester.pumpAndSettle();
+    expect(find.byType(QuickCapture), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(navigation);
+    await tester.pumpAndSettle();
+    expect(find.text('Calendar').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final size in [const Size(1440, 900), const Size(750, 650)]) {
     testWidgets(
       'desktop plan keyboard navigation restores its origin at $size',
@@ -401,6 +435,16 @@ Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
 }
 
 Future<void> _openDesktopGym(WidgetTester tester, Size size) async {
+  await _openWorkspace(tester, size);
+  await tester.tap(
+    find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == 'Gym',
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openWorkspace(WidgetTester tester, Size size) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -411,12 +455,6 @@ Future<void> _openDesktopGym(WidgetTester tester, Size size) async {
   addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
   await tester.pumpWidget(
     const EasyApp(openStore: openPreferenceWorkspaceStore),
-  );
-  await tester.pumpAndSettle();
-  await tester.tap(
-    find.byWidgetPredicate(
-      (widget) => widget is Semantics && widget.properties.label == 'Gym',
-    ),
   );
   await tester.pumpAndSettle();
 }
