@@ -85,12 +85,15 @@ void main() {
           'Call from 14:00 to 15:00 on Thu GMT',
           'Call 14:00–15:00 @Europe/London',
           'Call at 2pm in America/Argentina/Buenos_Aires',
+          'Today 18:30 call @America/New_York',
+          '2026-10-25 01:30 call @UTC /Work',
           'Call 2026-11-24T14:00:00Z',
         ]) {
           final event = parseEventCapture(text, date: monday);
           expect(event.error, isNotNull, reason: text);
           expect(event.start, isNull, reason: text);
           expect(event.end, isNull, reason: text);
+          expect(event.location, isNull, reason: text);
         }
 
         final quoted = parseEventCapture(
@@ -237,6 +240,24 @@ void main() {
       expect(event.end, DateTime(2026, 11, 22, 19));
     });
 
+    test('keeps the title between two explicitly formatted times', () {
+      final titleBetween = parseEventCapture(
+        '6pm Design review 7pm',
+        date: monday,
+      );
+      expect(titleBetween.title, 'Design review');
+      expect(titleBetween.start, DateTime(2026, 11, 23, 18));
+      expect(titleBetween.end, DateTime(2026, 11, 23, 19));
+
+      final overnight = parseEventCapture(
+        'Late shift 23:30 packing 01:15',
+        date: monday,
+      );
+      expect(overnight.title, 'Late shift packing');
+      expect(overnight.start, DateTime(2026, 11, 23, 23, 30));
+      expect(overnight.end, DateTime(2026, 11, 24, 1, 15));
+    });
+
     test('requests a missing end and preserves uncertain title numbers', () {
       final timeOnly = parseEventCapture('Room 7 at 10am', date: monday);
       expect(timeOnly.title, 'Room 7');
@@ -263,6 +284,15 @@ void main() {
       expect(dateOnly.date, DateTime(2026, 11, 24));
       expect(dateOnly.start, isNull);
       expect(dateOnly.end, isNull);
+
+      final datedAllDay = parseEventCapture(
+        '2026-03-29 all day Holiday',
+        date: monday,
+      );
+      expect(datedAllDay.title, 'Holiday');
+      expect(datedAllDay.date, DateTime(2026, 3, 29));
+      expect(datedAllDay.allDay, isTrue);
+      expect(datedAllDay.start, isNull);
 
       final day = parseEventCapture(
         'Holiday all day next Monday',

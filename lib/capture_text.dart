@@ -443,6 +443,11 @@ const _zoneId =
 const _commonZones =
     r'(?:UTC|GMT|BST|CET|CEST|EET|EEST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|AKST|AKDT|HST|IST|JST|KST|AEST|AEDT|ACST|ACDT|AWST|NZST|NZDT)';
 final _zoneLike = RegExp('^(?:$_zoneId|$_commonZones)\$', caseSensitive: false);
+final _explicitZoneSuffix = RegExp(
+  '(?:^|\\s)@[ \\t]*(?:$_zoneId|$_commonZones)'
+  '(?:[ \\t]+/[^\\n]+)?[ \\t]*[,.!?]?\$',
+  caseSensitive: false,
+);
 
 ({String text, String? value}) _takeLocation(String text) {
   final location = _locationSuffix.firstMatch(text);
@@ -450,7 +455,9 @@ final _zoneLike = RegExp('^(?:$_zoneId|$_commonZones)\$', caseSensitive: false);
     return (text: text, value: null);
   }
   final value = location[1]!.trim();
-  if (value.isEmpty || _zoneLike.hasMatch(value)) {
+  if (value.isEmpty ||
+      _zoneLike.hasMatch(value) ||
+      _explicitZoneSuffix.matchAsPrefix(text, location.start) != null) {
     return (text: text, value: null);
   }
   return (text: _remove(text, location.start, location.end), value: value);
@@ -505,6 +512,7 @@ final _allDay = RegExp(r'\ball[ -]+day\b', caseSensitive: false);
     final before = text.substring(0, match.start).trim();
     final after = text.substring(match.end).trim();
     if (after.isEmpty ||
+        _parseDate(before, reference) != null ||
         _parseDate(after, reference) != null ||
         (before.isEmpty && _dates.hasMatch(after))) {
       return (text: _remove(text, match.start, match.end), value: true);
@@ -543,7 +551,7 @@ final _approximateClock = RegExp(
 );
 
 bool _isUnresolvedZone(String text) =>
-    [_zoneAfterClock, _zoneAfterDate, _isoDateTime].any(
+    [_zoneAfterClock, _zoneAfterDate, _isoDateTime, _explicitZoneSuffix].any(
       (pattern) =>
           pattern.allMatches(text).any((match) => !_quoted(text, match)),
     );
@@ -745,7 +753,13 @@ bool _qualifiedRange(Match match) {
     final join =
         _schedulePunctuation.hasMatch(between) ||
         ((endFirst || endLast) && _clockJoin.hasMatch(between));
+    final explicitClockPair =
+        first[1] == null &&
+        last[1] == null &&
+        _strongClock(startToken) &&
+        _strongClock(endToken!);
     if (!join &&
+        !explicitClockPair &&
         _parseDate(between.replaceFirst(_clockDateQualifier, ''), reference) ==
             null) {
       return (
