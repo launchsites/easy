@@ -74,7 +74,18 @@ void main() {
     expect(await requests.moveNext().timeout(const Duration(seconds: 5)), true);
     final secondRequest = requests.current;
     final body = await utf8.decoder.bind(secondRequest).join();
-    expect(body, firstBody);
+    final firstWire = _captureFields(firstBody);
+    final secondWire = _captureFields(body);
+    final firstId = firstWire['captureId'];
+    final retryId = secondWire['captureId'];
+    expect(firstId, matches(r'^[A-Za-z0-9_-]{22}$'));
+    expect(retryId, matches(r'^[A-Za-z0-9_-]{22}$'));
+    expect(retryId, isNot(firstId));
+    expect(body, isNot(contains(source.id)));
+    expect(firstBody, isNot(contains(source.id)));
+    expect(secondWire, {...firstWire, 'captureId': retryId});
+    expect(secondWire['sourceRevision'], 0);
+    expect(secondWire['contextRevision'], 0);
     final envelope = jsonDecode(body) as Map;
     expect((envelope['response_format'] as Map)['type'], 'json_schema');
     secondRequest.response
@@ -86,9 +97,9 @@ void main() {
               'message': {
                 'content': jsonEncode({
                   'version': 2,
-                  'captureId': source.id,
-                  'sourceRevision': source.revision,
-                  'contextRevision': source.context.revision,
+                  'captureId': retryId,
+                  'sourceRevision': secondWire['sourceRevision'],
+                  'contextRevision': secondWire['contextRevision'],
                   'suggestions': [
                     {'clause': 0, 'kind': 'category', 'category': 'work'},
                   ],
@@ -102,6 +113,7 @@ void main() {
     final ready = await second.timeout(const Duration(seconds: 5));
     expect(authorizations, 2);
     expect(ready.status, AiRunStatus.ready);
+    expect(ready.value!.input, same(source));
     expect(ready.value!.proposals.single.requiresSelection, true);
     expect(ready.value!.proposals.single.draft.category, 'work');
     expect(runtime.budget.committedMicros, 0);
@@ -273,4 +285,10 @@ void main() {
       expect(requests, 4);
     },
   );
+}
+
+Map<String, dynamic> _captureFields(String body) {
+  final envelope = jsonDecode(body) as Map<String, dynamic>;
+  final user = (envelope['messages'] as List)[1] as Map<String, dynamic>;
+  return jsonDecode(user['content'] as String) as Map<String, dynamic>;
 }

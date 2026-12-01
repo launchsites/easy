@@ -236,6 +236,117 @@ void main() {
         ? 'Run with the disposable browser media TLS fixture.'
         : null,
   );
+
+  test(
+    'Chrome sends temporary capture identity and restores exact local review',
+    () async {
+      AiStoredState? state;
+      final runtime = AiRuntime(
+        read: () async => state,
+        compareAndSwap: (expected, value) async {
+          if ((state?.revision ?? 0) != expected) return null;
+          state = AiStoredState(revision: expected + 1, value: value);
+          return expected + 1;
+        },
+      );
+      addTearDown(runtime.dispose);
+      expect(
+        await runtime.saveSettings(
+          const AiRuntimeSettings(
+            route: AiRoute.api,
+            apiBaseUrl: '$_gateway/v1',
+            apiModel: 'fixture-capture',
+            monthlyCapMicros: 40000000,
+            inputMicrosPerMillion: 1000000,
+            outputMicrosPerMillion: 1000000,
+          ),
+          apiKey: _token,
+        ),
+        AiSettingsSaveStatus.saved,
+      );
+
+      const id = 'stored-capture-fixture-984137';
+      const text = 'Task: Draft the partner update';
+      const revision = 84720131;
+      const contextRevision = 93290493;
+      const privateRecord = 'unapproved-selected-record';
+      final context = CaptureContext(
+        anchor: DateTime(2026, 12, 15),
+        revision: contextRevision,
+        timezone: 'Europe/London',
+        categories: {'work': 'Work', 'private-category': 'Unapproved category'},
+        selectedRecordId: privateRecord,
+        records: const [
+          CaptureRecordRef(
+            id: privateRecord,
+            title: 'Unapproved selected record',
+            kind: CaptureIntentKind.task,
+            revision: 17,
+          ),
+        ],
+      );
+      final input = CaptureInput(
+        id: id,
+        revision: revision,
+        text: text,
+        context: context,
+      );
+      final lookups = <String>[];
+      var localRevision = revision;
+      var approvals = 0;
+      Future<AiRuntimeOutcome<CaptureReview>> review() => runtime.runCapture(
+        input: input,
+        currentRevision: (key) {
+          lookups.add(key);
+          return key == id
+              ? (
+                  sourceRevision: localRevision,
+                  contextRevision: contextRevision,
+                )
+              : null;
+        },
+        authorize: (preview) async {
+          approvals++;
+          expect(preview.endpoint.toString(), '$_gateway/v1/chat/completions');
+          expect(preview.fields['captureId'], matches(r'^[A-Za-z0-9_-]{22}$'));
+          expect(preview.fields['sourceRevision'], 0);
+          expect(preview.fields['contextRevision'], 0);
+          expect(preview.fields['categoryIds'], {'work': 'Work'});
+          expect(preview.fields['timezone'], isNull);
+          return true;
+        },
+      );
+
+      final outcome = await review();
+      expect(outcome.status, AiRunStatus.ready, reason: outcome.message);
+      expect(outcome.source, AiRoute.api);
+      final accepted = outcome.value!;
+      expect(accepted.input, same(input));
+      expect(accepted.isCurrentFor(input), isTrue);
+      expect(accepted.proposals.single.draft.category, 'work');
+      expect(accepted.proposals.single.requiresSelection, isTrue);
+      localRevision++;
+      expect(
+        accepted.isCurrentFor(
+          CaptureInput(
+            id: id,
+            revision: localRevision,
+            text: text,
+            context: context,
+          ),
+        ),
+        isFalse,
+      );
+      expect((await review()).status, AiRunStatus.stale);
+      expect(lookups, isNotEmpty);
+      expect(lookups, everyElement(id));
+      expect(approvals, 1);
+      expect(runtime.budget.chargedMicros, 3);
+    },
+    skip: _gateway.isEmpty
+        ? 'Run with the disposable browser media TLS fixture.'
+        : null,
+  );
 }
 
 AiRuntimeSettings _settings({bool slowVoice = false}) => AiRuntimeSettings(

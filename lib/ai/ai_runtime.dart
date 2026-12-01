@@ -511,14 +511,37 @@ class AiRuntime extends ChangeNotifier {
     required AiAuthorize authorize,
   }) async {
     final manual = interpretCapture(input);
+    final request = CaptureInput(
+      id: _opaqueRequestId(),
+      revision: 0,
+      text: input.text,
+      context: CaptureContext(
+        anchor: input.context.anchor,
+        timezone: input.context.timezone,
+        focusCategory: input.context.focusCategory,
+        categories: input.context.categories,
+        records: input.context.records,
+        selectedRecordId: input.context.selectedRecordId,
+      ),
+    );
+    AiCaptureRevision? live(String id) =>
+        id == request.id &&
+            input.revision >= 0 &&
+            input.context.revision >= 0 &&
+            _current(input, currentRevision)
+        ? (
+            sourceRevision: request.revision,
+            contextRevision: request.context.revision,
+          )
+        : null;
     return _run(
-      source: input,
-      currentRevision: currentRevision,
+      source: request,
+      currentRevision: live,
       authorize: authorize,
       work: AiWorkKind.interactive,
       fallback: () => manual,
       payload: (settings) => aiCapturePayload(
-        input,
+        request,
         includeOptionalMetadata: settings.includeOptionalMetadata,
       ),
       routeBlock: (_) => captureEnrichmentChoices(input).isEmpty
@@ -527,11 +550,15 @@ class AiRuntime extends ChangeNotifier {
       execute: (config, claim, settings, _) => _provider.capture(
         config: config,
         claim: claim,
-        input: input,
-        currentRevision: currentRevision,
+        input: request,
+        currentRevision: live,
         includeOptionalMetadata: settings.includeOptionalMetadata,
       ),
-      convert: (review) => review,
+      convert: (review) => CaptureReview(
+        input: input,
+        proposals: review.proposals,
+        issues: review.issues,
+      ),
     );
   }
 
@@ -629,10 +656,7 @@ class AiRuntime extends ChangeNotifier {
         message: 'This device cannot open saved photos for analysis.',
       );
     }
-    final random = Random.secure();
-    final requestId = base64Url
-        .encode(List.generate(16, (_) => random.nextInt(256)))
-        .replaceAll('=', '');
+    final requestId = _opaqueRequestId();
     return _run(
       source: source,
       currentRevision: currentRevision,
@@ -1298,6 +1322,10 @@ class AiRuntime extends ChangeNotifier {
 const _reservationRecoveryDelay = Duration(minutes: 3);
 const _localEstimateRetryDelay = Duration(minutes: 30);
 final _requestRandom = Random.secure();
+
+String _opaqueRequestId() => base64Url
+    .encode(List<int>.generate(16, (_) => _requestRandom.nextInt(256)))
+    .replaceAll('=', '');
 
 AiEstimateInput _estimateInput(
   AiEstimateInput input,

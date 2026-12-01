@@ -338,7 +338,7 @@ void main() {
             clock: _clock,
           );
           expect(pending.report().reservedMicros, approved!.reserveMicros);
-          return _answer(source, usage: true);
+          return _answer(request, source, usage: true);
         },
       );
       addTearDown(runtime.dispose);
@@ -356,6 +356,10 @@ void main() {
             'https://fixture.example.test/v1/chat/completions',
           );
           expect(preview.fields['version'], 2);
+          expect(preview.fields['captureId'], matches(r'^[A-Za-z0-9_-]{22}$'));
+          expect(preview.fields['captureId'], isNot(source.id));
+          expect(preview.fields['sourceRevision'], 0);
+          expect(preview.fields['contextRevision'], 0);
           expect(
             (preview.fields['clauses'] as List).single['text'],
             source.text,
@@ -369,12 +373,57 @@ void main() {
       );
       expect(outcome.status, AiRunStatus.ready);
       expect(outcome.source, AiRoute.api);
+      expect(outcome.value!.input, same(source));
+      expect(outcome.value!.isCurrentFor(source), isTrue);
       expect(outcome.value!.proposals.single.draft.title, 'Send the brief');
       expect(runtime.budget.chargedMicros, 4);
       expect(runtime.budget.reservedMicros, 0);
       expect(store.state!.value, isNot(contains(_testKey)));
     },
   );
+
+  for (final changeContext in [false, true]) {
+    test(
+      'capture result expires when the saved ${changeContext ? 'workspace' : 'draft'} revision changes',
+      () async {
+        final store = _Store();
+        final source = _capture();
+        var revision = source.revision;
+        var contextRevision = source.context.revision;
+        var approvals = 0;
+        final runtime = store.runtime(
+          send: (request) async {
+            if (changeContext) {
+              contextRevision++;
+            } else {
+              revision++;
+            }
+            return _answer(request, source, usage: true);
+          },
+        );
+        addTearDown(runtime.dispose);
+        expect(
+          await runtime.saveSettings(_paid(), apiKey: _testKey),
+          AiSettingsSaveStatus.saved,
+        );
+        final result = await runtime.runCapture(
+          input: source,
+          currentRevision: (id) => id == source.id
+              ? (sourceRevision: revision, contextRevision: contextRevision)
+              : null,
+          authorize: (_) async {
+            approvals++;
+            return true;
+          },
+        );
+        expect(result.status, AiRunStatus.stale);
+        expect(result.value, isNull);
+        expect(approvals, 1);
+        expect(runtime.budget.chargedMicros, 4);
+        expect(runtime.budget.reservedMicros, 0);
+      },
+    );
+  }
 
   test('decline, small allowance, or missing key skip paid dispatch', () async {
     final store = _Store();
@@ -472,7 +521,7 @@ void main() {
           expect(request.headers.containsKey('authorization'), false);
           expect(request.url.host, '127.0.0.1');
           expect((request as http.Request).body, contains('Europe/London'));
-          return _answer(input);
+          return _answer(request, input);
         },
       );
       addTearDown(runtime.dispose);
@@ -1038,9 +1087,9 @@ void main() {
     var calls = 0;
     final runtime = store.runtime(
       clock: () => DateTime.utc(2026, 11),
-      send: (_) async {
+      send: (request) async {
         calls++;
-        return _answer(source, usage: true, inputTokens: 40000);
+        return _answer(request, source, usage: true, inputTokens: 40000);
       },
     );
     addTearDown(runtime.dispose);
@@ -1465,15 +1514,17 @@ class _FakeClient extends http.BaseClient {
 }
 
 http.StreamedResponse _answer(
+  http.BaseRequest request,
   CaptureInput source, {
   bool usage = false,
   int inputTokens = 2,
 }) {
+  final wire = _userPayload(request);
   final content = jsonEncode({
     'version': 1,
-    'captureId': source.id,
-    'sourceRevision': source.revision,
-    'contextRevision': source.context.revision,
+    'captureId': wire['captureId'],
+    'sourceRevision': wire['sourceRevision'],
+    'contextRevision': wire['contextRevision'],
     'proposals': [
       {
         'kind': 'task',

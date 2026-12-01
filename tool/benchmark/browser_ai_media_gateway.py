@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise browser cloud media over a disposable, local TLS gateway."""
+"""Exercise browser reviews over a disposable, local TLS gateway."""
 
 import argparse
 import base64
@@ -99,8 +99,13 @@ class MediaFixture(BaseHTTPRequestHandler):
             assert b'Private meal name' not in data and b'private-meal-id' not in data
             assert b'Private voice draft title' not in data and b'private-voice-id' not in data
             if self.path == PHOTO:
-                response = check_photo(data)
-                case = 'photo'
+                request = json.loads(data)
+                if request['model'] == 'fixture-capture':
+                    response = check_capture(request, data)
+                    case = 'capture'
+                else:
+                    response = check_photo(request)
+                    case = 'photo'
             else:
                 model = check_voice(self.headers['Content-Type'], data)
                 case = 'voice' if model == 'fixture-speech' else 'voice-cancelled'
@@ -119,8 +124,39 @@ class MediaFixture(BaseHTTPRequestHandler):
             self._reply(b'{}', status=400)
 
 
-def check_photo(data):
-    request = json.loads(data)
+def check_capture(request, data):
+    private = (b'stored-capture-fixture-984137', b'84720131', b'93290493',
+               b'unapproved-selected-record', b'Unapproved selected record',
+               b'private-category', b'Unapproved category', b'Europe/London')
+    assert all(value not in data for value in private)
+    messages = request['messages']
+    assert [message['role'] for message in messages] == ['system', 'user']
+    fields = json.loads(messages[1]['content'])
+    assert re.fullmatch('[A-Za-z0-9_-]{22}', fields['captureId'])
+    assert fields == {
+        'version': 2,
+        'captureId': fields['captureId'],
+        'sourceRevision': 0,
+        'contextRevision': 0,
+        'categoryIds': {'work': 'Work'},
+        'clauses': [{
+            'clause': 0,
+            'text': 'Task: Draft the partner update',
+            'choices': ['category'],
+            'existingKind': 'task',
+        }],
+    }
+    answer = {key: fields[key] for key in (
+        'version', 'captureId', 'sourceRevision', 'contextRevision',
+    )}
+    answer['suggestions'] = [{'clause': 0, 'kind': 'category', 'category': 'work'}]
+    return {
+        'choices': [{'message': {'content': json.dumps(answer)}}],
+        'usage': {'prompt_tokens': 2, 'completion_tokens': 1},
+    }
+
+
+def check_photo(request):
     assert request['model'] == 'fixture-vision'
     messages = request['messages']
     assert [message['role'] for message in messages] == ['system', 'user']
@@ -215,10 +251,10 @@ def main():
                 if test.returncode:
                     raise SystemExit(test.returncode)
                 if gateway.preflights != {PHOTO, VOICE} or gateway.posts != [
-                    'photo', 'voice', 'voice-cancelled',
+                    'photo', 'voice', 'voice-cancelled', 'capture',
                 ]:
                     raise SystemExit(f'Unexpected fixture requests: {gateway.posts}')
-                print('Verified one photo, one WAV and one cancelled WAV over TLS. No paid calls.')
+                print('Verified a photo, two WAV requests and an approved capture over TLS. No paid calls.')
             finally:
                 gateway.release_slow.set()
                 gateway.shutdown()

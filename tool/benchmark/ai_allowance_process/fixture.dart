@@ -56,7 +56,7 @@ void peerFixture({required bool isFirst}) {
         var sends = 0;
         final first = _runtime(
           store,
-          (_) async {
+          (request) async {
             sends++;
             if (gate != _Acknowledgement.none) {
               fail('An obsolete reservation entered transport.');
@@ -65,7 +65,7 @@ void peerFixture({required bool isFirst}) {
             final second = await files.read('b-settled');
             expect(second['pid'], isNot(pid));
             expect(second['charge'], 7);
-            return _reply(input);
+            return _reply(request, input);
           },
           clock: () => now,
           compareAndSwap: (rev, data) async {
@@ -137,11 +137,11 @@ void peerFixture({required bool isFirst}) {
         final prior = await files.read('a-on-wire');
         expect(prior['pid'], isNot(pid));
         var sends = 0;
-        final second = _runtime(store, (_) async {
+        final second = _runtime(store, (request) async {
           sends++;
           final reserved = (await ledger()).report();
           expect(reserved.reservedMicros, _maximum * 2);
-          return _reply(input, inputTokens: 5);
+          return _reply(request, input, inputTokens: 5);
         }, clock: () => now);
         expect((await _capture(second, input)).status, AiRunStatus.ready);
         expect(sends, 1);
@@ -158,10 +158,10 @@ void peerFixture({required bool isFirst}) {
         await files.write('b-roll', {'pid': pid});
         await files.read('a-after-midnight');
         now = december;
-        final reopened = _runtime(store, (_) async {
+        final reopened = _runtime(store, (request) async {
           sends++;
           expect((await ledger()).report().reservedMicros, _maximum);
-          return _reply(input, inputTokens: 8192, outputTokens: 512);
+          return _reply(request, input, inputTokens: 8192, outputTokens: 512);
         }, clock: () => now);
         expect((await _capture(reopened, input)).status, AiRunStatus.ready);
         expect((await _capture(reopened, input)).status, AiRunStatus.fallback);
@@ -290,15 +290,19 @@ AiBudgetLedger _ledgerFrom(String value) => AiBudgetLedger.decode(
 );
 
 http.StreamedResponse _reply(
+  http.BaseRequest request,
   CaptureInput input, {
   int inputTokens = 2,
   int outputTokens = 1,
 }) {
+  final body = jsonDecode((request as http.Request).body) as Map;
+  final user = (body['messages'] as List)[1] as Map;
+  final wire = jsonDecode(user['content'] as String) as Map;
   final content = jsonEncode({
     'version': 1,
-    'captureId': input.id,
-    'sourceRevision': input.revision,
-    'contextRevision': input.context.revision,
+    'captureId': wire['captureId'],
+    'sourceRevision': wire['sourceRevision'],
+    'contextRevision': wire['contextRevision'],
     'proposals': [
       {
         'kind': 'task',

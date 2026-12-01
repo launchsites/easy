@@ -62,7 +62,7 @@ void main() {
       Future<http.StreamedResponse> send(http.BaseRequest request) async {
         sends++;
         expect((await _ledger(firstStore)).report().reservedMicros, _maximum);
-        return _reply(input);
+        return _reply(request, input);
       }
 
       final first = _runtime(
@@ -204,9 +204,9 @@ void main() {
       var sends = 0;
       final first = _runtime(
         firstStore,
-        (_) async {
+        (request) async {
           sends++;
-          return _reply(_captureSource());
+          return _reply(request, _captureSource());
         },
         readCredential: (_) async {
           if (++reads == 2) {
@@ -264,10 +264,10 @@ void main() {
       var sends = 0;
       final first = _runtime(
         firstStore,
-        (_) async {
+        (request) async {
           sends++;
           expect((await _settings(secondStore)).route, AiRoute.offline);
-          return _reply(input);
+          return _reply(request, input);
         },
         compareAndSwap: (revision, value) async {
           final saved = await firstStore.compareAndSwap(revision, value);
@@ -376,7 +376,7 @@ class _GatedReply {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     sent.complete();
     await _continue.future;
-    return _reply(input, inputTokens: inputTokens);
+    return _reply(request, input, inputTokens: inputTokens);
   }
 
   void release() => _continue.complete();
@@ -432,12 +432,19 @@ Future<AiRuntimeSettings> _settings(AiDeviceState store) async =>
           as Map<String, dynamic>,
     );
 
-http.StreamedResponse _reply(CaptureInput input, {int inputTokens = 2}) {
+http.StreamedResponse _reply(
+  http.BaseRequest request,
+  CaptureInput input, {
+  int inputTokens = 2,
+}) {
+  final body = jsonDecode((request as http.Request).body) as Map;
+  final user = (body['messages'] as List)[1] as Map;
+  final wire = jsonDecode(user['content'] as String) as Map;
   final content = jsonEncode({
     'version': 1,
-    'captureId': input.id,
-    'sourceRevision': input.revision,
-    'contextRevision': input.context.revision,
+    'captureId': wire['captureId'],
+    'sourceRevision': wire['sourceRevision'],
+    'contextRevision': wire['contextRevision'],
     'proposals': [
       {
         'kind': 'task',
