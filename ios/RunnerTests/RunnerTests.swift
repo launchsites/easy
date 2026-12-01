@@ -1,6 +1,9 @@
+import EventKit
 import Flutter
 import Testing
 import UIKit
+import XCTest
+@testable import Runner
 
 struct RunnerTests {
 
@@ -11,3 +14,255 @@ struct RunnerTests {
   }
 
 }
+
+#if targetEnvironment(simulator)
+final class EventKitSimulatorReadTests: XCTestCase {
+  @MainActor
+  func testReadsOnlySyntheticCalendars() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    guard let fixture = environment["EASY_EVENTKIT_FIXTURE_DEVICE"],
+          let expected = UUID(uuidString: fixture) else {
+      throw XCTSkip("Use the opt-in EventKit smoke with a disposable simulator.")
+    }
+    let knownDevice = environment["SIMULATOR_UDID"].flatMap(UUID.init(uuidString:))
+    let homeDevices = NSHomeDirectory().split(separator: "/").compactMap {
+      UUID(uuidString: String($0))
+    }
+    guard knownDevice == expected || homeDevices.contains(expected) else {
+      XCTFail("The test host is outside the designated disposable simulator.")
+      return
+    }
+
+    let bridge = EventKitCalendarBridge()
+    let permission = try await invoke(bridge, "accessStatus") as? String
+    guard permission == "full" else {
+      let failure = "Full EventKit access is required. Simulator reported \(permission ?? "unknown")."
+      try report(["permission": permission ?? "unknown", "failure": failure])
+      XCTFail(failure)
+      return
+    }
+
+    let store = EKEventStore()
+    guard let local = store.sources.first(where: { $0.sourceType == .local }) else {
+      let failure = "The fresh simulator exposes no local EventKit calendar source."
+      try report(["permission": "full", "localCalendars": 0, "failure": failure])
+      XCTFail(failure)
+      return
+    }
+    let label = "Easy EventKit fixture \(UUID().uuidString)"
+    var calendarIDs: [String] = []
+    defer {
+      for id in calendarIDs {
+        guard let calendar = store.calendar(withIdentifier: id),
+              calendar.source?.sourceType == .local,
+              calendar.title.hasPrefix(label) else { continue }
+        do {
+          try store.removeCalendar(calendar, commit: true)
+        } catch {
+          XCTFail("Could not remove a synthetic simulator calendar.")
+        }
+      }
+    }
+
+    let first = try makeCalendar(in: store, source: local, title: "\(label) A")
+    calendarIDs.append(first.calendarIdentifier)
+    let second = try makeCalendar(in: store, source: local, title: "\(label) B")
+    calendarIDs.append(second.calendarIdentifier)
+    var civil = Calendar(identifier: .gregorian)
+    civil.timeZone = .autoupdatingCurrent
+    let start = try XCTUnwrap(civil.date(from: DateComponents(year: 2026, month: 12, day: 1)))
+    let end = try XCTUnwrap(civil.date(byAdding: .day, value: 14, to: start))
+    let allDayStart = try XCTUnwrap(civil.date(byAdding: .day, value: 1, to: start))
+    let allDayEnd = try XCTUnwrap(civil.date(byAdding: .day, value: 2, to: start))
+
+    try save(store, first, label + " timed", start + 3600, start + 5400)
+    try save(store, first, label + " all-day", allDayStart, allDayEnd, allDay: true)
+    try save(store, first, label + " weekly", allDayStart + 3600, allDayStart + 5400,
+             recurring: true)
+    try save(store, first, label + " ends at start", start - 3600, start)
+    try save(store, first, label + " starts at end", end, end + 3600)
+    try save(store, second, label + " another calendar", start + 3600, start + 5400)
+    let supportsFree = first.supportedEventAvailabilities.contains(.free)
+    if supportsFree {
+      try save(store, first, label + " free", start + 7200, start + 9000, availability: .free)
+    }
+
+    let marginStart = start - 86400
+    let marginEnd = end + 86400
+    let before = try readFixture(store, calendarIDs, from: marginStart, to: marginEnd)
+    XCTAssertEqual(before.count, supportsFree ? 8 : 7)
+    let sourceResult = try await invoke(bridge, "calendars")
+    let rows = try XCTUnwrap(sourceResult as? [[String: Any]])
+    let keys = try calendarIDs.map { id in
+      let row = try XCTUnwrap(rows.first(where: { $0["calendarId"] as? String == id }))
+      let account = try XCTUnwrap(row["accountId"] as? String)
+      XCTAssertEqual(account, local.sourceIdentifier)
+      XCTAssertTrue((row["name"] as? String)?.hasPrefix(label) == true)
+      XCTAssertEqual(row["canWrite"] as? Bool, true)
+      return ["accountId": account, "calendarId": id]
+    }
+    let window: [String: Any] = [
+      "startMilliseconds": milliseconds(start),
+      "endMilliseconds": milliseconds(end),
+    ]
+    let empty = try await read(bridge, window: window, keys: [])
+    XCTAssertTrue(empty.isEmpty)
+    let firstRows = try await read(bridge, window: window, keys: [keys[0]])
+    let secondRows = try await read(bridge, window: window, keys: [keys[1]])
+    let both = try await read(bridge, window: window, keys: keys)
+    XCTAssertEqual(firstRows.count, supportsFree ? 5 : 4)
+    XCTAssertEqual(secondRows.count, 1)
+    XCTAssertEqual(both.count, firstRows.count + secondRows.count)
+    XCTAssertTrue(firstRows.allSatisfy { $0["calendarId"] as? String == calendarIDs[0] })
+    XCTAssertTrue(secondRows.allSatisfy { $0["calendarId"] as? String == calendarIDs[1] })
+    XCTAssertEqual(secondRows.first?["title"] as? String, label + " another calendar")
+    XCTAssertFalse(both.contains { ($0["title"] as? String)?.contains("at start") == true
+      || ($0["title"] as? String)?.contains("at end") == true })
+
+    let allDay = try XCTUnwrap(firstRows.first { $0["title"] as? String == label + " all-day" })
+    XCTAssertEqual(allDay["allDay"] as? Bool, true)
+    XCTAssertEqual(allDay["startDate"] as? String, "2026-12-02")
+    XCTAssertEqual(allDay["endDate"] as? String, "2026-12-03")
+    let weekly = firstRows.filter { $0["title"] as? String == label + " weekly" }
+    XCTAssertEqual(weekly.count, 2)
+    XCTAssertTrue(weekly.allSatisfy { $0["recurring"] as? Bool == true })
+    XCTAssertEqual(Set(weekly.compactMap { $0["recurrenceId"] as? String }).count, 2)
+
+    for row in both {
+      let title = try XCTUnwrap(row["title"] as? String)
+      let native = try XCTUnwrap(before.first { item in
+        item.title == title && item.calendar == (row["calendarId"] as? String) &&
+          (item.allDay || milliseconds(item.start) == (row["startMilliseconds"] as? NSNumber)?.int64Value)
+      })
+      XCTAssertEqual((row["availability"] as? NSNumber)?.intValue, native.availability)
+      if !native.allDay {
+        XCTAssertEqual((row["endMilliseconds"] as? NSNumber)?.int64Value, milliseconds(native.end))
+      }
+    }
+    if supportsFree {
+      let free = try XCTUnwrap(firstRows.first { $0["title"] as? String == label + " free" })
+      XCTAssertEqual((free["availability"] as? NSNumber)?.intValue, EKEventAvailability.free.rawValue)
+    }
+
+    store.reset()
+    let after = try readFixture(store, calendarIDs, from: marginStart, to: marginEnd)
+    XCTAssertEqual(after, before)
+    XCTAssertEqual(store.calendar(withIdentifier: calendarIDs[0])?.title, "\(label) A")
+    XCTAssertEqual(store.calendar(withIdentifier: calendarIDs[1])?.title, "\(label) B")
+    try report([
+      "permission": "full",
+      "localCalendars": keys.count,
+      "firstCalendarRows": firstRows.count,
+      "secondCalendarRows": secondRows.count,
+      "recurringOccurrences": weekly.count,
+      "freeAvailabilitySupported": supportsFree,
+      "fixtureUnchanged": after == before,
+    ])
+  }
+
+  private func report(_ results: [String: Any]) throws {
+    try JSONSerialization.data(withJSONObject: results).write(
+      to: FileManager.default.temporaryDirectory.appendingPathComponent("easy-eventkit-smoke-result.json")
+    )
+  }
+
+  private func makeCalendar(in store: EKEventStore, source: EKSource, title: String) throws -> EKCalendar {
+    let calendar = EKCalendar(for: .event, eventStore: store)
+    calendar.title = title
+    calendar.source = source
+    try store.saveCalendar(calendar, commit: true)
+    return calendar
+  }
+
+  private func save(
+    _ store: EKEventStore, _ calendar: EKCalendar, _ title: String,
+    _ start: Date, _ end: Date, allDay: Bool = false, recurring: Bool = false,
+    availability: EKEventAvailability? = nil
+  ) throws {
+    let event = EKEvent(eventStore: store)
+    event.calendar = calendar
+    event.title = title
+    event.isAllDay = allDay
+    event.startDate = start
+    event.endDate = end
+    if recurring {
+      event.addRecurrenceRule(EKRecurrenceRule(
+        recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 2)
+      ))
+    }
+    if let availability { event.availability = availability }
+    try store.save(event, span: .thisEvent, commit: true)
+  }
+
+  @MainActor
+  private func invoke(
+    _ bridge: EventKitCalendarBridge, _ method: String, arguments: Any? = nil
+  ) async throws -> Any {
+    let result: Any? = await withCheckedContinuation { continuation in
+      bridge.handle(FlutterMethodCall(methodName: method, arguments: arguments)) { value in
+        continuation.resume(returning: value)
+      }
+    }
+    if let error = result as? FlutterError {
+      throw NSError(domain: "EasyEventKitReadFixture", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: error.code])
+    }
+    return try XCTUnwrap(result)
+  }
+
+  @MainActor
+  private func read(
+    _ bridge: EventKitCalendarBridge, window: [String: Any], keys: [[String: String]]
+  ) async throws -> [[String: Any]] {
+    var arguments = window
+    arguments["calendars"] = keys
+    let result = try await invoke(bridge, "events", arguments: arguments)
+    return try XCTUnwrap(result as? [[String: Any]])
+  }
+
+  private struct FixtureEvent: Equatable {
+    let calendar: String
+    let event: String
+    let title: String
+    let start: Date
+    let end: Date
+    let allDay: Bool
+    let availability: Int
+    let timeZone: String?
+    let location: String?
+    let notes: String?
+    let recurrenceDate: Date?
+    let modificationDate: Date?
+  }
+
+  private func readFixture(
+    _ store: EKEventStore, _ ids: [String], from: Date, to: Date
+  ) throws -> [FixtureEvent] {
+    let calendars = try ids.map { try XCTUnwrap(store.calendar(withIdentifier: $0)) }
+    let predicate = store.predicateForEvents(withStart: from, end: to, calendars: calendars)
+    return try store.events(matching: predicate).map { event in
+      FixtureEvent(
+        calendar: try XCTUnwrap(event.calendar?.calendarIdentifier),
+        event: try XCTUnwrap(event.eventIdentifier),
+        title: try XCTUnwrap(event.title),
+        start: try XCTUnwrap(event.startDate),
+        end: try XCTUnwrap(event.endDate),
+        allDay: event.isAllDay,
+        availability: event.availability.rawValue,
+        timeZone: event.timeZone?.identifier,
+        location: event.location,
+        notes: event.notes,
+        recurrenceDate: event.occurrenceDate,
+        modificationDate: event.lastModifiedDate
+      )
+    }.sorted {
+      if $0.start != $1.start { return $0.start < $1.start }
+      return $0.title < $1.title
+    }
+  }
+
+  private func milliseconds(_ date: Date) -> Int64 {
+    Int64((date.timeIntervalSince1970 * 1000).rounded())
+  }
+}
+#endif

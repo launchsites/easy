@@ -7,6 +7,10 @@ on:
         description: Launch Easy on an iPhone simulator and capture first-run setup
         type: boolean
         default: false
+      ios_eventkit_smoke:
+        description: Verify EventKit reads on disposable local simulator calendars
+        type: boolean
+        default: false
       macos_app_smoke:
         description: Launch the macOS release and verify its private first-run workspace
         type: boolean
@@ -20,13 +24,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DEVELOPER_DIR: ${{ inputs.ios_simulator_smoke && '/Applications/Xcode_26.4.1.app/Contents/Developer' || '/Applications/Xcode_26.3.app/Contents/Developer' }}
+  DEVELOPER_DIR: ${{ (inputs.ios_simulator_smoke || inputs.ios_eventkit_smoke) && '/Applications/Xcode_26.4.1.app/Contents/Developer' || '/Applications/Xcode_26.3.app/Contents/Developer' }}
   FLUTTER_SUPPRESS_ANALYTICS: 'true'
   DART_SUPPRESS_ANALYTICS: 'true'
 
 jobs:
   apple:
-    runs-on: ${{ inputs.ios_simulator_smoke && 'macos-26' || 'macos-15' }}
+    runs-on: ${{ (inputs.ios_simulator_smoke || inputs.ios_eventkit_smoke) && 'macos-26' || 'macos-15' }}
     timeout-minutes: 45
     defaults:
       run:
@@ -84,4 +88,20 @@ jobs:
           name: easy-iphone-setup
           path: ${{ runner.temp }}/easy-ios-simulator-smoke/setup.png
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Read synthetic EventKit calendars on an iPhone simulator
+        if: ${{ inputs.ios_eventkit_smoke }}
+        timeout-minutes: 20
+        run: |
+          python3 tool/benchmark/ios_eventkit_smoke.py \
+            "$RUNNER_TEMP/easy-eventkit-smoke/result.json"
+
+      - name: Upload the EventKit check result
+        if: ${{ always() && inputs.ios_eventkit_smoke }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-iphone-eventkit
+          path: ${{ runner.temp }}/easy-eventkit-smoke/result.json
+          if-no-files-found: ignore
           retention-days: 7
