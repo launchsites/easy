@@ -6,19 +6,29 @@ extension _WorkspaceCaptureSubmission on _WorkspaceState {
     if (!mounted || _reviewSaving) {
       return 'Another change is being saved. Try again in a moment.';
     }
-    final (collection, json) = switch (record) {
-      CalendarEvent event => (
+    final mutation = switch (record) {
+      TypedCalendarSeries(:final original, :final series) =>
+        WorkspaceMutation.addCalendarSeries(
+          workspaceEventJson(original),
+          series.toJson(),
+        ),
+      CalendarEvent event => WorkspaceMutation.addRecord(
         WorkspaceRecordCollection.events,
         workspaceEventJson(event),
       ),
-      TaskItem task => (
+      TaskItem task => WorkspaceMutation.addRecord(
         WorkspaceRecordCollection.tasks,
         workspaceTaskJson(task),
       ),
-      NoteItem note => (WorkspaceRecordCollection.notes, note.toJson()),
+      NoteItem note => WorkspaceMutation.addRecord(
+        WorkspaceRecordCollection.notes,
+        note.toJson(),
+      ),
       _ => throw ArgumentError('Unsupported capture record.'),
     };
-    final mutation = WorkspaceMutation.addRecord(collection, json);
+    final id = record is TypedCalendarSeries
+        ? record.original.id
+        : _recordId(record);
     _setWorkspaceState(() => _reviewSaving = true);
     final operation = _pendingSave.then((_) async {
       var accepted = false;
@@ -34,11 +44,11 @@ extension _WorkspaceCaptureSubmission on _WorkspaceState {
         // Supplying this window's older revision would reject safe additions.
         final saved = await _store!.save(
           mutation,
-          operationId: 'typed-capture/${_recordId(record)}',
+          operationId: 'typed-capture/$id',
         );
         accepted = true;
         if (!mounted) return null;
-        if (saved.revision != before + 1) {
+        if (record is TypedCalendarSeries || saved.revision != before + 1) {
           await _loadRevision(saved);
           return null;
         }

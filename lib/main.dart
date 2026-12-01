@@ -53,6 +53,7 @@ import 'capture/held_voice_capture.dart';
 import 'capture/hold_capture_button.dart';
 import 'capture/local_transcriber.dart';
 import 'capture/task_category_hint.dart';
+import 'capture/typed_calendar_series.dart';
 import 'capture/voice_capture_sheet.dart';
 import 'capture/voice_playback_dialog.dart';
 import 'capture/voice_transcription_settings.dart';
@@ -264,7 +265,7 @@ const _featuresKey = 'features';
 const _reviewsKey = 'reviews';
 const _scheduleSettingsKey = 'schedulingSettings';
 const _healthKey = 'health';
-const _recurringEventsKey = 'recurringEvents';
+const _recurringEventsKey = workspaceCalendarSeriesSection;
 
 IcsCalendar _exportWorkspaceCalendar(
   ({
@@ -3353,8 +3354,13 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       await _openVoiceCapture(initialText: request.text);
       return;
     }
-    if (result is CalendarEvent && destination == _Destination.calendar) {
-      _changeDate(result.start);
+    final event = switch (result) {
+      CalendarEvent event => event,
+      TypedCalendarSeries(:final original) => original,
+      _ => null,
+    };
+    if (event != null && destination == _Destination.calendar) {
+      _changeDate(event.allDay ? event.start : event.start.toLocal());
     }
   }
 

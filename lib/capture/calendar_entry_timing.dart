@@ -1,0 +1,171 @@
+import '../calendar_sources/ics_zone_support.dart';
+
+/// An explicit clock used for typed Calendar entries. The wall values carry
+/// civil fields in a UTC DateTime, independent of the device's offset.
+final class CalendarEntryZone {
+  const CalendarEntryZone._(this.id, this._zone);
+
+  final String id;
+  final IcsZone _zone;
+
+  DateTime wallAt(DateTime instant) => _zone.wallAt(instant);
+
+  List<DateTime> instantsAt(DateTime wall) {
+    final matches = <DateTime>[];
+    for (final offset in _zone.offsets) {
+      final candidate = wall.subtract(Duration(seconds: offset));
+      if (_zone.offsetAt(candidate) == offset) matches.add(candidate);
+    }
+    return matches..sort();
+  }
+}
+
+/// Strips only explicit timing modifiers. Ordinary `@Studio` locations and
+/// quoted text still go through Easy's regular event parser.
+({String text, int? weekday, CalendarEntryZone? zone, String? error})
+readCalendarEntryTiming(String input) {
+  var text = input.trim();
+  CalendarEntryZone? zone;
+  final tokens = _explicitZones(text).toList();
+  if (tokens.length > 1) {
+    return (text: text, weekday: null, zone: null, error: _oneZone);
+  }
+  if (tokens.singleOrNull case final token?) {
+    final name = _zoneName(token);
+    final upper = name.toUpperCase();
+    final canonical = upper == 'UTC' || upper == 'GMT' ? 'UTC' : name;
+    final value = canonical == 'UTC' || canonical.contains('/')
+        ? ianaCalendarZone(canonical)
+        : null;
+    if (value == null) {
+      return (text: text, weekday: null, zone: null, error: _invalidZone);
+    }
+    zone = CalendarEntryZone._(canonical, value);
+    text = '${text.substring(0, token.start)}${text.substring(token.end)}'
+        .trim();
+  }
+
+  final repeat = _weeklyPrefix.firstMatch(text);
+  if (repeat == null) {
+    return (
+      text: text,
+      weekday: null,
+      zone: zone,
+      error: calendarEntryUsesRepeat(text) ? _invalidRepeat : null,
+    );
+  }
+  final following = text.substring(repeat.end);
+  if (_additionalWeekday.hasMatch(following) ||
+      calendarEntryUsesRepeat(following)) {
+    return (text: text, weekday: null, zone: zone, error: _invalidRepeat);
+  }
+  final day = repeat[1]!.toLowerCase().substring(0, 3);
+  return (
+    text: following.replaceFirst(_repeatPunctuation, ''),
+    weekday: _weekdays.indexOf(day) + 1,
+    zone: zone,
+    error: null,
+  );
+}
+
+/// The general review surface must never reduce an explicit repeat to a
+/// one-time event.
+bool calendarEntryUsesRepeat(String text) =>
+    _repeatPrefix.hasMatch(text.trimLeft()) ||
+    _repeatAnywhere
+        .allMatches(text)
+        .any((match) => !_quoted(text, match.start));
+
+bool calendarEntryUsesNamedZone(String text) => _explicitZones(text).isNotEmpty;
+
+Iterable<RegExpMatch> _explicitZones(String text) =>
+    _zoneToken.allMatches(text).where((match) {
+      final name = _zoneName(match);
+      return _zoneShape.hasMatch(name) && !_quoted(text, match.start);
+    });
+
+/// Device-clock matches for a civil minute, including both sides of a fold.
+/// The local DateTime constructor by itself can silently normalize the input.
+List<DateTime> deviceCalendarInstantsAt(DateTime wall) {
+  final offsets = {
+    for (final day in [-2, 0, 2])
+      wall.add(Duration(days: day)).toLocal().timeZoneOffset,
+  };
+  final matches = <DateTime>[];
+  for (final offset in offsets) {
+    final candidate = wall.subtract(offset).toLocal();
+    if (candidate.timeZoneOffset == offset) matches.add(candidate);
+  }
+  return matches..sort();
+}
+
+/// Finds the first civil weekday that can still occur at the requested time.
+/// A future gap or fold stays on that date for explicit validation.
+DateTime firstCalendarWeekday({
+  required int weekday,
+  required DateTime now,
+  required int? minute,
+  CalendarEntryZone? zone,
+}) {
+  final current = zone?.wallAt(now) ?? _deviceWallAt(now);
+  final today = DateTime.utc(current.year, current.month, current.day);
+  final distance = (weekday - today.weekday) % DateTime.daysPerWeek;
+  if (distance != 0 || minute == null) {
+    return today.add(Duration(days: distance));
+  }
+  final wall = today.add(Duration(minutes: minute));
+  final instants = zone == null
+      ? deviceCalendarInstantsAt(wall)
+      : zone.instantsAt(wall);
+  final alreadyPassed = instants.isEmpty
+      ? wall.isBefore(current)
+      : instants.last.isBefore(now);
+  return alreadyPassed
+      ? today.add(const Duration(days: DateTime.daysPerWeek))
+      : today;
+}
+
+DateTime _deviceWallAt(DateTime instant) {
+  final local = instant.toLocal();
+  return local.toUtc().add(local.timeZoneOffset);
+}
+
+const _oneZone = 'Enter one time zone for this event.';
+const _invalidZone = 'Use a time zone such as @UTC or @Europe/London.';
+const _invalidRepeat =
+    'Start with “every” and one weekday, such as “every Tuesday”.';
+const _weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const _weekday =
+    r'mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?';
+final _repeatPrefix = RegExp(r'^every\b', caseSensitive: false);
+final _weeklyPrefix = RegExp(
+  '^every[ \\t]+($_weekday)\\.?(?=\\s|[,/:&]|\$)',
+  caseSensitive: false,
+);
+final _repeatAnywhere = RegExp(
+  '(?<!\\w)every[ \\t]+(?:(?:other|second|third|\\d+)[ \\t]+)?'
+  '(?:$_weekday|weekdays?|weekends?|days?|weeks?|months?|years?|'
+  'mornings?|afternoons?|evenings?)\\b',
+  caseSensitive: false,
+);
+final _additionalWeekday = RegExp(
+  '^[ \\t]*(?:[,/&]|and\\b|or\\b)[ \\t]*(?:$_weekday)\\b',
+  caseSensitive: false,
+);
+final _repeatPunctuation = RegExp(r'^[\s,:]+');
+final _zoneToken = RegExp(r'(?<!\S)@(\S+)');
+final _zoneShape = RegExp(
+  r'^(?:[a-z][a-z0-9_+-]*(?:/[a-z][a-z0-9_+-]*)+|(?:UTC|GMT)(?:[+-].*)?|'
+  r'BST|CET|CEST|EET|EEST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|AKST|AKDT|HST|IST|JST|KST|'
+  r'AEST|AEDT|ACST|ACDT|AWST|NZST|NZDT)$',
+  caseSensitive: false,
+);
+final _zonePunctuation = RegExp(r'[,.;!?]+$');
+final _quotes = RegExp(r'"[^"]*"|“[^”]*”');
+
+String _zoneName(RegExpMatch match) =>
+    match[1]!.replaceFirst(_zonePunctuation, '');
+
+bool _quoted(String text, int index) => _quotes
+    .allMatches(text)
+    .any((quote) => quote.start <= index && index < quote.end);

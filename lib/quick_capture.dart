@@ -8,8 +8,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'appearance/appearance.dart' show readableTint;
 import 'calendar_page.dart';
+import 'capture/calendar_entry_timing.dart';
 import 'capture/capture_review_sheet.dart' show CaptureReviewRequest;
 import 'capture/task_category_hint.dart';
+import 'capture/typed_calendar_series.dart';
 import 'capture_text.dart';
 import 'categories/category_palette.dart';
 import 'list_pages.dart';
@@ -154,7 +156,7 @@ class _QuickCaptureState extends State<QuickCapture> {
             (_categoryIds.contains('personal') ? 'personal' : '');
 
   EventCaptureText _parseEvent(String input) =>
-      parseEventCapture(input, date: widget.date, now: _openedAt);
+      parseTypedCalendarEvent(input, date: widget.date, now: _openedAt);
 
   TaskCaptureText _parseTask(String input) =>
       parseTaskCapture(input, date: widget.date, now: _openedAt);
@@ -487,16 +489,24 @@ class _QuickCaptureState extends State<QuickCapture> {
       _ask(_CaptureStep.end);
       return;
     }
+    final original = CalendarEvent(
+      id: _recordId,
+      title: event.title,
+      start: event.allDay ? event.date : event.start!,
+      end: event.allDay ? DateUtils.addDaysToDate(event.date, 1) : event.end!,
+      category: _category,
+      allDay: event.allDay,
+      location: event.location,
+    );
+    final weekday = event.repeatWeekday;
     _finish(
-      CalendarEvent(
-        id: _recordId,
-        title: event.title,
-        start: event.allDay ? event.date : event.start!,
-        end: event.allDay ? DateUtils.addDaysToDate(event.date, 1) : event.end!,
-        category: _category,
-        allDay: event.allDay,
-        location: event.location,
-      ),
+      weekday == null
+          ? original
+          : TypedCalendarSeries(
+              original: original,
+              weekday: weekday,
+              zone: event.zone,
+            ),
     );
   }
 
@@ -510,10 +520,18 @@ class _QuickCaptureState extends State<QuickCapture> {
       );
 
   String _eventSummary(_EventDraft event) {
-    final start = event.start;
-    final end = event.end;
+    DateTime? wall(DateTime? instant) =>
+        instant == null ? null : event.zone?.wallAt(instant) ?? instant;
+    final start = wall(event.start);
+    final end = wall(event.end);
+    final weekday = event.repeatWeekday;
     return [
-      _formatDate(event.date),
+      if (weekday == null)
+        _formatDate(event.date)
+      else ...[
+        'Every ${_weekdayLabels[weekday - 1]}',
+        'Starts ${MaterialLocalizations.of(context).formatShortMonthDay(event.date)}',
+      ],
       if (event.allDay)
         'All day'
       else if (start != null)
@@ -521,6 +539,7 @@ class _QuickCaptureState extends State<QuickCapture> {
             ? _formatTime(start)
             : '${_formatTime(start)}–'
                   '${DateUtils.isSameDay(start, end) ? '' : '${_formatDate(end)}, '}${_formatTime(end)}',
+      ?event.zone?.id,
       ?event.location,
     ].join(' · ');
   }
@@ -773,17 +792,18 @@ class _QuickCaptureState extends State<QuickCapture> {
     final parsedTitle = event?.title ?? task?.title;
     final showTitle =
         parsedTitle != null && parsedTitle.isNotEmpty && parsedTitle != input;
-    final submitAction =
-        _kind == RecordKind.event &&
-            switch (_step) {
-              _CaptureStep.text =>
-                event != null &&
-                    !event.allDay &&
-                    (event.start == null || event.end == null),
-              _CaptureStep.start =>
-                event?.duration == null && event?.end == null,
-              _CaptureStep.end => false,
-            }
+    final submitAction = event?.repeatWeekday != null
+        ? 'Add repeating event'
+        : _kind == RecordKind.event &&
+              switch (_step) {
+                _CaptureStep.text =>
+                  event != null &&
+                      !event.allDay &&
+                      (event.start == null || event.end == null),
+                _CaptureStep.start =>
+                  event?.duration == null && event?.end == null,
+                _CaptureStep.end => false,
+              }
         ? 'Next'
         : 'Add ${_kind.name}';
     final action = _pendingRecord != null && _saveError != null
@@ -980,6 +1000,8 @@ class _EventDraft {
       end = parsed.end,
       duration = parsed.duration,
       allDay = parsed.allDay,
+      repeatWeekday = parsed.repeatWeekday,
+      zone = parsed.zone,
       location = parsed.location;
 
   final String title;
@@ -987,7 +1009,19 @@ class _EventDraft {
   final Duration? duration;
   final String? location;
   final String? typedCategory;
+  final int? repeatWeekday;
+  final CalendarEntryZone? zone;
   bool allDay;
   DateTime? start;
   DateTime? end;
 }
+
+const _weekdayLabels = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];

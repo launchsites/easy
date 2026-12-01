@@ -90,6 +90,7 @@ extension _WorkspaceNoteSelection on _WorkspaceState {
       final previous = _data;
       final NoteLink link;
       final WorkspaceData withRecord;
+      List<InternalRecurringEvent>? addedSeries;
       switch (record) {
         case TaskItem task:
           link = NoteLink(
@@ -108,6 +109,39 @@ extension _WorkspaceNoteSelection on _WorkspaceState {
                 : retry;
           }
           withRecord = previous.copyWith(tasks: [...previous.tasks, task]);
+        case TypedCalendarSeries(:final original, :final series):
+          link = NoteLink(
+            kind: NoteLinkKind.event,
+            id: series.id,
+            title: original.title,
+          );
+          final masters = readInternalSeries(
+            previous.sections[_recurringEventsKey],
+          );
+          final existingMaster = masters
+              .where((value) => value.id == series.id)
+              .firstOrNull;
+          final existingOriginal = previous.events
+              .where((event) => event.id == series.id)
+              .firstOrNull;
+          if (existingMaster != null || existingOriginal != null) {
+            return source.links.contains(link) &&
+                    existingMaster != null &&
+                    existingOriginal != null &&
+                    jsonEncode(existingMaster.toJson()) ==
+                        jsonEncode(series.toJson()) &&
+                    jsonEncode(workspaceEventJson(existingOriginal)) ==
+                        jsonEncode(workspaceEventJson(original))
+                ? null
+                : retry;
+          }
+          if (masters.length >= 500) return 'Too many repeating events.';
+          addedSeries = [...masters, series];
+          withRecord = previous
+              .copyWith(events: [...previous.events, original])
+              .withSection(_recurringEventsKey, [
+                for (final master in addedSeries) master.toJson(),
+              ]);
         case CalendarEvent event when !event.isReadOnly:
           link = NoteLink(
             kind: NoteLinkKind.event,
@@ -135,6 +169,10 @@ extension _WorkspaceNoteSelection on _WorkspaceState {
           notes: _upsert(previous.notes, linked, (note) => note.id),
         ),
       );
+      if (addedSeries case final series? when mounted) {
+        _setWorkspaceState(() => _assignEventSeries(series));
+        _refreshCalendarViews();
+      }
       return null;
     } on Object {
       return retry;

@@ -37,11 +37,17 @@ sealed class WorkspaceMutation {
     WorkspaceRecordCollection collection,
     Map<String, Object?> record,
   ) = AddWorkspaceRecord;
+  factory WorkspaceMutation.addCalendarSeries(
+    Map<String, Object?> original,
+    Map<String, Object?> series,
+  ) = AddWorkspaceCalendarSeries;
 
   WorkspaceSnapshot apply(WorkspaceSnapshot current);
 }
 
 enum WorkspaceRecordCollection { events, tasks, notes }
+
+const workspaceCalendarSeriesSection = 'recurringEvents';
 
 /// Inserts one independently captured record into the current snapshot inside
 /// the storage transaction. An occupied identity is always a conflict.
@@ -76,6 +82,51 @@ final class AddWorkspaceRecord extends WorkspaceMutation {
       jsonEncode({
         ...workspace,
         key: [...records, jsonDecode(json)],
+      }),
+    ).apply(current);
+  }
+}
+
+/// Inserts the original Calendar event and its master in one transaction.
+/// Both use one identity so removing the recurrence can reveal the original.
+final class AddWorkspaceCalendarSeries extends WorkspaceMutation {
+  AddWorkspaceCalendarSeries(
+    Map<String, Object?> original,
+    Map<String, Object?> series,
+  ) : id = AddWorkspaceRecord._identity(original),
+      originalJson = jsonEncode(original),
+      seriesJson = jsonEncode(series) {
+    if (series['id'] != id) {
+      throw ArgumentError('A calendar series needs the original event ID.');
+    }
+  }
+
+  final String id;
+  final String originalJson;
+  final String seriesJson;
+
+  @override
+  WorkspaceSnapshot apply(WorkspaceSnapshot current) {
+    final workspace = jsonDecode(current.workspaceJson) as Map<String, Object?>;
+    final events = workspace[WorkspaceRecordCollection.events.name] as List;
+    final masters = workspace[workspaceCalendarSeriesSection] as List? ?? [];
+    if (masters.length >= 500) {
+      throw const WorkspaceStoreException('Too many repeating events.');
+    }
+    if (events.any((row) => (row as Map)['id'] == id) ||
+        masters.any((row) => (row as Map)['id'] == id)) {
+      throw const WorkspaceStoreException(
+        'An event already has this capture identity.',
+      );
+    }
+    return SetWorkspace(
+      jsonEncode({
+        ...workspace,
+        WorkspaceRecordCollection.events.name: [
+          ...events,
+          jsonDecode(originalJson),
+        ],
+        workspaceCalendarSeriesSection: [...masters, jsonDecode(seriesJson)],
       }),
     ).apply(current);
   }

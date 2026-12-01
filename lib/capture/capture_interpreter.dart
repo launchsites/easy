@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../capture_text.dart';
+import 'calendar_entry_timing.dart';
 import 'capture_models.dart';
 import 'task_category_hint.dart';
 
@@ -653,6 +654,20 @@ Object _makeProposal(
         dueDate: due,
       );
     case CaptureIntentKind.event:
+      final repeats = calendarEntryUsesRepeat(text);
+      if (repeats || calendarEntryUsesNamedZone(text)) {
+        issues.add(
+          CaptureIssue(
+            CaptureIssueCode.invalidSchedule,
+            repeats
+                ? 'Use Calendar capture to review a repeating event.'
+                : 'Use Calendar capture to review an explicit time zone.',
+            span: body.span,
+          ),
+        );
+        draft = CaptureEventDraft(title: _title(text), category: category);
+        break;
+      }
       final fallback = _day(anchor);
       final parsed = parseEventCapture(text, date: fallback, now: anchor);
       final dateExplicit =

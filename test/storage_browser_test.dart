@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:easy/ai/ai_device_state.dart';
+import 'package:easy/calendar_sources/internal_recurrence.dart';
 import 'package:easy/capture/voice_recording.dart';
 import 'package:easy/storage/attachment_store.dart';
 import 'package:easy/storage/src/indexed_db_records.dart';
@@ -54,6 +55,80 @@ SharedPreferencesAsync _testPreferences() {
 }
 
 void main() {
+  test(
+    'browser tabs add a calendar series atomically and replay one receipt',
+    () async {
+      final databaseName = _testDatabase();
+      Future<WorkspaceStore> open() => openIndexedDbWorkspaceStore(
+        readLegacy: () async => _note('Keep this note'),
+        databaseName: databaseName,
+      );
+      final first = await open();
+      final second = await open();
+      addTearDown(first.close);
+      addTearDown(second.close);
+      final before = await first.read();
+      final start = DateTime.utc(2026, 1, 6, 19);
+      final end = DateTime.utc(2026, 1, 6, 20);
+      final master = InternalRecurringEvent(
+        id: 'weekly-boxing',
+        event: InternalEventDraft.fromDates(
+          title: 'Boxing',
+          start: start,
+          end: end,
+          category: 'fitness',
+        ),
+        rule: InternalRecurrenceRule(
+          frequency: InternalRecurrenceFrequency.weekly,
+          weekdays: [DateTime.tuesday],
+        ),
+      );
+      final series = WorkspaceMutation.addCalendarSeries({
+        'id': master.id,
+        'title': master.event.title,
+        'start': start.toIso8601String(),
+        'end': end.toIso8601String(),
+        'category': master.event.category,
+        'allDay': false,
+      }, master.toJson());
+      final task = WorkspaceMutation.addRecord(
+        WorkspaceRecordCollection.tasks,
+        {
+          'id': 'another-tab',
+          'title': 'Independent task',
+          'category': 'personal',
+          'done': false,
+        },
+      );
+      await Future.wait([
+        first.save(series, operationId: 'add-boxing'),
+        second.save(task, operationId: 'add-task'),
+      ]);
+      final after = await second.read();
+      expect(after.revision, before.revision + 2);
+      final raw = jsonDecode(after.snapshot.workspaceJson) as Map;
+      expect((raw['events'] as List).single['id'], master.id);
+      expect(
+        (raw[workspaceCalendarSeriesSection] as List).single,
+        master.toJson(),
+      );
+      expect((raw['tasks'] as List).single['id'], 'another-tab');
+      expect((raw['notes'] as List).single['body'], 'Keep this note');
+      expect(
+        (await second.save(series, operationId: 'add-boxing')).revision,
+        after.revision,
+      );
+      await expectLater(
+        first.save(series),
+        throwsA(isA<WorkspaceStoreException>()),
+      );
+      expect(
+        (await first.read()).snapshot.workspaceJson,
+        after.snapshot.workspaceJson,
+      );
+    },
+  );
+
   test('browser device ledger survives workspace restores and concurrent reservations', () async {
     final preferences = _testPreferences();
     final first = await AiDeviceState.open(preferences: preferences);

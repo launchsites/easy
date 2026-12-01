@@ -2,6 +2,31 @@ import 'package:easy/capture/capture_interpreter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('general review never reduces a repeat or named zone to a local one-time event', () {
+    for (final (text, cue) in [
+      ('Event: every Tuesday 6–7pm Boxing', 'repeating event'),
+      ('Event: tomorrow 6–7pm Boxing every other Tuesday', 'repeating event'),
+      (
+        'Event: tomorrow 6–7pm Boxing @UTC with the coach',
+        'explicit time zone',
+      ),
+    ]) {
+      final proposal = interpretCapture(_input(text)).proposals.single;
+      final event = proposal.draft as CaptureEventDraft;
+      expect(proposal.isReady, isFalse, reason: text);
+      expect(proposal.issues.single.code, CaptureIssueCode.invalidSchedule);
+      expect(proposal.issues.single.message, contains(cue));
+      expect(event.start, isNull);
+      expect(event.end, isNull);
+    }
+
+    final literal = interpretCapture(
+      _input('Event: tomorrow 6–7pm “Every Tuesday @UTC”'),
+    ).proposals.single;
+    expect(literal.isReady, isTrue);
+    expect(literal.draft.title, 'Every Tuesday @UTC');
+  });
+
   test(
     'mixed intents keep source evidence, Unicode, and explicit categories',
     () {

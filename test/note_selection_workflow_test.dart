@@ -1,3 +1,5 @@
+import 'package:easy/calendar_sources/ics_calendar.dart';
+import 'package:easy/calendar_sources/internal_workspace_feed.dart';
 import 'package:easy/list_pages.dart';
 import 'package:easy/main.dart';
 import 'package:easy/notes/desktop_note_editor.dart';
@@ -103,16 +105,7 @@ void main() {
       sourceText: passage,
       size: const Size(390, 844),
     );
-    final selection = tester.state<SelectableRegionState>(
-      find.byType(SelectableRegion),
-    );
-    selection.selectAll();
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Create from selection').hitTestable());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Draft event').hitTestable());
-    await tester.pumpAndSettle();
-    final capture = find.byType(QuickCapture);
+    final capture = await _selectPhoneEvent(tester);
     expect(capture, findsOneWidget);
     final input = find.descendant(
       of: capture,
@@ -134,6 +127,113 @@ void main() {
     expect(link.id, event.id);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'a selected weekly event saves its anchor, master and latest note link once',
+    (tester) async {
+      const passage = 'every Tuesday 19:00 Boxing @UTC';
+      final fixture = await _Fixture.open(
+        tester,
+        sourceText: passage,
+        size: const Size(390, 844),
+      );
+      final capture = await _selectPhoneEvent(tester);
+      expect(find.textContaining('Every Tuesday'), findsOneWidget);
+      expect(find.textContaining(' · UTC'), findsOneWidget);
+      final before = await fixture.observer.read();
+      final workspace = await fixture.data();
+      expect(workspace.events, isEmpty);
+      expect(workspace.notes.single.links, isEmpty);
+
+      final latest = workspace.notes.single.withContent(
+        title: workspace.notes.single.title,
+        body: '$passage\nAdditional context from another window.',
+      );
+      await fixture.observer.save(
+        WorkspaceMutation.workspace(
+          workspace.copyWith(notes: [latest]).encode(),
+        ),
+        expectedRevision: before.revision,
+      );
+      fixture.platform.loseNextReceipt = true;
+      await tester.tap(find.byTooltip('Add repeating event').hitTestable());
+      await tester.pumpAndSettle();
+      expect(capture, findsOneWidget);
+      expect(
+        find.textContaining('The linked draft could not be saved'),
+        findsOneWidget,
+      );
+
+      final accepted = await fixture.observer.read();
+      final stored = await fixture.data();
+      final original = stored.events.single;
+      final master = readInternalSeries(
+        stored.sections[workspaceCalendarSeriesSection],
+      ).single;
+      final note = stored.notes.single;
+      expect(accepted.revision, before.revision + 2);
+      expect(original.title, 'Boxing');
+      expect(master.id, original.id);
+      expect(master.event.start.kind, IcsDateTimeKind.utc);
+      expect(master.rule.weekdays, [DateTime.tuesday]);
+      expect(note.body, latest.body);
+      expect(
+        note.links.single,
+        NoteLink(kind: NoteLinkKind.event, id: master.id),
+      );
+
+      await tester.tap(find.byTooltip('Retry saving capture').hitTestable());
+      await tester.pumpAndSettle();
+      expect(capture, findsNothing);
+      final retried = await fixture.observer.read();
+      expect(retried.revision, accepted.revision);
+      expect(retried.snapshot.workspaceJson, accepted.snapshot.workspaceJson);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a removed source note leaves no orphaned event series', (
+    tester,
+  ) async {
+    final fixture = await _Fixture.open(
+      tester,
+      sourceText: 'every Friday 6pm Practice',
+      size: const Size(390, 844),
+    );
+    final capture = await _selectPhoneEvent(tester);
+    final workspace = await fixture.data();
+    final removed = await fixture.observer.save(
+      WorkspaceMutation.workspace(workspace.copyWith(notes: []).encode()),
+    );
+    await tester.tap(find.byTooltip('Add repeating event').hitTestable());
+    await tester.pumpAndSettle();
+    expect(capture, findsOneWidget);
+    expect(
+      find.textContaining('The source note is unavailable.'),
+      findsOneWidget,
+    );
+    final current = await fixture.observer.read();
+    expect(current.revision, removed.revision);
+    final durable = await fixture.data();
+    expect(durable.events, isEmpty);
+    expect(
+      readInternalSeries(durable.sections[workspaceCalendarSeriesSection]),
+      isEmpty,
+    );
+  });
+}
+
+Future<Finder> _selectPhoneEvent(WidgetTester tester) async {
+  final selection = tester.state<SelectableRegionState>(
+    find.byType(SelectableRegion),
+  );
+  selection.selectAll();
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('Create from selection').hitTestable());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Draft event').hitTestable());
+  await tester.pumpAndSettle();
+  return find.byType(QuickCapture);
 }
 
 final class _Fixture {
@@ -215,6 +315,7 @@ final class _RejectingPreferences extends InMemorySharedPreferencesAsync {
   _RejectingPreferences() : super.empty();
 
   bool rejectNextWrite = false;
+  bool loseNextReceipt = false;
 
   @override
   Future<bool> setString(
@@ -226,6 +327,11 @@ final class _RejectingPreferences extends InMemorySharedPreferencesAsync {
       rejectNextWrite = false;
       throw StateError('Synthetic workspace write failure');
     }
-    return super.setString(key, value, options);
+    final saved = await super.setString(key, value, options);
+    if (key == _storageKey && loseNextReceipt) {
+      loseNextReceipt = false;
+      throw StateError('Synthetic missed save receipt');
+    }
+    return saved;
   }
 }

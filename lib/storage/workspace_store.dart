@@ -24,7 +24,8 @@ export 'src/contracts.dart'
         WorkspaceRevisionConflict,
         WorkspaceSnapshot,
         WorkspaceStore,
-        WorkspaceStoreException;
+        WorkspaceStoreException,
+        workspaceCalendarSeriesSection;
 export 'src/preference_store.dart' show openPreferenceWorkspaceStore;
 
 /// Opens the workspace. Legacy preferences are read only for a new store.

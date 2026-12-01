@@ -43,6 +43,11 @@ String mutationFingerprint(WorkspaceMutation mutation) => digestText(
       collection.name,
       json,
     ],
+    AddWorkspaceCalendarSeries(:final originalJson, :final seriesJson) => [
+      'add-calendar-series',
+      originalJson,
+      seriesJson,
+    ],
     SetGymSessions(:final json) => ['gymSessions', json],
     SetWorkoutPlans(:final json) => ['workoutPlans', json],
     ReplaceWorkspace(:final snapshot) => ['replace', snapshotFields(snapshot)],

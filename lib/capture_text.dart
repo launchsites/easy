@@ -1,3 +1,5 @@
+import 'capture/calendar_entry_timing.dart';
+
 class EventCaptureText {
   const EventCaptureText({
     required this.title,
@@ -7,6 +9,8 @@ class EventCaptureText {
     this.duration,
     this.allDay = false,
     this.location,
+    this.repeatWeekday,
+    this.zone,
     this.error,
   });
 
@@ -17,6 +21,8 @@ class EventCaptureText {
   final Duration? duration;
   final bool allDay;
   final String? location;
+  final int? repeatWeekday;
+  final CalendarEntryZone? zone;
   final String? error;
 }
 
@@ -89,12 +95,51 @@ EventCaptureText parseEventCapture(
   String input, {
   required DateTime date,
   DateTime? now,
+}) => _parseEventCapture(input, date: date, now: now);
+
+/// Typed Calendar capture can explicitly select a weekly schedule or clock.
+/// Other capture paths keep their existing single-event contract.
+EventCaptureText parseTypedCalendarEvent(
+  String input, {
+  required DateTime date,
+  required DateTime now,
 }) {
-  final reference = _day(now?.toLocal() ?? date);
+  final modifiers = readCalendarEntryTiming(input);
+  if (modifiers.error case final error?) {
+    return EventCaptureText(
+      title: input.trim(),
+      date: _day(date),
+      error: error,
+    );
+  }
+  return _parseEventCapture(
+    modifiers.text,
+    date: date,
+    now: now,
+    repeatWeekday: modifiers.weekday,
+    zone: modifiers.zone,
+  );
+}
+
+EventCaptureText _parseEventCapture(
+  String input, {
+  required DateTime date,
+  required DateTime? now,
+  int? repeatWeekday,
+  CalendarEntryZone? zone,
+}) {
+  final clockNow = zone == null
+      ? now?.toLocal() ?? date
+      : zone.wallAt(now ?? date);
+  final reference = _day(clockNow, utc: zone != null);
   final place = _takeLocation(input.trim());
   final duration = _takeDuration(place.text);
   final clocks = _takeClocks(duration.text, reference);
-  final allDay = _takeAllDay(clocks.text, reference);
+  final allDay = _takeAllDay(
+    clocks.text,
+    reference,
+    allowLeading: repeatWeekday != null,
+  );
   final vagueDayPart = _vagueDayPartSuffix.firstMatch(allDay.text);
   final dayPart = vagueDayPart != null && !_quoted(allDay.text, vagueDayPart)
       ? vagueDayPart
@@ -108,7 +153,29 @@ EventCaptureText parseEventCapture(
     allowLeading:
         allDay.value || clocks.start != null || duration.value != null,
   );
-  final effectiveDate = datePhrase.value ?? _day(date);
+  final startClock = clocks.start;
+  final endClock = clocks.end;
+  final (startMinute, endMinute) = startClock == null
+      ? (null, null)
+      : _resolveRange(startClock, endClock);
+  final repeatedDate = repeatWeekday == null
+      ? null
+      : firstCalendarWeekday(
+          weekday: repeatWeekday,
+          now: now ?? date,
+          minute: startMinute,
+          zone: zone,
+        );
+  final firstRepeat = repeatedDate == null
+      ? null
+      : _validatedDay(
+          repeatedDate.year,
+          repeatedDate.month,
+          repeatedDate.day,
+          utc: zone != null,
+        );
+  final effectiveDate =
+      firstRepeat ?? datePhrase.value ?? _day(date, utc: zone != null);
   var error = _isUnresolvedZone(place.text)
       ? 'Enter the time in your device’s time zone.'
       : duration.error ?? clocks.error ?? datePhrase.error;
@@ -120,23 +187,29 @@ EventCaptureText parseEventCapture(
       )) {
     error = _invalidDate;
   }
-  final startClock = clocks.start;
-  final endClock = clocks.end;
-  if (allDay.value && (startClock != null || duration.value != null)) {
+  if (repeatWeekday != null && datePhrase.value != null) {
+    error ??= 'Use the repeating weekday on its own.';
+  } else if (repeatedDate != null && firstRepeat == null) {
+    error ??= 'That date is skipped in your device’s time zone.';
+  } else if (allDay.value &&
+      (startClock != null || duration.value != null || zone != null)) {
     error ??= 'Use only a date for an all-day event.';
+  } else if (!allDay.value && startClock == null && repeatWeekday != null) {
+    error ??= 'Enter a start time or “all day” for this repeating event.';
+  } else if (zone != null && startClock == null) {
+    error ??= 'Enter a start time with the time zone.';
   } else if (endClock != null && duration.value != null) {
     error ??= 'Choose a time range or a duration.';
   }
 
   DateTime? start;
   DateTime? end;
-  if (error == null && !allDay.value && startClock != null) {
-    final (startMinute, endMinute) = _resolveRange(startClock, endClock);
+  if (error == null && !allDay.value && startMinute != null) {
     final compatibleDayPart =
         dayPart == null ||
         (dayPart[2]!.toLowerCase() == 'morning') == (startMinute < 12 * 60);
     final resolvedStart = compatibleDayPart
-        ? _atMinute(effectiveDate, startMinute)
+        ? _atMinute(effectiveDate, startMinute, zone: zone)
         : (
             time: null,
             error: 'Check the time of day, using am, pm or a 24-hour time.',
@@ -152,15 +225,43 @@ EventCaptureText parseEventCapture(
       error ??= 'Enter a later end time or use an evening-to-morning range.';
     } else if (endMinute != null) {
       final endDate = endMinute < startMinute
-          ? _plusDays(effectiveDate, 1)
+          ? _plusDays(effectiveDate, 1, utc: zone != null)
           : effectiveDate;
-      final resolvedEnd = _atMinute(endDate, endMinute);
+      final resolvedEnd = _atMinute(endDate, endMinute, zone: zone);
       end = resolvedEnd.time;
       if (end == null || !end.isAfter(start)) {
         error = resolvedEnd.error ?? _invalidTime;
       }
-    } else if (duration.value case final length?) {
-      end = start.add(length);
+    } else {
+      final length =
+          duration.value ??
+          (repeatWeekday != null || zone != null
+              ? const Duration(hours: 1)
+              : null);
+      if (length != null) {
+        if (repeatWeekday == null) {
+          end = start.add(length);
+        } else {
+          final wallEnd = DateTime.utc(
+            effectiveDate.year,
+            effectiveDate.month,
+            effectiveDate.day,
+            0,
+            startMinute,
+          ).add(length);
+          final resolvedEnd = _atMinute(
+            wallEnd,
+            wallEnd.hour * 60 + wallEnd.minute,
+            zone: zone,
+          );
+          end = resolvedEnd.time;
+          if (end == null) {
+            error = resolvedEnd.error;
+          } else if (end.difference(start) != length) {
+            error = 'Enter an explicit end time across a clock change.';
+          }
+        }
+      }
     }
   }
 
@@ -172,6 +273,8 @@ EventCaptureText parseEventCapture(
     duration: duration.value,
     allDay: allDay.value,
     location: place.value,
+    repeatWeekday: repeatWeekday,
+    zone: zone,
     error: error,
   );
 }
@@ -241,12 +344,15 @@ DateTime? parseCaptureTime(String input, {required DateTime date}) {
 }
 
 /// Resolves a complete numeric date without assuming a regional date order.
-DateTime? parseCaptureNumericDate(String text) {
+DateTime? parseCaptureNumericDate(String text) => _captureNumericDate(text);
+
+DateTime? _captureNumericDate(String text, {bool utc = false}) {
   if (_yearFirstDate.firstMatch(text) case final date?) {
     return _validatedDay(
       int.parse(date[1]!),
       int.parse(date[3]!),
       int.parse(date[4]!),
+      utc: utc,
     );
   }
   final date = _trailingYearDate.firstMatch(text);
@@ -255,9 +361,9 @@ DateTime? parseCaptureNumericDate(String text) {
   final second = int.parse(date[2]!);
   final year = int.parse(date[3]!);
   if (first == second || second > 12) {
-    return _validatedDay(year, first, second);
+    return _validatedDay(year, first, second, utc: utc);
   }
-  if (first > 12) return _validatedDay(year, second, first);
+  if (first > 12) return _validatedDay(year, second, first, utc: utc);
   return null;
 }
 
@@ -392,7 +498,7 @@ DateTime? _parseDate(String text, DateTime reference) {
   }
 
   if (_yearFirstDate.hasMatch(lower) || _trailingYearDate.hasMatch(lower)) {
-    return parseCaptureNumericDate(lower);
+    return _captureNumericDate(lower, utc: reference.isUtc);
   }
 
   final monthFirst = _monthFirst.firstMatch(lower);
@@ -417,7 +523,7 @@ DateTime? _parseDate(String text, DateTime reference) {
         1;
     final day = int.parse(match[monthFirst == null ? 1 : 2]!);
     final year = int.tryParse(match[3] ?? '') ?? reference.year;
-    return _validatedDay(year, month, day);
+    return _validatedDay(year, month, day, utc: reference.isUtc);
   }
 
   final words = lower.split(RegExp(r'\s+'));
@@ -432,17 +538,19 @@ DateTime? _parseDate(String text, DateTime reference) {
   );
 }
 
-DateTime _day(DateTime value) => DateTime(value.year, value.month, value.day);
+DateTime _day(DateTime value, {bool utc = false}) =>
+    _plusDays(value, 0, utc: utc);
 
-DateTime _plusDays(DateTime value, int amount) =>
-    DateTime(value.year, value.month, value.day + amount);
+DateTime _plusDays(DateTime value, int amount, {bool utc = false}) => (utc
+    ? DateTime.utc
+    : DateTime.new)(value.year, value.month, value.day + amount);
 
 DateTime? _validatedShift(DateTime value, int amount) {
   final civil = DateTime.utc(value.year, value.month, value.day + amount);
-  return _validatedDay(civil.year, civil.month, civil.day);
+  return _validatedDay(civil.year, civil.month, civil.day, utc: value.isUtc);
 }
 
-DateTime? _validatedDay(int year, int month, int day) {
+DateTime? _validatedDay(int year, int month, int day, {bool utc = false}) {
   if (year < 1 ||
       year > 9999 ||
       month < 1 ||
@@ -451,36 +559,24 @@ DateTime? _validatedDay(int year, int month, int day) {
       day > 31) {
     return null;
   }
-  final value = DateTime(year, month, day);
+  final value = (utc ? DateTime.utc : DateTime.new)(year, month, day);
   return value.year == year && value.month == month && value.day == day
       ? value
       : null;
 }
 
-({DateTime? time, String? error}) _atMinute(DateTime date, int minute) {
-  final hour = minute ~/ 60;
-  final wall = DateTime.utc(date.year, date.month, date.day, hour, minute % 60);
-  // The local constructor selects one side of a fold. Test the surrounding
-  // offsets against the requested components to discover every matching side.
-  final offsets = {
-    for (final day in [-2, 0, 2])
-      wall.add(Duration(days: day)).toLocal().timeZoneOffset,
+({DateTime? time, String? error}) _atMinute(
+  DateTime date,
+  int minute, {
+  CalendarEntryZone? zone,
+}) {
+  final wall = DateTime.utc(date.year, date.month, date.day, 0, minute);
+  final matches = zone?.instantsAt(wall) ?? deviceCalendarInstantsAt(wall);
+  return switch (matches) {
+    [] => (time: null, error: _unavailableWallTime),
+    [final time] => (time: time, error: null),
+    _ => (time: null, error: _ambiguousWallTime),
   };
-  DateTime? result;
-  for (final offset in offsets) {
-    final candidate = wall.subtract(offset).toLocal();
-    if (candidate.year != date.year ||
-        candidate.month != date.month ||
-        candidate.day != date.day ||
-        candidate.hour != hour ||
-        candidate.minute != minute % 60 ||
-        candidate.second != 0) {
-      continue;
-    }
-    if (result != null) return (time: null, error: _ambiguousWallTime);
-    result = candidate;
-  }
-  return (time: result, error: result == null ? _unavailableWallTime : null);
 }
 
 final _locationSuffix = RegExp(
@@ -555,7 +651,11 @@ final _durationValues = RegExp(_durationPart, caseSensitive: false);
 
 final _allDay = RegExp(r'\ball[ -]+day\b', caseSensitive: false);
 
-({String text, bool value}) _takeAllDay(String text, DateTime reference) {
+({String text, bool value}) _takeAllDay(
+  String text,
+  DateTime reference, {
+  bool allowLeading = false,
+}) {
   for (final match in _allDay.allMatches(text)) {
     if (_quoted(text, match)) continue;
     final before = text.substring(0, match.start).trim();
@@ -563,7 +663,7 @@ final _allDay = RegExp(r'\ball[ -]+day\b', caseSensitive: false);
     if (after.isEmpty ||
         _parseDate(before, reference) != null ||
         _parseDate(after, reference) != null ||
-        (before.isEmpty && _dates.hasMatch(after))) {
+        (before.isEmpty && (allowLeading || _dates.hasMatch(after)))) {
       return (text: _remove(text, match.start, match.end), value: true);
     }
   }
