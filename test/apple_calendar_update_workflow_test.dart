@@ -1,6 +1,7 @@
 import 'package:easy/calendar_page.dart';
 import 'package:easy/calendar_sources/event_kit_calendar_adapter.dart';
 import 'package:easy/main.dart';
+import 'package:easy/notes/note_model.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter/services.dart';
@@ -150,23 +151,38 @@ void main() {
       await tester.pumpAndSettle();
       await preview(includeNotes: true);
       expect(find.text('Older notes'), findsOneWidget);
-      await tester.tap(find.text('Update calendar'));
-      await tester.pumpAndSettle();
-      expect(writes, 1);
-      final state = WorkspaceData.decode(
-        (await store.read()).snapshot.workspaceJson,
-      );
-      final copies = state.sections['appleCalendarCopies'] as Map;
-      expect((copies['local-event'] as Map)['revision'], updated);
-      expect(state.events.single.description, note);
-
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-      await preview();
       final peer = await openPreferenceWorkspaceStore(
         preferences: SharedPreferencesAsync(),
         readLegacy: () async => throw StateError('Expected the saved fixture'),
       );
+      final initial = await peer.read();
+      final observation = NoteItem(
+        id: 'peer-note',
+        title: 'Saved in the other window',
+        body: 'Independent of the approved event update.',
+        updated: start,
+      );
+      final unrelated = await peer.save(
+        WorkspaceMutation.workspace(
+          workspace.copyWith(notes: [observation]).encode(),
+        ),
+        expectedRevision: initial.revision,
+      );
+      await tester.tap(find.text('Update calendar'));
+      await tester.pumpAndSettle();
+      expect(writes, 1);
+      final durable = await store.read();
+      final state = WorkspaceData.decode(durable.snapshot.workspaceJson);
+      final copies = state.sections['appleCalendarCopies'] as Map;
+      expect((copies['local-event'] as Map)['revision'], updated);
+      expect(durable.revision, unrelated.revision + 1);
+      expect(state.notes.single.toJson(), observation.toJson());
+      expect(state.events.single.description, note);
+      expect(find.text('Save calendar link'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await preview();
       final current = await peer.read();
       final changed = state.copyWith(
         events: [

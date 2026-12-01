@@ -408,8 +408,8 @@ extension _WorkspaceAppleUpdates on _WorkspaceState {
       );
       changedApple = true;
       if (!mounted) return;
-      await _persistAppleReceipt(
-        event.id,
+      await _persistApprovedAppleCopy(
+        event,
         _PendingAppleReceipt(receipt, previousLink, event),
       );
       if (!mounted) return;
