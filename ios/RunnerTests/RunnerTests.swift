@@ -233,14 +233,18 @@ final class EventKitSimulatorReadTests: XCTestCase {
     let createArguments: [String: Any] = ["reviewToken": createToken, "confirmed": true]
     let created = try await fields("createReviewedEvent", createArguments)
     let eventID = try XCTUnwrap(created["eventId"] as? String)
-    let revision = try XCTUnwrap(created["revision"] as? String)
     XCTAssertEqual(created["calendarId"] as? String, calendarID)
     XCTAssertEqual(created["accountId"] as? String, accountID)
-    let createReplay = try await fields("createReviewedEvent", createArguments)
-    XCTAssertEqual(createReplay["eventId"] as? String, eventID)
-    XCTAssertEqual(createReplay["revision"] as? String, revision)
 
     store.reset()
+    let diagnostics = try await diagnoseCreatedEvent(
+      bridge, store: store, accountID: accountID, calendarID: calendarID, eventID: eventID,
+      expectedTitle: title, expectedStart: copyStart, expectedEnd: copyEnd,
+      hasRevision: created["revision"] is String
+    )
+    let diagnosticText = try JSONSerialization.data(withJSONObject: diagnostics, options: [.sortedKeys])
+    print("EASY_EVENTKIT_CREATED_DIAGNOSTICS \(String(decoding: diagnosticText, as: UTF8.self))")
+    try report(["writeDiagnostics": diagnostics, "stage": "principal reviewed create returned"])
     let copyEvents = try readFixture(store, ids, from: from, to: to)
     XCTAssertEqual(copyEvents.count, original.count + 1)
     let copy = try XCTUnwrap(copyEvents.first { $0.event == eventID })
@@ -252,6 +256,10 @@ final class EventKitSimulatorReadTests: XCTestCase {
     XCTAssertEqual(copy.notes, notes)
     XCTAssertEqual(copyEvents.filter { $0.event != eventID }, original)
 
+    let revision = try XCTUnwrap(created["revision"] as? String)
+    let createReplay = try await fields("createReviewedEvent", createArguments)
+    XCTAssertEqual(createReplay["eventId"] as? String, eventID)
+    XCTAssertEqual(createReplay["revision"] as? String, revision)
     var updateDraft = draft(updatedTitle, updateStart, updateEnd)
     updateDraft["location"] = updatedLocation
     let updateArguments: [String: Any] = [
@@ -286,6 +294,66 @@ final class EventKitSimulatorReadTests: XCTestCase {
     XCTAssertEqual(saved.location, updatedLocation)
     XCTAssertEqual(saved.notes, notes)
     XCTAssertEqual(finalEvents.filter { $0.event != eventID }, original)
+  }
+
+  @MainActor
+  private func diagnoseCreatedEvent(
+    _ bridge: EventKitCalendarBridge, store: EKEventStore, accountID: String,
+    calendarID: String, eventID: String, expectedTitle: String,
+    expectedStart: Date, expectedEnd: Date, hasRevision: Bool
+  ) async throws -> [String: Any] {
+    func eventEvidence(_ event: EKEvent?) -> [String: Any] {
+      guard let event else { return ["visible": false] }
+      return [
+        "visible": true,
+        "eventIdMatches": event.eventIdentifier == eventID,
+        "calendarItemIdMatches": event.calendarItemIdentifier == eventID,
+        "calendarIdMatches": event.calendar?.calendarIdentifier == calendarID,
+        "localSourceMatches": event.calendar?.source?.sourceType == .local &&
+          event.calendar?.source?.sourceIdentifier == accountID,
+        "titleMatches": event.title == expectedTitle,
+        "startMatches": event.startDate == expectedStart,
+        "endMatches": event.endDate == expectedEnd,
+        "hasRecurrenceRules": event.hasRecurrenceRules,
+        "recurrenceRuleCount": event.recurrenceRules?.count ?? 0,
+        "isDetached": event.isDetached,
+        "hasOccurrenceDate": event.occurrenceDate != nil,
+        "occurrenceDateMatchesStart": event.occurrenceDate == expectedStart,
+        "hasLastModifiedDate": event.lastModifiedDate != nil,
+      ]
+    }
+
+    func lookups(_ provider: EKEventStore) -> [String: Any] {
+      let calendar = provider.calendar(withIdentifier: calendarID)
+      let visible = calendar.map { selected in
+        provider.events(matching: provider.predicateForEvents(
+          withStart: expectedStart - 60, end: expectedEnd + 60, calendars: [selected]
+        )).filter { $0.title == expectedTitle }
+      } ?? []
+      return [
+        "byEventId": eventEvidence(provider.event(withIdentifier: eventID)),
+        "byCalendarItemId": eventEvidence(provider.calendarItem(withIdentifier: eventID) as? EKEvent),
+        "predicateMatches": visible.count,
+        "predicateEvent": eventEvidence(visible.first),
+      ]
+    }
+
+    let existing = lookups(store)
+    let fresh = lookups(EKEventStore())
+    let projection = try await read(bridge, window: [
+      "startMilliseconds": milliseconds(expectedStart - 60),
+      "endMilliseconds": milliseconds(expectedEnd + 60),
+    ], keys: [["accountId": accountID, "calendarId": calendarID]])
+      .filter { $0["title"] as? String == expectedTitle }
+    return [
+      "createReceiptHasRevision": hasRevision,
+      "resetFixtureStore": existing,
+      "freshStore": fresh,
+      "bridgeMatches": projection.count,
+      "bridgeEventIdMatches": projection.first?["eventId"] as? String == eventID,
+      "bridgeMarkedRecurring": projection.first?["recurring"] as? Bool == true,
+      "bridgeHasRecurrenceId": projection.first?["recurrenceId"] is String,
+    ]
   }
 
   private func report(_ results: [String: Any]) throws {
