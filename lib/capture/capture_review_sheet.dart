@@ -43,6 +43,9 @@ typedef ReviewCaptureWithAi =
       ({CaptureArchiveEntry? draft, CaptureReview? review, String? message})
     >
     Function(BuildContext context, {String? draftId, required String text});
+typedef TranscribeCapture = Future<CaptureArchiveEntry> Function(
+  CaptureArchiveEntry,
+);
 
 class CaptureReviewSheet extends StatefulWidget {
   const CaptureReviewSheet({
@@ -55,6 +58,7 @@ class CaptureReviewSheet extends StatefulWidget {
     this.onAiReview,
     this.onCancelAi,
     this.onTranscribe,
+    this.onSetupLocalTranscription,
     this.onCancelTranscription,
     this.onCloudTranscribe,
     this.onCancelCloudTranscription,
@@ -75,7 +79,8 @@ class CaptureReviewSheet extends StatefulWidget {
   final Future<void> Function(CaptureArchiveEntry)? onPlayDraft;
   final ReviewCaptureWithAi? onAiReview;
   final VoidCallback? onCancelAi;
-  final Future<CaptureArchiveEntry> Function(CaptureArchiveEntry)? onTranscribe;
+  final TranscribeCapture? onTranscribe;
+  final Future<TranscribeCapture?> Function()? onSetupLocalTranscription;
   final VoidCallback? onCancelTranscription;
   final Future<({CaptureArchiveEntry? draft, String? message})> Function(
     BuildContext context,
@@ -105,6 +110,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   var _working = false;
   var _usingAi = false;
   var _transcribing = false;
+  late var _transcribeLocally = widget.onTranscribe;
   VoidCallback? _stopTranscription;
   final _selected = <CaptureProposal>{};
   var _workouts = <CaptureProposal, CaptureWorkoutPreview>{};
@@ -259,6 +265,23 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
     ),
   );
 
+  Future<void> _setupLocalTranscription() async {
+    final setup = widget.onSetupLocalTranscription;
+    if (_working || setup == null) return;
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      final transcribe = await setup();
+      if (mounted) _transcribeLocally = transcribe;
+    } catch (_) {
+      if (mounted) _error = 'Local transcription setup could not be opened.';
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _transcribe({bool cloud = false}) async {
     final draft = _selectedDraft;
     if (_working ||
@@ -266,7 +289,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
         draft.audio == null ||
         (cloud
             ? widget.onCloudTranscribe == null
-            : widget.onTranscribe == null)) {
+            : _transcribeLocally == null)) {
       return;
     }
     // The transcript is separate from any text already entered by the user.
@@ -282,7 +305,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
     try {
       final result = cloud
           ? await widget.onCloudTranscribe!(context, draft)
-          : (draft: await widget.onTranscribe!(draft), message: null);
+          : (draft: await _transcribeLocally!(draft), message: null);
       if (!mounted) return;
       setState(() {
         _error = result.message;
@@ -396,10 +419,17 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                             child: const Text('Stop transcription'),
                           )
                         else if (_controller.text.trim().isEmpty) ...[
-                          if (widget.onTranscribe != null)
+                          if (_transcribeLocally != null)
                             TextButton(
                               onPressed: _working ? null : _transcribe,
                               child: const Text('Transcribe locally'),
+                            )
+                          else if (widget.onSetupLocalTranscription != null)
+                            TextButton(
+                              onPressed: _working
+                                  ? null
+                                  : _setupLocalTranscription,
+                              child: const Text('Set up local transcription'),
                             ),
                           if (widget.onCloudTranscribe != null)
                             TextButton(

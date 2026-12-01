@@ -26,6 +26,7 @@ const _speech =
 const _ambiguousSpeech =
     'For Personal, schedule coffee tomorrow around four, and for Work, '
     'I need to send the lead list by 03/04.';
+const _voiceSettingsKey = 'easy.voice-transcription.v1';
 
 void main() {
   testWidgets(
@@ -79,6 +80,14 @@ test -s "$wave"
 /bin/cat "${model%/*}/fixture-response.json" > "$output.json"
 ''');
       expect(Process.runSync('/bin/chmod', ['700', worker.path]).exitCode, 0);
+      const picker = MethodChannel('plugins.flutter.io/file_selector');
+      final selectedPaths = [worker.path, weights.path].iterator;
+      messenger.setMockMethodCallHandler(picker, (call) async {
+        expect(call.method, 'openFile');
+        expect(selectedPaths.moveNext(), isTrue);
+        return [selectedPaths.current];
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(picker, null));
       void speech(String text) {
         response.writeAsStringSync(
           jsonEncode({
@@ -94,15 +103,6 @@ test -s "$wave"
       await prefs.setString(
         'easy.workspace.v1',
         WorkspaceData(events: [], tasks: [], notes: []).encode(),
-      );
-      await prefs.setString(
-        'easy.voice-transcription.v1',
-        jsonEncode(
-          VoiceTranscriptionConfig(
-            executable: worker.path,
-            model: weights.path,
-          ).toJson(),
-        ),
       );
       final workout = _workout();
       await prefs.setStringList('easy.gym-sessions.v1', [workout.encode()]);
@@ -155,23 +155,65 @@ test -s "$wave"
         await tester.pump();
       }
 
-      Future<void> saveAndTranscribe(String transcript) async {
+      Future<void> setupTranscription(WorkspaceRevision beforeSetup) async {
+        final setup = find.text('Set up local transcription');
+        final settings = find.text('Voice transcription');
+        final transcribe = find.text('Transcribe locally');
+        expect(transcribe, findsNothing);
+        expect(await prefs.getString(_voiceSettingsKey), isNull);
+        await _tap(tester, setup, waitFor: settings);
+        await _tap(tester, find.byTooltip('Back'), waitFor: setup);
+        expect(await prefs.getString(_voiceSettingsKey), isNull);
+        expect((await persisted()).revision, beforeSetup.revision);
+        expect(find.text('Play recording'), findsOneWidget);
+
+        await _tap(tester, setup, waitFor: settings);
+        await _tap(tester, find.text('whisper.cpp executable'));
+        await _tap(tester, find.text('Whisper model file'));
+        await _tap(
+          tester,
+          find.widgetWithText(FilledButton, 'Save'),
+          waitFor: transcribe,
+        );
+        expect(setup, findsNothing);
+        expect(
+          jsonDecode((await prefs.getString(_voiceSettingsKey))!),
+          VoiceTranscriptionConfig(
+            executable: worker.path,
+            model: weights.path,
+          ).toJson(),
+        );
+        final afterSetup = await persisted();
+        expect(afterSetup.revision, beforeSetup.revision);
+        expect(
+          afterSetup.snapshot.workspaceJson,
+          beforeSetup.snapshot.workspaceJson,
+        );
+        expect(requests.outbound, isEmpty);
+      }
+
+      Future<void> saveAndTranscribe(
+        String transcript, {
+        bool setup = false,
+      }) async {
         await _tap(
           tester,
           find.text('Stop and save'),
-          waitFor: find.text('Transcribe locally'),
+          waitFor: find.text(
+            setup ? 'Set up local transcription' : 'Transcribe locally',
+          ),
         );
         final sheet = tester.widget<CaptureReviewSheet>(
           find.byType(CaptureReviewSheet),
         );
         expect(sheet.onAiReview, isNull);
         expect(sheet.onCloudTranscribe, isNull);
-        final saved = WorkspaceData.decode(
-          (await persisted()).snapshot.workspaceJson,
-        );
+        final revision = await persisted();
+        final saved = WorkspaceData.decode(revision.snapshot.workspaceJson);
         expect(saved.captures.last.audio, isNotNull);
         expect(saved.captures.last.text, isEmpty);
         expect(saved.captures.last.voiceTranscript, isFalse);
+        if (setup) await setupTranscription(revision);
         await _tap(
           tester,
           find.text('Transcribe locally'),
@@ -191,7 +233,7 @@ test -s "$wave"
       expect(find.byType(GymSessionPage), findsOneWidget);
 
       await startRecording(pulse);
-      await saveAndTranscribe(_speech);
+      await saveAndTranscribe(_speech, setup: true);
       await _tap(tester, find.widgetWithText(FilledButton, 'Review'));
       expect(find.text('send the lead brief'), findsOneWidget);
       expect(find.text('coffee with Riley'), findsOneWidget);
