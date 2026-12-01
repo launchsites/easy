@@ -170,6 +170,16 @@ void main() {
     expect(taps, 0);
     await tester.tapAt(center);
     expect(taps, 1);
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pump();
+      final addItem = find.semantics.byLabel('Add item');
+      expect(addItem.evaluate().single.flagsCollection.isButton, isTrue);
+      tester.semantics.tap(addItem);
+      expect(taps, 2);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('held capture retains the pointer through overlay insertion', (

@@ -155,7 +155,7 @@ void main() {
     expect(find.text('Tasks due today'), findsNothing);
     expect(find.text('Book next week'), findsNothing);
     expect(find.text('Log working weights'), findsNothing);
-    expect(find.text('Objectives'), findsNothing);
+    expect(find.text('Tasks'), findsNothing);
     expect(find.text('Schedule'), findsNothing);
     expect(
       tester.getTopLeft(find.text('Warm-up')).dy,
@@ -163,14 +163,14 @@ void main() {
     );
   });
 
-  testWidgets('a mode omits missing note and schedule sections', (
+  testWidgets('an empty focus omits its note, schedule, and tasks sections', (
     tester,
   ) async {
     await _show(
       tester,
       MobileHome(
         date: DateTime(2030, 1, 10),
-        mode: 'gym',
+        mode: 'work',
         modeControl: const Text('Mode control'),
         note: null,
         events: const [],
@@ -183,15 +183,15 @@ void main() {
       ),
     );
 
-    expect(find.text('Gym'), findsOneWidget);
-    expect(find.text('Objectives'), findsOneWidget);
+    expect(find.text('Work'), findsOneWidget);
+    expect(find.text('Tasks'), findsNothing);
+    expect(find.text('Objectives'), findsNothing);
+    expect(find.text('Upcoming today'), findsNothing);
     expect(find.text('Schedule'), findsNothing);
     expect(find.text('Note to self'), findsNothing);
   });
 
-  testWidgets('home keeps completed rows after its open objectives', (
-    tester,
-  ) async {
+  testWidgets('home keeps completed rows after its open tasks', (tester) async {
     final day = DateTime(2026, 11, 30);
     const active = TaskItem(
       id: 'focus',
@@ -213,7 +213,13 @@ void main() {
         date: day,
         mode: 'work',
         modeControl: const Text('Mode'),
-        note: null,
+        note: NoteItem(
+          id: 'notes',
+          title: 'Work meeting notes',
+          body: 'Follow up with the studio.',
+          category: 'work',
+          updated: day,
+        ),
         events: const [],
         tasks: [
           latest,
@@ -234,6 +240,9 @@ void main() {
       ),
     );
     final finished = find.text(latest.title);
+    expect(find.text('Note'), findsOneWidget);
+    expect(find.text('Note to self'), findsNothing);
+    expect(find.text('Tasks'), findsOneWidget);
     expect(find.text('Completed before this day'), findsNothing);
     expect(
       tester.getTopLeft(finished).dy,
@@ -313,7 +322,7 @@ void main() {
         onTaskToggle: (_) {},
       ),
       size: const Size(320, 568),
-      textScale: 1.8,
+      textScale: 2,
     );
 
     expect(tester.takeException(), isNull);

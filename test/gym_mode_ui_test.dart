@@ -98,6 +98,7 @@ void main() {
       ),
     );
 
+    expect(find.text('Next workout'), findsOneWidget);
     expect(find.text('Strength A'), findsOneWidget);
     expect(find.text('Wed, Nov 25 · 5:30 PM'), findsOneWidget);
     expect(find.text('Exercise 5'), findsOneWidget);
@@ -136,6 +137,7 @@ void main() {
     expect(find.text('Freestyle'), findsOneWidget);
 
     await tester.pumpWidget(home(true));
+    expect(find.text('Current workout'), findsOneWidget);
     expect(find.text('Workout in progress'), findsOneWidget);
     expect(find.text('Freestyle'), findsNothing);
     await tester.tap(find.text('Resume'));

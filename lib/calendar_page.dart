@@ -371,7 +371,7 @@ class _CalendarPageState extends State<CalendarPage> {
       ),
     );
     final heading = Semantics(
-      container: !mobile,
+      container: true,
       header: mobile,
       button: true,
       label: spokenDate,

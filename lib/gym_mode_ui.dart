@@ -90,8 +90,16 @@ class GymWorkoutOverview extends StatelessWidget {
           children: [
             Expanded(
               child: Semantics(
+                container: true,
                 header: true,
-                child: const Text('Workout', style: sectionHeadingStyle),
+                child: Text(
+                  active
+                      ? 'Current workout'
+                      : name.isNotEmpty
+                      ? 'Next workout'
+                      : 'Workout',
+                  style: sectionHeadingStyle,
+                ),
               ),
             ),
             TextButton.icon(

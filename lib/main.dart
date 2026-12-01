@@ -127,6 +127,7 @@ import 'today_page.dart';
 import 'workout_plan.dart';
 import 'workout_plans_page.dart';
 import 'workspace_data.dart';
+import 'workspace_day_boundary.dart';
 
 part 'workspace_chrome.dart';
 part 'workspace_capture_submission.dart';
@@ -372,6 +373,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   List<WorkoutPlan>? _savedWorkoutPlans;
   var _calendarDate = dateOnly(DateTime.now());
   DateTime get _today => dateOnly(DateTime.now());
+  late final _dayBoundary = WorkspaceDayBoundary(
+    onDateChanged: _workspaceDateChanged,
+  );
   var _destination = _Destination.today;
   final _mountedDestinations = {_Destination.today};
   String? _space;
@@ -475,6 +479,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final boundary = _dayBoundary;
+    if (lifecycle == null || lifecycle == AppLifecycleState.resumed) {
+      boundary.start();
+    }
     _appleFeed.addListener(_calendarViewsChanged);
     _icsFeed.addListener(_calendarViewsChanged);
     _internalFeed.addListener(_calendarViewsChanged);
@@ -486,6 +495,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _dayBoundary.pause();
     _appleFeed.dispose();
     _icsFeed.dispose();
     _internalFeed.dispose();
@@ -528,6 +538,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _dayBoundary.start();
+    } else {
+      _dayBoundary.pause();
+    }
     _ai?.setForeground(
       state == AppLifecycleState.resumed && _allows(EasyFeature.ai),
     );
@@ -559,6 +574,12 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       _automationCalendarTimer?.cancel();
       _todayFitTimer?.cancel();
     }
+  }
+
+  void _workspaceDateChanged() {
+    if (!mounted || _loading) return;
+    setState(() {});
+    _queueTodayFit();
   }
 
   Future<void> _load() async {
@@ -4849,6 +4870,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
             TodayPage(
               date: _today,
               title: mode?.name ?? 'Today',
+              hideEmptySections: mode != null,
               showSchedule: showSchedule,
               showTasks: showTasks,
               focusedContent: focusedContent,

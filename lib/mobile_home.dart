@@ -113,6 +113,8 @@ class MobileHome extends StatelessWidget {
     const eventLimit = 3;
     final remainingEvents = dayEvents.length - eventLimit;
     final objectives = showTaskSection ? _objectives(day) : const <TaskItem>[];
+    final showTasksHere =
+        showTaskSection && (activeMode == null || objectives.isNotEmpty);
     final schedule = _HomeSection(
       title: isToday ? 'Upcoming today' : 'Schedule',
       children: [
@@ -152,19 +154,13 @@ class MobileHome extends StatelessWidget {
           ? null
           : (onWhatFitsNow == null ? 'Plan day' : 'What fits now', taskAction),
       title: activeMode != null
-          ? 'Objectives'
+          ? 'Tasks'
           : isToday
           ? 'Tasks due today'
           : 'Tasks due',
       children: [
         if (objectives.isEmpty)
-          _EmptySection(
-            activeMode != null
-                ? 'No open objectives.'
-                : isToday
-                ? 'No tasks due today.'
-                : 'No tasks due.',
-          ),
+          _EmptySection(isToday ? 'No tasks due today.' : 'No tasks due.'),
       ],
     );
 
@@ -203,7 +199,9 @@ class MobileHome extends StatelessWidget {
                   if (note != null || activeMode == null) ...[
                     block(
                       _HomeSection(
-                        title: 'Note to self',
+                        title: note == null || note.noteToSelf
+                            ? 'Note to self'
+                            : 'Note',
                         children: [
                           _HomeNote(
                             note: note,
@@ -223,7 +221,7 @@ class MobileHome extends StatelessWidget {
                     block(schedule),
                     block(gap),
                   ],
-                  if (showTaskSection) ...[
+                  if (showTasksHere) ...[
                     block(taskHeading),
                     if (objectives.isNotEmpty)
                       SliverList.separated(
@@ -248,7 +246,7 @@ class MobileHome extends StatelessWidget {
                   ],
                   if (activeMode != null &&
                       showScheduleSection &&
-                      (dayEvents.isNotEmpty || !showTaskSection)) ...[
+                      dayEvents.isNotEmpty) ...[
                     block(schedule),
                     block(gap),
                   ],

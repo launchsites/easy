@@ -21,6 +21,7 @@ class TodayPage extends StatelessWidget {
     this.title = 'Today',
     this.showSchedule = true,
     this.showTasks = true,
+    this.hideEmptySections = false,
     this.focusedContent,
     super.key,
   });
@@ -40,6 +41,7 @@ class TodayPage extends StatelessWidget {
   final String title;
   final bool showSchedule;
   final bool showTasks;
+  final bool hideEmptySections;
   final Widget? focusedContent;
 
   @override
@@ -69,6 +71,9 @@ class TodayPage extends StatelessWidget {
       if (index > 0) openTasks.insert(0, openTasks.removeAt(index));
     }
     final taskCount = openTasks.length + completedTasks.length;
+    final showScheduleHere =
+        showSchedule && (!hideEmptySections || dayEvents.isNotEmpty);
+    final showTasksHere = showTasks && (!hideEmptySections || taskCount > 0);
     final bottom = mobile ? MediaQuery.paddingOf(context).bottom + 110.0 : 52.0;
 
     Widget framed(Widget child) => Align(
@@ -116,16 +121,17 @@ class TodayPage extends StatelessWidget {
                     SizedBox(height: mobile ? 32 : 45),
                     if (focusedContent case final content?) ...[
                       content,
-                      if (showTasks || showSchedule) const SizedBox(height: 33),
+                      if (showTasksHere || showScheduleHere)
+                        const SizedBox(height: 33),
                     ],
-                    if (showSchedule) ...[
+                    if (showScheduleHere) ...[
                       const _SectionHeading('Schedule'),
                       const SizedBox(height: 14),
                     ],
                   ],
                 ),
               ),
-              if (showSchedule) ...[
+              if (showScheduleHere) ...[
                 if (dayEvents.isEmpty)
                   block(const _EmptyMessage('Nothing scheduled for today.'))
                 else
@@ -146,9 +152,9 @@ class TodayPage extends StatelessWidget {
                       );
                     },
                   ),
-                if (showTasks) block(SizedBox(height: mobile ? 23 : 33)),
+                if (showTasksHere) block(SizedBox(height: mobile ? 23 : 33)),
               ],
-              if (showTasks) ...[
+              if (showTasksHere) ...[
                 block(
                   Column(
                     children: [

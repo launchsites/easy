@@ -35,6 +35,56 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets(
+    'focused tablet Today hides empty sections and keeps completions for the day',
+    (tester) async {
+      _viewport(tester, const Size(768, 1024));
+      final day = DateTime(2026, 11, 30);
+      final previous = DateTime(2026, 11, 29);
+      final finishedToday = TaskItem(
+        id: 'today',
+        title: 'Finished a previous deadline today',
+        category: 'work',
+        date: previous,
+        done: true,
+        completedAt: DateTime(2026, 11, 30, 9).toUtc(),
+      );
+      final finishedEarlier = TaskItem(
+        id: 'previous',
+        title: 'Finished yesterday',
+        category: 'work',
+        date: previous,
+        done: true,
+        completedAt: DateTime(2026, 11, 29, 9).toUtc(),
+      );
+      Future<void> show(List<TaskItem> tasks) => _mount(
+        tester,
+        TodayPage(
+          date: day,
+          title: 'Work',
+          events: [],
+          tasks: tasks,
+          hideEmptySections: true,
+          onEventTap: (_) {},
+          onTaskTap: (_) {},
+          onTaskToggle: (_) {},
+        ),
+      );
+
+      await show([finishedEarlier]);
+      expect(find.text('Work'), findsOneWidget);
+      expect(find.text('Schedule'), findsNothing);
+      expect(find.text('Tasks'), findsNothing);
+
+      await show([finishedEarlier, finishedToday]);
+      expect(find.text('Schedule'), findsNothing);
+      expect(find.text('Tasks'), findsOneWidget);
+      expect(find.text(finishedToday.title), findsOneWidget);
+      expect(find.text(finishedEarlier.title), findsNothing);
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+    },
+  );
+
   final day = DateTime(2026, 11, 24);
   final tomorrow = DateUtils.addDaysToDate(day, 1);
 

@@ -50,7 +50,13 @@ void main() {
     expect(task, findsOneWidget);
 
     await _openMobileDestination(tester, 'Today');
-    expect(find.text('Objectives'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(MobileHome),
+        matching: find.text('Tasks'),
+      ),
+      findsOneWidget,
+    );
     expect(task, findsOneWidget);
 
     await _openMobileDestination(tester, 'Tasks');
@@ -71,6 +77,43 @@ void main() {
     await _openMobileDestination(tester, 'Tasks');
     expect(find.byType(TasksPage), findsOneWidget);
     expect(task, findsOneWidget);
+  });
+
+  testWidgets('Mobile calendar date and capture have separate actions', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(320, 568));
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        const EasyApp(openStore: openPreferenceWorkspaceStore),
+      );
+      await tester.pumpAndSettle();
+      await _openMobileDestination(tester, 'Calendar');
+
+      final calendar = find.byType(CalendarPage);
+      final localizations = MaterialLocalizations.of(tester.element(calendar));
+      final label = localizations.formatFullDate(DateTime.now());
+      final date = find.bySemanticsLabel(label);
+      final add = find.bySemanticsLabel('Add item');
+      expect(date, findsOneWidget);
+      expect(add, findsOneWidget);
+      final dateNode = tester.getSemantics(date);
+      final addNode = tester.getSemantics(add);
+      expect(dateNode.rect.height, lessThan(120));
+      expect(addNode.parent, isNot(same(dateNode)));
+    } finally {
+      semantics.dispose();
+    }
+
+    await tester.tap(find.byKey(const ValueKey('calendar-date')));
+    await tester.pumpAndSettle();
+    expect(find.text('14-day agenda'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add item'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Add event'), findsOneWidget);
   });
 
   testWidgets('Capture can send a task to Work while Gym stays focused', (

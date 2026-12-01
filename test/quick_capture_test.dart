@@ -37,15 +37,23 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 270);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
+    final editable = find.byType(EditableText);
+    final titleFocus = tester.widget<EditableText>(editable).focusNode;
     await tester.enterText(_field, 'Mobility check');
     await _submit(tester);
     expect(find.text('Mon, Nov 23'), findsOneWidget);
     expect(find.text('Start time'), findsOneWidget);
     expect(find.byType(TextFormField), findsOneWidget);
+    final startFocus = tester.widget<EditableText>(editable).focusNode;
+    expect(startFocus, isNot(same(titleFocus)));
+    expect(startFocus.hasFocus, isTrue);
     await tester.enterText(_field, '17:30');
     await _submit(tester);
     expect(find.text('End time'), findsOneWidget);
     expect(find.byType(TextFormField), findsOneWidget);
+    final endFocus = tester.widget<EditableText>(editable).focusNode;
+    expect(endFocus, isNot(same(startFocus)));
+    expect(endFocus.hasFocus, isTrue);
     await tester.enterText(_field, '17:00');
     await _submit(tester);
     expect(
@@ -117,6 +125,36 @@ void main() {
       expect(result.noteToSelf, true);
     },
   );
+
+  testWidgets('switching capture kind transfers focus and preserves text', (
+    tester,
+  ) async {
+    final capture = await _setup(tester, RecordKind.task);
+    final editable = find.byType(EditableText);
+    final original = tester.state<EditableTextState>(editable);
+    final singleLineFocus = tester.widget<EditableText>(editable).focusNode;
+    await tester.enterText(_field, 'First line');
+    await tester.tap(find.text('Event'));
+    await tester.pumpAndSettle();
+    final eventInput = tester.widget<EditableText>(editable);
+    expect(eventInput.controller.text, 'First line');
+    expect(eventInput.focusNode, isNot(same(singleLineFocus)));
+    expect(eventInput.focusNode.hasFocus, isTrue);
+    await tester.tap(find.text('Note'));
+    await tester.pumpAndSettle();
+
+    expect(tester.state<EditableTextState>(editable), isNot(same(original)));
+    final noteInput = tester.widget<EditableText>(editable);
+    expect(noteInput.controller.text, 'First line');
+    expect(noteInput.focusNode, isNot(same(eventInput.focusNode)));
+    expect(noteInput.focusNode.hasFocus, isTrue);
+    await tester.enterText(_field, 'First line\nSecond line');
+    await tester.tap(find.byTooltip('Add note'));
+    await tester.pumpAndSettle();
+    final note = capture.result as NoteItem;
+    expect(note.title, 'First line');
+    expect(note.body, 'Second line');
+  });
 
   testWidgets('switching away from a note can retry a failed draft cleanup', (
     tester,

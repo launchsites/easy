@@ -68,7 +68,8 @@ void main() {
       preferences.holdNext = pending;
       await tester.tap(find.byTooltip('Add task').hitTestable());
       await tester.pump();
-      expect(tester.widget<EditableText>(_input).readOnly, isTrue);
+      await tester.enterText(_input, 'This edit is too late');
+      expect(tester.widget<EditableText>(_input).controller.text, text);
       await tester.binding.handlePopRoute();
       await tester.pump();
       expect(_capture, findsOneWidget);

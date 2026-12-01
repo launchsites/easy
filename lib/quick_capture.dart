@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -72,7 +73,17 @@ class _QuickCaptureState extends State<QuickCapture> {
       selection: TextSelection.collapsed(offset: widget.initialText.length),
     ),
   );
-  final _focus = FocusNode();
+  final _fieldFocus = {
+    for (final kind in RecordKind.values)
+      (kind, _CaptureStep.text): FocusNode(),
+    (RecordKind.event, _CaptureStep.start): FocusNode(),
+    (RecordKind.event, _CaptureStep.end): FocusNode(),
+  };
+  late final _inputFormatters = [
+    TextInputFormatter.withFunction(
+      (previous, next) => _busy ? previous : next,
+    ),
+  ];
   final _openedAt = DateTime.now();
   late final _recordId = _newCaptureId();
   late RecordKind _kind = widget.noteToSelf ? RecordKind.note : widget.kind;
@@ -93,7 +104,9 @@ class _QuickCaptureState extends State<QuickCapture> {
   @override
   void dispose() {
     _text.dispose();
-    _focus.dispose();
+    for (final node in _fieldFocus.values) {
+      node.dispose();
+    }
     super.dispose();
   }
 
@@ -138,6 +151,8 @@ class _QuickCaptureState extends State<QuickCapture> {
   }
 
   bool get _busy => _saving || _closing;
+
+  FocusNode get _focus => _fieldFocus[(_kind, _step)]!;
 
   bool get _hasNoteDraft =>
       widget.onNoteDraftChanged != null &&
@@ -606,14 +621,22 @@ class _QuickCaptureState extends State<QuickCapture> {
     final multiline = _kind == RecordKind.note;
     final radius = BorderRadius.circular(14);
     return TextFormField(
+      // Give each prompt its own input connection so it receives keyboard
+      // and accessibility edits as soon as its field takes focus.
+      key: ObjectKey(_focus),
       controller: _text,
       focusNode: _focus,
       autofocus: true,
-      readOnly: _busy,
+      // Keep the same platform input connection through save and dismissal.
+      inputFormatters: _inputFormatters,
       maxLines: multiline ? 4 : 1,
       minLines: 1,
+      // Web's "done" action restarts the browser connection even when
+      // validation keeps this same prompt open for correction.
       textInputAction: multiline
           ? TextInputAction.newline
+          : kIsWeb
+          ? TextInputAction.unspecified
           : TextInputAction.done,
       keyboardType: multiline ? TextInputType.multiline : TextInputType.text,
       textCapitalization: _step == _CaptureStep.text
