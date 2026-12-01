@@ -469,29 +469,43 @@ void main() {
     expect(fixture.saved, isEmpty);
   });
 
-  test('local capture schema does not change the estimate request', () async {
-    final fixture = _Fixture();
-    final config = _local(captureJsonSchema: true, allowEstimates: true);
-    final provider = fixture.provider((request) async {
-      final body = jsonDecode((request as http.Request).body) as Map;
-      expect(body.containsKey('response_format'), false);
-      expect(request.headers.containsKey('authorization'), false);
-      return _completion({
-        'captureId': fixture.input.id,
-        'sourceRevision': fixture.input.revision,
-        'contextRevision': fixture.input.context.revision,
-        'minutes': 35,
-      });
-    });
-    final result = await provider.estimate(
-      config: config,
-      claim: fixture.claim(config, work: AiWorkKind.discretionary),
-      input: AiEstimateInput(title: 'Draft the brief'),
-      currentRevision: fixture.currentRevision,
-    );
-    expect(result.value!.duration, const Duration(minutes: 35));
-    expect(fixture.saved, isEmpty);
-  });
+  test(
+    'Local estimate fields stay the same with or without a schema',
+    () async {
+      for (final structured in [false, true]) {
+        final fixture = _Fixture();
+        final config = _local(
+          captureJsonSchema: structured,
+          allowEstimates: true,
+        );
+        final provider = fixture.provider((request) async {
+          final body = jsonDecode((request as http.Request).body) as Map;
+          final user = (body['messages'] as List).last as Map;
+          expect(body.containsKey('response_format'), structured);
+          expect(request.headers.containsKey('authorization'), false);
+          final identity = {
+            'captureId': fixture.input.id,
+            'sourceRevision': fixture.input.revision,
+            'contextRevision': fixture.input.context.revision,
+          };
+          expect(jsonDecode(user['content'] as String), {
+            ...identity,
+            'title': 'Draft the brief',
+          });
+          return _completion({...identity, 'minutes': 35});
+        });
+        final result = await provider.estimate(
+          config: config,
+          claim: fixture.claim(config, work: AiWorkKind.discretionary),
+          input: AiEstimateInput(title: 'Draft the brief'),
+          currentRevision: fixture.currentRevision,
+        );
+        expect(result.succeeded, isTrue, reason: '${result.failure}');
+        expect(result.value!.duration, const Duration(minutes: 35));
+        expect(fixture.saved, isEmpty);
+      }
+    },
+  );
 
   test(
     'local capture schema overhead is included in the request limit',
@@ -927,7 +941,7 @@ void main() {
   );
 
   test(
-    'estimate ranges preserve the fenced point reply and submitted basis',
+    'structured estimate ranges still require valid values and submitted basis',
     () async {
       const range = {'lowerMinutes': 30, 'upperMinutes': 60};
       final cases = <(String, bool, Map<String, Object?>, bool)>[
@@ -1020,7 +1034,7 @@ void main() {
       ];
       for (final (label, includeRange, extras, valid) in cases) {
         final fixture = _Fixture();
-        final config = _local(allowEstimates: true);
+        final config = _local(allowEstimates: true, captureJsonSchema: true);
         final provider = fixture.provider((request) async {
           final body = jsonDecode((request as http.Request).body) as Map;
           final messages = body['messages'] as List;
@@ -1061,6 +1075,48 @@ void main() {
           );
         }
       }
+    },
+  );
+
+  test(
+    'structured Local estimates count the schema and do not retry rejection',
+    () async {
+      final fixture = _Fixture();
+      final input = AiEstimateInput(title: 'Draft the brief');
+      final payload = aiEstimatePayload(
+        input,
+        captureId: fixture.input.id,
+        sourceRevision: fixture.input.revision,
+        contextRevision: fixture.input.context.revision,
+      );
+      var requests = 0;
+      final provider = fixture.provider((request) async {
+        requests++;
+        final body = jsonDecode((request as http.Request).body) as Map;
+        expect((body['response_format'] as Map)['type'], 'json_schema');
+        return http.StreamedResponse(Stream.value(utf8.encode('{}')), 400);
+      });
+      expect(
+        provider.fitsRequest(
+          _local(maxInputTokens: 512),
+          payload,
+          estimate: true,
+        ),
+        isTrue,
+      );
+      final limited = _local(maxInputTokens: 512, captureJsonSchema: true);
+      expect(provider.fitsRequest(limited, payload, estimate: true), isFalse);
+      final config = _local(allowEstimates: true, captureJsonSchema: true);
+      final result = await provider.estimate(
+        config: config,
+        claim: fixture.claim(config, work: AiWorkKind.discretionary),
+        input: input,
+        currentRevision: fixture.currentRevision,
+      );
+      expect(result.failure, AiProviderFailure.providerRejected);
+      expect(result.statusCode, 400);
+      expect(result.value, isNull);
+      expect(requests, 1);
     },
   );
 }

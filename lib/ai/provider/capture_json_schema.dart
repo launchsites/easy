@@ -36,10 +36,38 @@ Map<String, Object?> captureJsonSchemaResponseFormat(
   };
 }
 
-Map<String, Object?> _object(Map<String, Object?> properties) => {
+Map<String, Object?> estimateJsonSchemaResponseFormat(
+  Map<String, Object?> fields, {
+  required bool includeRange,
+}) {
+  const minutes = {'type': 'integer', 'minimum': 1, 'maximum': 1440};
+  final point = {
+    'captureId': _enum([fields['captureId']]),
+    'sourceRevision': _enum([fields['sourceRevision']]),
+    'contextRevision': _enum([fields['contextRevision']]),
+    'minutes': minutes,
+  };
+  return {
+    'type': 'json_schema',
+    'json_schema': {
+      'name': 'duration_estimate',
+      'strict': true,
+      'schema': _object({
+        ...point,
+        if (includeRange)
+          'range': _object({'lowerMinutes': minutes, 'upperMinutes': minutes}),
+      }, requiredFields: point.keys),
+    },
+  };
+}
+
+Map<String, Object?> _object(
+  Map<String, Object?> properties, {
+  Iterable<String>? requiredFields,
+}) => {
   'type': 'object',
   'properties': properties,
-  'required': properties.keys.toList(),
+  'required': (requiredFields ?? properties.keys).toList(),
   'additionalProperties': false,
 };
 

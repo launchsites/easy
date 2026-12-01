@@ -18,6 +18,7 @@ void main() {
           <
             ({
               Map<String, dynamic> fields,
+              Map? responseFormat,
               bool requestedRange,
               bool authenticated,
             })
@@ -32,6 +33,7 @@ void main() {
         final requestedRange = system.contains('lowerMinutes');
         requests.add((
           fields: fields,
+          responseFormat: envelope['response_format'] as Map?,
           requestedRange: requestedRange,
           authenticated:
               request.headers.value(HttpHeaders.authorizationHeader) != null,
@@ -91,12 +93,15 @@ void main() {
         durationHistory: history,
       );
 
-      for (final (ranges, shareHistory, outputTokens, expectRange) in [
-        (false, false, 512, false),
-        (true, false, 512, true),
-        (true, true, 512, true),
-        (true, false, 127, false),
-      ]) {
+      for (final (ranges, shareHistory, outputTokens, expectRange, structured)
+          in [
+            (false, false, 512, false, false),
+            (true, false, 512, true, false),
+            (true, true, 512, true, false),
+            (true, false, 127, false, false),
+            (true, true, 512, true, true),
+            (true, false, 127, false, true),
+          ]) {
         final firstRequest = requests.length;
         AiStoredState? persisted;
         final runtime = AiRuntime(
@@ -116,6 +121,7 @@ void main() {
               route: AiRoute.local,
               localBaseUrl: 'http://127.0.0.1:${server.port}/v1',
               localModel: 'fixture-capable-model',
+              localCaptureJsonSchema: structured,
               localEstimateRanges: ranges,
               maxOutputTokens: outputTokens,
               allowEstimates: true,
@@ -176,6 +182,37 @@ void main() {
         for (final request in requests.skip(firstRequest)) {
           expect(request.requestedRange, expectRange);
           expect(request.authenticated, isFalse);
+          expect(
+            request.responseFormat?['type'],
+            structured ? 'json_schema' : null,
+          );
+          if (structured) {
+            final format = request.responseFormat!['json_schema'] as Map;
+            final schema = format['schema'] as Map;
+            final fields = schema['properties'] as Map;
+            expect(schema['additionalProperties'], isFalse);
+            expect(schema['required'], [
+              'captureId',
+              'sourceRevision',
+              'contextRevision',
+              'minutes',
+            ]);
+            expect(fields['captureId'], {
+              'enum': [request.fields['captureId']],
+            });
+            expect(fields['sourceRevision'], {
+              'enum': [0],
+            });
+            expect(fields['contextRevision'], {
+              'enum': [0],
+            });
+            expect(fields['minutes'], {
+              'type': 'integer',
+              'minimum': 1,
+              'maximum': 1440,
+            });
+            expect(fields.containsKey('range'), expectRange);
+          }
           expect(request.fields.keys.toSet(), {
             'captureId',
             'sourceRevision',

@@ -151,6 +151,12 @@ class AiProviderClient {
             : _captureInstructions,
         payload,
         isCapture: !estimate,
+        responseFormat: estimate && config.captureJsonSchema
+            ? estimateJsonSchemaResponseFormat(
+                payload,
+                includeRange: estimateRange,
+              )
+            : null,
       );
       return bytes.length <= _maxRequestBytes &&
           bytes.length <= config.maxInputTokens;
@@ -318,6 +324,9 @@ class AiProviderClient {
           ? _estimateRangeInstructions
           : _estimateInstructions,
       payload: () => fields,
+      responseFormat: config.captureJsonSchema
+          ? estimateJsonSchemaResponseFormat(fields, includeRange: includeRange)
+          : null,
       parse: (content) {
         final object = _jsonObject(content);
         if (object == null ||

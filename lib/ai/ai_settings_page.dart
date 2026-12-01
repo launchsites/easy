@@ -730,7 +730,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             value: _localCaptureJsonSchema,
             title: const Text('Structured replies'),
             subtitle: const Text(
-              'Use JSON Schema for capture and subtasks on compatible servers',
+              'Use JSON Schema for capture, estimates and subtasks on compatible servers',
             ),
             onChanged: (value) =>
                 setState(() => _localCaptureJsonSchema = value),
