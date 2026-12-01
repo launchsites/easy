@@ -314,27 +314,55 @@ class _MarkdownBlock extends StatelessWidget {
       for (final node in children)
         if (node is! md.Element || node.tag != 'input') node,
     ];
+    const markerIconSize = 17.0;
+    const gap = 8.0;
+    final checked = check?.attributes.containsKey('checked') ?? false;
+    final label = check == null
+        ? Text(marker, style: const TextStyle(color: muted, height: 1.52))
+        : Icon(
+            checked
+                ? Icons.check_box_outlined
+                : Icons.check_box_outline_blank_rounded,
+            size: markerIconSize,
+            color: accent,
+            semanticLabel: checked ? 'Checked' : 'Unchecked',
+          );
+    final content = isNested ? _nested(filtered) : _inline(filtered);
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (check == null)
-            Text(marker, style: const TextStyle(color: muted, height: 1.52))
-          else
-            Icon(
-              check.attributes.containsKey('checked')
-                  ? Icons.check_box_outlined
-                  : Icons.check_box_outline_blank_rounded,
-              size: 17,
-              color: accent,
-              semanticLabel: check.attributes.containsKey('checked')
-                  ? 'Checked'
-                  : 'Unchecked',
-            ),
-          const SizedBox(width: 8),
-          Expanded(child: isNested ? _nested(filtered) : _inline(filtered)),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final fontSize = MediaQuery.textScalerOf(context)
+              .scale(DefaultTextStyle.of(context).style.fontSize ?? 14);
+          final markerWidth = check == null
+              ? fontSize * marker.length
+              : markerIconSize;
+          // Reflow before indentation makes the remaining text hard to read.
+          final markerBudget = constraints.maxWidth - gap - fontSize * 5;
+          if (markerBudget < markerWidth) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: label,
+                ),
+                content,
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: markerBudget),
+                child: label,
+              ),
+              const SizedBox(width: gap),
+              Expanded(child: content),
+            ],
+          );
+        },
       ),
     );
   }
