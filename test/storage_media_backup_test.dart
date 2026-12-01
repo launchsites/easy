@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:easy/notes/note_model.dart';
+import 'package:easy/notes/note_trash.dart';
 import 'package:easy/storage/attachment_store.dart';
 import 'package:easy/storage/encrypted_backup.dart';
 import 'package:easy/storage/media_backup.dart';
@@ -118,6 +120,77 @@ void main() {
     );
     return (database, original, audio, photo);
   }
+
+  test(
+    'media backup carries live, archived and trashed note originals',
+    () async {
+      final original = await media('note-files');
+      final audio = await original.putBytes(
+        _tinyWave(),
+        kind: AttachmentKind.audio,
+      );
+      final activePhoto = await original.putBytes(
+        _png,
+        kind: AttachmentKind.photo,
+      );
+      final trashedBytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+M8AAAICAQB7CYF4AAAAAElFTkSuQmCC',
+      );
+      final trashedPhoto = await original.putBytes(
+        trashedBytes,
+        kind: AttachmentKind.photo,
+      );
+      final archivedBytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC',
+      );
+      final archivedPhoto = await original.putBytes(
+        archivedBytes,
+        kind: AttachmentKind.photo,
+      );
+      final date = DateTime.utc(2026, 12, 1);
+      final note = NoteItem(
+        id: 'note-one',
+        title: 'Active note',
+        body: '',
+        updated: date,
+        images: [activePhoto],
+      );
+      final archived = note.withId('archived').withArchive(date).withImages([
+        activePhoto,
+        archivedPhoto,
+      ]);
+      final trashed = NoteTrashEntry.capture(
+        note.withId('trashed').withImages([trashedPhoto]),
+        at: date,
+      );
+      final sourceJson = jsonDecode(
+        _workspace('Notes with photos', audio: audio, photo: activePhoto),
+      ) as Map<String, dynamic>;
+      sourceJson['notes'] = [note.toJson(), archived.toJson()];
+      sourceJson[deletedNotesSection] = [trashed.toJson()];
+      final sourceText = jsonEncode(sourceJson);
+      final sourceStore = await workspace('photo-source', sourceText);
+      final targetStore = await workspace('photo-target', _workspace('Target'));
+      final targetMedia = await media('restored-note-files');
+      final exportFile = await export(sourceStore, original);
+      final reviewed = await inspect(targetStore, exportFile.openRead());
+      expect(
+        reviewed.attachments.map((ref) => ref.id),
+        [audio.id, activePhoto.id, archivedPhoto.id, trashedPhoto.id]..sort(),
+      );
+      expect(reviewed.backup.counts.deletedNotes, 1);
+      final restored = await restoreWorkspaceMediaBackup(
+        store: targetStore,
+        attachments: targetMedia,
+        preview: reviewed,
+      );
+      expect(restored.snapshot.workspaceJson, sourceText);
+      expect((await targetMedia.read(audio.id)).bytes, _tinyWave());
+      expect((await targetMedia.read(activePhoto.id)).bytes, _png);
+      expect((await targetMedia.read(archivedPhoto.id)).bytes, archivedBytes);
+      expect((await targetMedia.read(trashedPhoto.id)).bytes, trashedBytes);
+    },
+  );
 
   test('portable restore preserves original shared refs, byte contents, history and recovery', () async {
     final (originalDb, originalMedia, audio, photo) = await source();

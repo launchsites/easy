@@ -72,7 +72,9 @@ import 'mobile_home.dart';
 import 'nutrition/android_meal_photo_recovery.dart';
 import 'notes/desktop_note_editor.dart';
 import 'notes/note_drafts.dart';
+import 'notes/note_images.dart';
 import 'notes/note_markdown_export.dart';
+import 'notes/note_photos_dialog.dart';
 import 'notes/note_preview.dart';
 import 'notes/note_recovery_dialog.dart';
 import 'notes/note_trash.dart';
@@ -134,6 +136,7 @@ part 'workspace_calendar_timing.dart';
 part 'workspace_desktop_records.dart';
 part 'workspace_note_archive.dart';
 part 'workspace_note_export.dart';
+part 'workspace_note_photos.dart';
 part 'workspace_note_recovery.dart';
 part 'workspace_note_selection.dart';
 part 'workspace_note_trash.dart';
@@ -4227,6 +4230,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                   : null,
               onExportNote: record is NoteItem
                   ? () => Navigator.pop(context, 'export-note')
+                  : null,
+              onOpenNotePhotos: record is NoteItem
+                  ? () => _openNotePhotos(record)
                   : null,
               linkedNotes: _notesLinkingTo(record),
               onOpenLinkedNote: (note) => Navigator.pop(context, note),

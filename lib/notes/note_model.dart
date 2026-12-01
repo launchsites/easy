@@ -1,3 +1,6 @@
+import '../storage/src/attachment_contracts.dart';
+import 'note_images.dart';
+
 enum NoteLinkKind {
   task('Task'),
   event('Event');
@@ -85,7 +88,7 @@ class NoteTarget {
 }
 
 class NoteItem {
-  const NoteItem({
+  NoteItem({
     required this.id,
     required this.title,
     required this.body,
@@ -97,7 +100,8 @@ class NoteItem {
     this.tags = const [],
     this.links = const [],
     this.archivedAt,
-  });
+    Iterable<AttachmentRef> images = const [],
+  }) : images = validatedNoteImages(images);
 
   factory NoteItem.fromJson(Map<String, dynamic> json) => NoteItem(
     id: json['id'] as String,
@@ -116,6 +120,7 @@ class NoteItem {
         NoteLink.fromJson(link as Map<String, dynamic>),
     ]),
     archivedAt: _readNoteArchivedAt(json['archivedAt']),
+    images: readNoteImages(json['images']),
   );
 
   final String id;
@@ -129,6 +134,7 @@ class NoteItem {
   final List<String> tags;
   final List<NoteLink> links;
   final DateTime? archivedAt;
+  final List<AttachmentRef> images;
 
   bool get archived => archivedAt != null;
 
@@ -147,6 +153,8 @@ class NoteItem {
   NoteItem withArchive(DateTime? at) =>
       _copy(archivedAt: at?.toUtc(), clearArchive: at == null);
 
+  NoteItem withImages(Iterable<AttachmentRef> images) => _copy(images: images);
+
   NoteItem _copy({
     String? id,
     String? title,
@@ -155,6 +163,7 @@ class NoteItem {
     List<NoteLink>? links,
     DateTime? archivedAt,
     bool clearArchive = false,
+    Iterable<AttachmentRef>? images,
   }) => NoteItem(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -167,6 +176,7 @@ class NoteItem {
     tags: tags,
     links: links ?? this.links,
     archivedAt: clearArchive ? null : archivedAt ?? this.archivedAt,
+    images: images ?? this.images,
   );
 
   Map<String, Object?> toJson() => {
@@ -181,6 +191,8 @@ class NoteItem {
     if (tags.isNotEmpty) 'tags': tags,
     if (links.isNotEmpty) 'links': [for (final link in links) link.toJson()],
     'archivedAt': ?archivedAt?.toUtc().toIso8601String(),
+    if (images.isNotEmpty)
+      'images': [for (final image in images) image.toJson()],
   };
 }
 

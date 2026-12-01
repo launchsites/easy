@@ -617,6 +617,7 @@ class _RecordEditorState extends State<RecordEditor> {
           : noteTags(_noteTagText.text),
       links: List.unmodifiable(_noteLinks),
       archivedAt: existing?.archivedAt,
+      images: existing?.images ?? const [],
     );
   }
 

@@ -1,6 +1,6 @@
 part of 'main.dart';
 
-enum _NoteMenuAction { details, export, archive, delete }
+enum _NoteMenuAction { details, photos, export, archive, delete }
 
 extension _WorkspaceDesktopRecords on _WorkspaceState {
   Future<bool> _mayCloseWorkoutPlans() async {
@@ -76,6 +76,10 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
   }
 
   Future<void> _runNoteAction(NoteItem note, _NoteMenuAction action) async {
+    if (action == _NoteMenuAction.photos) {
+      await _openNotePhotos(note);
+      return;
+    }
     if (action == _NoteMenuAction.export) {
       await _exportNoteMarkdown(note);
       return;
@@ -135,6 +139,14 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
                       const PopupMenuItem(
                         value: _NoteMenuAction.details,
                         child: Text('Note details'),
+                      ),
+                      PopupMenuItem(
+                        value: _NoteMenuAction.photos,
+                        child: Text(
+                          note.images.isEmpty
+                              ? 'Photos'
+                              : 'Photos (${note.images.length})',
+                        ),
                       ),
                       const PopupMenuItem(
                         value: _NoteMenuAction.export,

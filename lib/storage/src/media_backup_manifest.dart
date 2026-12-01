@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import '../../notes/note_images.dart';
+import '../../notes/note_trash.dart';
 import 'attachment_contracts.dart';
 import 'contracts.dart';
 import 'media_backup_contracts.dart';
@@ -130,6 +132,26 @@ List<AttachmentRef> snapshotMediaReferences(
       'photo',
       AttachmentKind.photo,
     );
+  }
+  void addNoteImages(Map<String, dynamic> note) {
+    for (final image in readNoteImages(note['images'])) {
+      references.add(image);
+    }
+  }
+
+  if (workspace['notes'] case final notes?) {
+    if (notes is! List) throw const FormatException('Invalid workspace notes.');
+    for (final note in notes) {
+      addNoteImages(jsonObject(note, 'note'));
+    }
+  }
+  if (workspace[deletedNotesSection] case final deleted?) {
+    if (deleted is! List) throw const FormatException('Invalid deleted notes.');
+    for (final entry in deleted) {
+      addNoteImages(
+        jsonObject(jsonObject(entry, 'deleted note')['note'], 'note'),
+      );
+    }
   }
   return references.sorted();
 }

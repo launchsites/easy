@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../notes/note_images.dart';
 import '../../notes/note_model.dart';
 import '../../task_model.dart';
 import 'sync_change.dart';
@@ -108,6 +109,11 @@ final class WorkspaceSyncRecord {
       'Due ${_displayDate(due, allDay: false)}',
     if (document['location'] case final String place) place,
     if (document['folder'] case final String folder) folder,
+    if (document['images'] case final List<Object?> images
+        when images.isNotEmpty)
+      images.length == 1
+          ? '1 photo reference'
+          : '${images.length} photo references',
     if (references.isNotEmpty) '${references.length} linked records',
     if ((document['body'] ?? document['notes'] ?? document['description'])
         case final String text when text.trim().isNotEmpty)
@@ -268,7 +274,9 @@ _Parsed _note(Map<String, dynamic> json, bool portable) {
     'tags',
     'links',
     'archivedAt',
+    'images',
   });
+  final images = readNoteImages(json['images']);
   final tags = _list(
     json['tags'],
     100,
@@ -309,6 +317,11 @@ _Parsed _note(Map<String, dynamic> json, bool portable) {
         json['archivedAt'],
         true,
       )?.toIso8601String(),
+      if (images.isNotEmpty)
+        'images': List<Map<String, Object>>.unmodifiable([
+          for (final image in images)
+            Map<String, Object>.unmodifiable(image.toJson()),
+        ]),
     },
     references: references.toList(),
   );
