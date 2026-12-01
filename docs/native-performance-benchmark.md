@@ -159,6 +159,24 @@ The four updated large profiles passed all 16 route and heading checks. During t
 
 The smaller 11,721-record profile passed all 24 route checks. Its time to verified Today ranged from 4.55 to 11.31 seconds across the six sessions. Variable shared load had a larger visible effect on startup than the selected revision in this profile.
 
+## Dense calendar overlaps
+
+The probe mounts a week or mobile day with every synthetic event scheduled from 09:00 to 10:00. It pins Flutter's native debug widget runner to one logical EPYC CPU and times three remounts per profile. The baseline uses `395a593`. The candidate changes only the calendar lane allocator and how overlapping cards are displayed and opened. The shared host ran other work during the comparison. [Raw samples and source fingerprints](benchmark-results/calendar-overlap-widget-epyc-20261201.json)
+
+| Viewport | Simultaneous events | Baseline cards mounted | Candidate cards and summary | Baseline median | Candidate median |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1110 × 844 | 250 | 250 | 2 + 1 | 1.447 s | 0.558 s |
+| 1110 × 844 | 1,500 | 1,500 | 2 + 1 | 6.399 s | 0.140 s |
+| 1110 × 844 | 5,000 | 5,000 | 2 + 1 | 18.940 s | 0.078 s |
+| 390 × 844 | 1,500 | 1,500 | 4 + 1 | 7.667 s | 0.170 s |
+
+The summary opens a lazy list of the full overlap group, using the current calendar filter and normal event details. Separate widget checks preserve an isolated card's full width, reuse the lowest free lane, open the last row on a 320 px viewport, and distinguish both occurrences of a repeated hour. [Overlap tests](../test/calendar_overlap_density_test.dart)
+
+```sh
+TZ=America/New_York taskset -c "$easy_calendar_probe_cpu" \
+  flutter test --concurrency=1 tool/benchmark/calendar_overlap_probe_test.dart
+```
+
 ## Hosted 45-minute navigation soak
 
 An Ubuntu 24.04 runner built the exact `5d2ef90` release and pinned the X11 session and app to one logical CPU. The launch guard verified that IPv4 and IPv6 socket creation failed and that a local UNIX socket opened. The run completed 487 navigation cycles over 2,700.57 seconds with 280 verified desktop selections and 42 verified hold-and-drag gestures. The 11,721-record synthetic workspace retained its exact revision, digest and counts. Peak app RSS was 720.7 MiB and final RSS was 623.0 MiB. [Hosted run](https://github.com/launchsites/easy/actions/runs/45347131526) · [Summary](benchmark-results/native-soak-hosted-5d2ef90-20261124.json) · [Raw artifacts](https://github.com/launchsites/easy/actions/runs/45347131526/artifacts/14902691184)

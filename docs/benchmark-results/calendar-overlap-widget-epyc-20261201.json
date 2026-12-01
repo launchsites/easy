@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "dateUtc": "2026-12-01",
+  "baseCommit": "395a593f429b166895c3a8bfa942386b1d310a6f",
+  "candidateSourceSha256": {
+    "lib/calendar_page.dart": "7ba9e237269aa12f37afa36e350c5c666d9be00a6f274e658c0bf6ee9551d3c7",
+    "lib/calendar_date_navigator.dart": "a35adc504fe83f41e4ebe21d974cad5665313e36e5252e3519fcdfbdf74fba5c",
+    "lib/calendar_overlap_layout.dart": "56de59c451758f048d0991535cd3950015a489c049d8c208b1c665957bc4e2e1"
+  },
+  "environment": {
+    "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+    "affinity": [
+      4
+    ],
+    "cpuQuota": "400000 100000",
+    "flutter": "3.50.1",
+    "dart": "3.14.0",
+    "timeZone": "America/New_York",
+    "sharedHost": true,
+    "runner": "Native Flutter debug widget test"
+  },
+  "fixture": {
+    "day": "2026-01-19",
+    "startWallTime": "09:00",
+    "endWallTime": "10:00",
+    "viewportHeight": 844,
+    "devicePixelRatio": 1,
+    "remountsPerProfile": 3,
+    "measurement": "Wall elapsed time around pumpWidget and pumpAndSettle, excluding fixture construction and widget counting.",
+    "probe": "tool/benchmark/calendar_overlap_probe_test.dart"
+  },
+  "baseline": [
+    {
+      "viewportWidth": 1110.0,
+      "events": 250,
+      "mountedCards": 250,
+      "mountedSummaries": 0,
+      "elapsedMicros": [
+        3553228,
+        1447024,
+        921212
+      ],
+      "medianMicros": 1447024
+    },
+    {
+      "viewportWidth": 1110.0,
+      "events": 1500,
+      "mountedCards": 1500,
+      "mountedSummaries": 0,
+      "elapsedMicros": [
+        7612875,
+        4631552,
+        6398692
+      ],
+      "medianMicros": 6398692
+    },
+    {
+      "viewportWidth": 1110.0,
+      "events": 5000,
+      "mountedCards": 5000,
+      "mountedSummaries": 0,
+      "elapsedMicros": [
+        19806429,
+        18890256,
+        18939633
+      ],
+      "medianMicros": 18939633
+    },
+    {
+      "viewportWidth": 390.0,
+      "events": 1500,
+      "mountedCards": 1500,
+      "mountedSummaries": 0,
+      "elapsedMicros": [
+        7666528,
+        4693440,
+        12905980
+      ],
+      "medianMicros": 7666528
+    }
+  ],
+  "candidate": [
+    {
+      "viewportWidth": 1110.0,
+      "events": 250,
+      "mountedCards": 2,
+      "mountedSummaries": 1,
+      "elapsedMicros": [
+        558195,
+        773275,
+        179358
+      ],
+      "medianMicros": 558195
+    },
+    {
+      "viewportWidth": 1110.0,
+      "events": 1500,
+      "mountedCards": 2,
+      "mountedSummaries": 1,
+      "elapsedMicros": [
+        180010,
+        111663,
+        139988
+      ],
+      "medianMicros": 139988
+    },
+    {
+      "viewportWidth": 1110.0,
+      "events": 5000,
+      "mountedCards": 2,
+      "mountedSummaries": 1,
+      "elapsedMicros": [
+        77591,
+        75822,
+        93253
+      ],
+      "medianMicros": 77591
+    },
+    {
+      "viewportWidth": 390.0,
+      "events": 1500,
+      "mountedCards": 4,
+      "mountedSummaries": 1,
+      "elapsedMicros": [
+        170013,
+        206022,
+        105682
+      ],
+      "medianMicros": 170013
+    }
+  ]
+}
