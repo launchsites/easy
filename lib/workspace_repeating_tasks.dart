@@ -158,28 +158,142 @@ extension _WorkspaceRepeatingTasks on _WorkspaceState {
     if (!mounted || scope == null || !_taskFeed.series.contains(row.series)) {
       return;
     }
-    final edited = await _showEditor(
+    final original = _storedTaskSeries(_data.sections)
+        .where((value) => value is Map && value['id'] == row.series.id)
+        .firstOrNull;
+    if (original == null) return;
+    final originalSeriesJson = jsonEncode(original);
+    await _showEditor(
       RecordEditor(
         date: row.occurrence.scheduledDate,
         kind: RecordKind.task,
         task: row.task,
         taskItems: _workspaceTasks,
+        saveTaskEdit: (draft, _) =>
+            _saveReviewedRepeatingTask(row, originalSeriesJson, scope, draft),
       ),
+      allowImplicitDismissal: false,
     );
-    if (!mounted ||
-        edited is! TaskItem ||
-        !_taskFeed.series.contains(row.series)) {
-      return;
-    }
-    try {
-      await _saveTaskSeries(
-        row.series.edit(row.occurrence, scope: scope, task: edited),
+  }
+
+  List<Object?> _storedTaskSeries(Map<String, Object?> document) =>
+      document[recurringTasksSection] as List<Object?>? ?? const [];
+
+  Future<TaskEditResult> _saveReviewedRepeatingTask(
+    TaskSeriesRow row,
+    String originalSeriesJson,
+    InternalOccurrenceScope scope,
+    TaskItem draft,
+  ) async {
+    if (_reviewSaving) await _pendingSave;
+    if (!mounted || _reviewSaving) {
+      return const TaskEditResult.failed(
+        'Another change is being saved. Try again in a moment.',
       );
-    } on RecurringTaskScheduleException catch (error) {
-      if (mounted) _inform(error.issue.message);
-    } catch (_) {
-      if (mounted) _inform('The repeating task could not be changed.');
     }
+    final changesLinks =
+        row.task.parentId != draft.parentId ||
+        !listEquals(row.task.prerequisiteIds, draft.prerequisiteIds);
+    _setWorkspaceState(() => _reviewSaving = true);
+    final operation = _pendingSave.then((_) async {
+      var written = false;
+      try {
+        if (!mounted || !_hasDurableLocalState) {
+          return const TaskEditResult.failed(
+            'Another change in this window has not saved. Your edits are still here.',
+          );
+        }
+        final store = _store!;
+        for (var attempt = 0; attempt < 3; attempt++) {
+          final head = await store.read();
+          if (!mounted) {
+            return const TaskEditResult.failed('The editor is closed.');
+          }
+          final localHead = head.revision == _persistedRevision;
+          final document =
+              jsonDecode(head.snapshot.workspaceJson) as Map<String, Object?>;
+          final entries = _storedTaskSeries(document);
+          final index = entries.indexWhere(
+            (value) => value is Map && value['id'] == row.series.id,
+          );
+          if (index == -1 || jsonEncode(entries[index]) != originalSeriesJson) {
+            if (!localHead) await _loadRevision(head);
+            return TaskEditResult.failed(
+              index == -1
+                  ? 'This repeating task is no longer available. Your edits are still here.'
+                  : 'This repeating task changed since you opened it. Your edits are still here.',
+            );
+          }
+          if (changesLinks) {
+            final items = localHead
+                ? _workspaceTasks
+                : TaskWorkspaceFeed(readTaskSeries(entries)).workspaceTasks(
+                    WorkspaceData.decode(head.snapshot.workspaceJson).tasks,
+                    _today,
+                  );
+            if (_taskEditIssue(items, row.task, draft) case final issue?) {
+              return TaskEditResult.failed(issue);
+            }
+          }
+          final changed = row.series.edit(
+            row.occurrence,
+            scope: scope,
+            task: draft,
+          );
+          final updatedEntries = List.of(entries);
+          // A broader edit can consume the selected occurrence's override.
+          updatedEntries[index] =
+              Map<String, Object?>.of(entries[index] as Map<String, Object?>)
+                ..remove('edits')
+                ..addAll(changed.toJson());
+          document[recurringTasksSection] = updatedEntries;
+          final WorkspaceRevision revision;
+          try {
+            revision = await store.save(
+              WorkspaceMutation.workspace(jsonEncode(document)),
+              expectedRevision: head.revision,
+            );
+          } on WorkspaceRevisionConflict {
+            continue;
+          }
+          written = true;
+          if (mounted && localHead) {
+            final updated = _data.withSection(
+              recurringTasksSection,
+              updatedEntries,
+            );
+            _setWorkspaceState(() {
+              _persistedRevision = revision.revision;
+              _savedWorkspace = updated;
+              _assignData(updated);
+            });
+            _queueReminderSync(updated);
+            _queueAutomationCalendarCheck();
+            _queueTodayFit();
+          } else if (mounted) {
+            await _loadRevision(revision);
+          }
+          return const TaskEditResult.saved();
+        }
+        return const TaskEditResult.failed(
+          'The workspace changed while saving. Try again.',
+        );
+      } on RecurringTaskScheduleException catch (error) {
+        return TaskEditResult.failed(error.issue.message);
+      } on Object {
+        if (written) {
+          if (mounted) _inform('Task saved. Reopen Easy to refresh the view.');
+          return const TaskEditResult.saved();
+        }
+        return const TaskEditResult.failed(
+          'The repeating task could not be saved. Your edits are still here.',
+        );
+      } finally {
+        if (mounted) _setWorkspaceState(() => _reviewSaving = false);
+      }
+    });
+    _pendingSave = operation.then<void>((_) {}, onError: (Object _) {});
+    return operation;
   }
 
   Future<void> _skipRepeatingTask(TaskSeriesRow row) async {

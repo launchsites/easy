@@ -5,6 +5,8 @@ import 'package:easy/main.dart';
 import 'package:easy/record_editor.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/task_model.dart';
+import 'package:easy/tasks/recurring_task.dart';
+import 'package:easy/tasks/task_workspace_feed.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,6 +25,91 @@ final _titleField = find
 final _notesField = find.byKey(const ValueKey('task-notes'));
 
 void main() {
+  testWidgets('a repeating task draft survives an unrelated save and retry', (
+    tester,
+  ) async {
+    final fixture = await _open(tester, repeating: true);
+    await _draft(tester);
+    final newer = await _externalChange(fixture.store, {
+      'other': {'title': 'The other task was saved', 'futureField': true},
+    });
+    final original = _readSeries(newer);
+    final originalOccurrence = _firstOccurrence(original, fixture.today);
+    fixture.preferences.rejectWrite = true;
+
+    await _press(tester, 'Save changes');
+    expect(_editor, findsOneWidget);
+    expect(_fieldText(tester, _titleField), _editedTitle);
+    expect(_fieldText(tester, _notesField), _notes);
+    final failed = await fixture.store.read();
+    expect(failed.revision, newer.revision);
+    expect(failed.snapshot.workspaceJson, newer.snapshot.workspaceJson);
+
+    await _press(tester, 'Retry save');
+    final saved = await fixture.store.read();
+    expect(saved.revision, newer.revision + 1);
+    expect(_editor, findsNothing);
+    expect(_rawTask(saved, 'target'), _rawTask(newer, 'target'));
+    expect(_rawTask(saved, 'other'), _rawTask(newer, 'other'));
+    final updated = _readSeries(saved);
+    final occurrence = _firstOccurrence(updated, fixture.today);
+    expect(occurrence.task.title, _editedTitle);
+    expect(occurrence.task.notes, _notes);
+    expect(occurrence.task.dueAt, originalOccurrence.task.dueAt);
+    expect(occurrence.task.date, originalOccurrence.task.date);
+    expect(updated.completions, isEmpty);
+
+    await _press(tester, _editedTitle);
+    await _press(tester, 'Edit');
+    await _press(tester, 'Entire series');
+    await tester.enterText(_titleField, 'Prepare the recurring handoff');
+    await _press(tester, 'Save changes');
+    final broad = await fixture.store.read();
+    expect(broad.revision, saved.revision + 1);
+    final revised = _readSeries(broad);
+    expect(revised.toJson(), isNot(contains('edits')));
+    expect(
+      _firstOccurrence(revised, fixture.today).task.title,
+      'Prepare the recurring handoff',
+    );
+  });
+
+  testWidgets('a completed repeating occurrence keeps a stale draft open', (
+    tester,
+  ) async {
+    final fixture = await _open(tester, repeating: true);
+    await _draft(tester);
+    final before = await fixture.store.read();
+    final series = _readSeries(before);
+    final completion = fixture.today.add(const Duration(hours: 10)).toUtc();
+    final completed = series.complete(
+      _firstOccurrence(series, fixture.today),
+      at: completion,
+    );
+    final document = _document(before)
+      ..[recurringTasksSection] = [completed.toJson()];
+    final newer = await fixture.store.save(
+      WorkspaceMutation.workspace(jsonEncode(document)),
+      expectedRevision: before.revision,
+    );
+
+    await _press(tester, 'Save changes');
+    expect(_editor, findsOneWidget);
+    expect(_fieldText(tester, _titleField), _editedTitle);
+    expect(_fieldText(tester, _notesField), _notes);
+    expect(find.text('Retry save'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        'This repeating task changed since you opened it. Your edits are still here.',
+      ),
+      findsOneWidget,
+    );
+    final after = await fixture.store.read();
+    expect(after.revision, newer.revision);
+    expect(after.snapshot.workspaceJson, newer.snapshot.workspaceJson);
+    expect(_readSeries(after).completions.single.task.completedAt, completion);
+  });
+
   testWidgets(
     'a task edit merges around saved completion, deadline, and unrelated edits',
     (tester) async {
@@ -169,7 +256,7 @@ void main() {
 Future<
   ({WorkspaceStore store, _ControlledPreferences preferences, DateTime today})
 >
-_open(WidgetTester tester) async {
+_open(WidgetTester tester, {bool repeating = false}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1440, 900);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -179,20 +266,35 @@ _open(WidgetTester tester) async {
   SharedPreferencesAsyncPlatform.instance = preferences;
   addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
   final today = dateOnly(DateTime.now());
+  final target = TaskItem(
+    id: 'target',
+    title: _title,
+    date: DateUtils.addDaysToDate(today, -1),
+    dueAt: today.add(const Duration(hours: 16)).toUtc(),
+    category: 'work',
+    notes: 'Original checklist.',
+  );
   final fixture = WorkspaceData(
     events: [],
     notes: [],
     tasks: [
-      TaskItem(
-        id: 'target',
-        title: _title,
-        date: DateUtils.addDaysToDate(today, -1),
-        dueAt: today.add(const Duration(hours: 16)).toUtc(),
-        category: 'work',
-        notes: 'Original checklist.',
-      ),
+      target,
       const TaskItem(id: 'other', title: 'Contact supplier', category: 'work'),
     ],
+    sections: {
+      if (repeating)
+        recurringTasksSection: [
+          RecurringTaskSeries(
+            id: target.id,
+            task: target,
+            startDate: today,
+            rule: InternalRecurrenceRule(
+              frequency: InternalRecurrenceFrequency.weekly,
+              interval: 4,
+            ),
+          ).toJson(),
+        ],
+    },
   );
   late WorkspaceStore store;
   await tester.pumpWidget(
@@ -215,6 +317,7 @@ _open(WidgetTester tester) async {
   await tester.tap(find.text(_title).hitTestable());
   await tester.pumpAndSettle();
   await _press(tester, 'Edit');
+  if (repeating) await _press(tester, 'This occurrence');
   expect(_editor, findsOneWidget);
   return (store: store, preferences: preferences, today: today);
 }
@@ -236,6 +339,16 @@ String _fieldText(WidgetTester tester, Finder field) =>
 
 Map<String, Object?> _document(WorkspaceRevision revision) =>
     jsonDecode(revision.snapshot.workspaceJson) as Map<String, Object?>;
+
+RecurringTaskSeries _readSeries(WorkspaceRevision revision) =>
+    readTaskSeries(_document(revision)[recurringTasksSection]).single;
+
+RecurringTaskOccurrence _firstOccurrence(
+  RecurringTaskSeries series,
+  DateTime day,
+) => series
+    .occurrences(windowStart: day, windowEnd: DateUtils.addDaysToDate(day, 1))
+    .single;
 
 Map<String, Object?> _rawTask(WorkspaceRevision revision, String id) =>
     (_document(revision)['tasks'] as List)
