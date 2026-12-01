@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
@@ -12,6 +13,7 @@ import 'categories/category_palette.dart';
 import 'categories/workspace_categories.dart';
 
 part 'calendar_date_navigator.dart';
+part 'calendar_overlap_layout.dart';
 part 'calendar_saved_event_drag.dart';
 
 class CalendarEvent {
@@ -189,15 +191,21 @@ class _CalendarPageState extends State<CalendarPage> {
 
   void _today() => widget.onDateChanged(DateUtils.dateOnly(DateTime.now()));
 
-  Future<void> _openDateNavigator(bool mobile, int navigationStep) async {
+  Future<void> _openDateNavigator(
+    bool mobile,
+    int navigationStep, {
+    DateTime? groupDate,
+    Set<String>? groupEventIds,
+  }) async {
     if (_agendaOpen) return;
     _agendaOpen = true;
     _agenda.value = _agendaSnapshot;
     final agenda = _CalendarDateNavigator(
-      anchor: _date,
+      anchor: groupDate ?? _date,
       navigationStep: navigationStep,
       colors: _CalendarColors.of(context, desktop: !mobile),
       snapshot: _agenda,
+      groupEventIds: groupEventIds,
     );
     final animation = MediaQuery.disableAnimationsOf(context)
         ? AnimationStyle.noAnimation
@@ -231,7 +239,7 @@ class _CalendarPageState extends State<CalendarPage> {
               ),
             ),
           );
-    widget.onLoadAgenda?.call();
+    if (groupEventIds == null) widget.onLoadAgenda?.call();
     final chosen = await pending;
     _agendaOpen = false;
     if (!mounted || chosen == null) return;
@@ -789,24 +797,18 @@ class _CalendarPageState extends State<CalendarPage> {
                     onSelected: onCreateTimedEvent,
                   ),
                 ),
-              for (final placement in placements)
-                Positioned(
-                  left: tileInset + placement.lane * width / placement.lanes,
-                  width: math.max(0, width / placement.lanes - 2 * tileInset),
-                  top: ruler.offset(placement.start) + topInset,
-                  height:
-                      ruler.offset(placement.end) -
-                      ruler.offset(placement.start) -
-                      topInset * 2,
-                  child: _savedTimelineEvent(
-                    context,
-                    colors,
-                    placement,
-                    axis: axis,
-                    hit: canDrag ? hit : null,
-                    compact: compact,
-                  ),
-                ),
+              ..._visibleTimelinePlacements(
+                context,
+                colors,
+                placements: placements,
+                axis: axis,
+                ruler: ruler,
+                width: width,
+                compact: compact,
+                tileInset: tileInset,
+                topInset: topInset,
+                hit: canDrag ? hit : null,
+              ),
               if (showNow)
                 Positioned(
                   left: 0,
@@ -1621,9 +1623,22 @@ List<_TimelinePlacement> _placeEvents(
     });
   }
   final placements = <_TimelinePlacement>[];
-  final lanes = <int>[];
+  final active = SplayTreeSet<({int end, int lane})>((a, b) {
+    final byEnd = a.end.compareTo(b.end);
+    return byEnd == 0 ? a.lane.compareTo(b.lane) : byEnd;
+  });
+  final free = SplayTreeSet<int>();
+  var laneCount = 0;
   var groupStart = 0;
   var groupEnd = 0;
+  void finishGroup() {
+    for (var index = groupStart; index < placements.length; index++) {
+      placements[index]
+        ..lanes = laneCount
+        ..groupEndIndex = placements.length;
+    }
+  }
+
   for (final span in spans) {
     final event = span.event;
     final start = span.start;
@@ -1632,26 +1647,30 @@ List<_TimelinePlacement> _placeEvents(
       math.max(start + 1, axis.position(event.end)),
     );
     if (groupEnd <= start) {
-      for (var index = groupStart; index < placements.length; index++) {
-        placements[index].lanes = lanes.length;
-      }
+      finishGroup();
       groupStart = placements.length;
       groupEnd = 0;
-      lanes.clear();
+      laneCount = 0;
+      active.clear();
+      free.clear();
     }
-    var lane = lanes.indexWhere((end) => end <= start);
-    if (lane < 0) {
-      lane = lanes.length;
-      lanes.add(end);
+    while (active.isNotEmpty && active.first.end <= start) {
+      final completed = active.first;
+      active.remove(completed);
+      free.add(completed.lane);
+    }
+    final int lane;
+    if (free.isEmpty) {
+      lane = laneCount++;
     } else {
-      lanes[lane] = end;
+      lane = free.first;
+      free.remove(lane);
     }
+    active.add((end: end, lane: lane));
     placements.add(_TimelinePlacement(event, start, end, lane));
     groupEnd = math.max(groupEnd, end);
   }
-  for (var index = groupStart; index < placements.length; index++) {
-    placements[index].lanes = lanes.length;
-  }
+  finishGroup();
   return placements;
 }
 
@@ -1663,6 +1682,7 @@ class _TimelinePlacement {
   final int end;
   final int lane;
   int lanes = 1;
+  late int groupEndIndex;
 }
 
 class _TimelineRuler {

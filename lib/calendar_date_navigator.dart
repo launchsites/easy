@@ -20,12 +20,14 @@ class _CalendarDateNavigator extends StatelessWidget {
     required this.navigationStep,
     required this.colors,
     required this.snapshot,
+    this.groupEventIds,
   });
 
   final DateTime anchor;
   final int navigationStep;
   final _CalendarColors colors;
   final ValueNotifier<_CalendarAgendaSnapshot> snapshot;
+  final Set<String>? groupEventIds;
 
   void _select(BuildContext context, DateTime date, {CalendarEvent? event}) =>
       Navigator.pop(context, (date: date, event: event));
@@ -134,79 +136,90 @@ class _CalendarDateNavigator extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    scopesRoute: true,
-    namesRoute: true,
-    explicitChildNodes: true,
-    label: 'Calendar agenda',
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
-      child: ValueListenableBuilder(
-        valueListenable: snapshot,
-        builder: (context, data, _) {
-          final last = calendarAgendaLastDay(anchor);
-          final end = DateUtils.addDaysToDate(last, 1);
-          final groups = <DateTime, List<CalendarEvent>>{};
-          for (final event in data.index.overlapping(anchor, end)) {
-            final start = event.start.toLocal();
-            final day = start.isBefore(anchor)
-                ? anchor
-                : DateUtils.dateOnly(start);
-            (groups[day] ??= []).add(event);
-          }
-          return CustomScrollView(
-            key: const ValueKey('calendar-agenda-scroll'),
-            slivers: [
-              SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 10),
-                        child: Text(
-                          '14-day agenda',
-                          style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) {
+    final group = groupEventIds;
+    final title = group == null ? '14-day agenda' : 'Overlapping events';
+    return Semantics(
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      label: group == null ? 'Calendar agenda' : title,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+        child: ValueListenableBuilder(
+          valueListenable: snapshot,
+          builder: (context, data, _) {
+            final last = group == null ? calendarAgendaLastDay(anchor) : anchor;
+            final end = DateUtils.addDaysToDate(last, 1);
+            final groups = <DateTime, List<CalendarEvent>>{};
+            for (final event in data.index.overlapping(anchor, end)) {
+              if (group != null && !group.contains(event.id)) continue;
+              final start = event.start.toLocal();
+              final day = start.isBefore(anchor)
+                  ? anchor
+                  : DateUtils.dateOnly(start);
+              (groups[day] ??= []).add(event);
+            }
+            return CustomScrollView(
+              key: const ValueKey('calendar-agenda-scroll'),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 10),
+                          child: Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: MaterialLocalizations.of(context)
-                          .closeButtonTooltip,
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-              ),
-              SliverToBoxAdapter(child: _navigation(context)),
-              if (data.coverage != CalendarAgendaCoverage.complete)
-                SliverToBoxAdapter(
-                  child: _coverageMessage(
-                    data.coverage == CalendarAgendaCoverage.loading
-                        ? 'Loading more calendar events…'
-                        : 'Some calendars couldn’t be loaded.',
+                      IconButton(
+                        tooltip: MaterialLocalizations.of(context)
+                            .closeButtonTooltip,
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
                   ),
-                )
-              else if (groups.isEmpty)
-                SliverToBoxAdapter(
-                  child: _coverageMessage('No events in the next 14 days.'),
                 ),
-              for (final MapEntry(key: day, value: events) in groups.entries)
-                SliverMainAxisGroup(
-                  slivers: [
-                    SliverToBoxAdapter(child: _dayHeading(context, day)),
-                    SliverList.builder(
-                      itemCount: events.length,
-                      itemBuilder: (context, index) =>
-                          _eventRow(context, day, events[index]),
+                if (group == null)
+                  SliverToBoxAdapter(child: _navigation(context)),
+                if (group == null &&
+                    data.coverage != CalendarAgendaCoverage.complete)
+                  SliverToBoxAdapter(
+                    child: _coverageMessage(
+                      data.coverage == CalendarAgendaCoverage.loading
+                          ? 'Loading more calendar events…'
+                          : 'Some calendars couldn’t be loaded.',
                     ),
-                  ],
-                ),
-              const SliverToBoxAdapter(child: SizedBox(height: 22)),
-            ],
-          );
-        },
+                  )
+                else if (groups.isEmpty)
+                  SliverToBoxAdapter(
+                    child: _coverageMessage(
+                      group == null
+                          ? 'No events in the next 14 days.'
+                          : 'These events are unavailable.',
+                    ),
+                  ),
+                for (final MapEntry(key: day, value: events) in groups.entries)
+                  SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(child: _dayHeading(context, day)),
+                      SliverList.builder(
+                        itemCount: events.length,
+                        itemBuilder: (context, index) =>
+                            _eventRow(context, day, events[index]),
+                      ),
+                    ],
+                  ),
+                const SliverToBoxAdapter(child: SizedBox(height: 22)),
+              ],
+            );
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
