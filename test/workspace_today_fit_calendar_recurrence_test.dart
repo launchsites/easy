@@ -97,6 +97,7 @@ void main() {
 
         final labels = MaterialLocalizations.of(tester.element(calendar));
         await tap(find.byKey(const ValueKey('calendar-date')));
+        await tap(find.text('Choose a date'));
         final datePicker = find.byType(DatePickerDialog);
         await tap(
           find.descendant(
