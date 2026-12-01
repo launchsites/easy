@@ -1169,6 +1169,7 @@ class _GymSessionPageState extends State<GymSessionPage> {
             _metricButton(
               '${metric.label} · ${workoutMetricValueText(metric)}',
               tooltip: 'Edit ${metric.label} for $target',
+              valueLabel: workoutMetricValueText(metric),
               edit: () => _editMetric((
                 exerciseId: exercise.id,
                 setId: set?.id,
@@ -1190,6 +1191,7 @@ class _GymSessionPageState extends State<GymSessionPage> {
     String display, {
     required String tooltip,
     required VoidCallback edit,
+    String? valueLabel,
     VoidCallback? editDefinition,
   }) {
     if (!_active) {
@@ -1205,6 +1207,7 @@ class _GymSessionPageState extends State<GymSessionPage> {
     }
     return Tooltip(
       message: tooltip,
+      excludeFromSemantics: true,
       child: TextButton(
         style: TextButton.styleFrom(
           minimumSize: const Size(45, 44),
@@ -1222,10 +1225,10 @@ class _GymSessionPageState extends State<GymSessionPage> {
         ),
         onPressed: edit,
         onLongPress: editDefinition,
-        child: Semantics(
-          value: display,
-          excludeSemantics: true,
-          child: Text(display, textAlign: TextAlign.center),
+        child: Text(
+          display,
+          textAlign: TextAlign.center,
+          semanticsLabel: '$tooltip, ${valueLabel ?? display}',
         ),
       ),
     );

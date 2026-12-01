@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:easy/gym_mode_ui.dart';
 import 'package:easy/gym_session.dart';
@@ -290,7 +291,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final edit = find.byTooltip('Edit reps for Bench press, set 1');
+    final edit = _tooltip('Edit reps for Bench press, set 1');
     await tester.drag(find.byType(ListView), const Offset(0, -260));
     await tester.pumpAndSettle();
     await tester.ensureVisible(edit);
@@ -368,6 +369,61 @@ void main() {
     expect(find.byTooltip('Save value').hitTestable(), findsOneWidget);
     await _tapTooltip(tester, 'Cancel edit');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('set metrics announce their action, set and current value', (
+    tester,
+  ) async {
+    _phoneViewport(tester);
+    var snapshot = GymSession.start(plan: _plan());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GymSessionPage(
+          session: snapshot,
+          onChanged: (updated) => snapshot = updated!,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    const name = 'Edit reps for Bench press, set 1, 8 reps';
+    final edit = find.bySemanticsLabel(name);
+    await tester.ensureVisible(_tooltip('Edit reps for Bench press, set 1'));
+    await tester.pumpAndSettle();
+    expect(edit, findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Edit reps for Bench press, set 2, 8 reps'),
+      findsOneWidget,
+    );
+    expect(find.text('8 reps').hitTestable(), findsWidgets);
+    final control = tester.getSemantics(edit);
+    expect(control.flagsCollection.isButton, isTrue);
+    expect(control.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(control.flagsCollection.isFocused, Tristate.isFalse);
+
+    for (var step = 0; step < 30; step++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      if (edit.evaluate().isNotEmpty &&
+          tester.getSemantics(edit).flagsCollection.isFocused ==
+              Tristate.isTrue) {
+        break;
+      }
+    }
+    expect(
+      tester.getSemantics(edit).flagsCollection.isFocused,
+      Tristate.isTrue,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Save value'), findsOneWidget);
+    await _tapTooltip(tester, 'Increase reps');
+    await _tapTooltip(tester, 'Save value');
+    expect(snapshot.exercises.last.sets.first.reps, 9);
+    expect(
+      find.bySemanticsLabel('Edit reps for Bench press, set 1, 9 reps'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('live capture refreshes only the same saved workout', (
@@ -683,8 +739,16 @@ GymSession _historicalBench(
   return GymSession.decode(jsonEncode(value));
 }
 
+Finder _tooltip(String message) => find.byWidgetPredicate(
+  (widget) =>
+      (widget is RawTooltip && widget.semanticsTooltip == message) ||
+      (widget is Tooltip &&
+          widget.excludeFromSemantics == true &&
+          widget.message == message),
+);
+
 Future<void> _tapTooltip(WidgetTester tester, String message) async {
-  final button = find.byTooltip(message);
+  final button = _tooltip(message);
   await tester.ensureVisible(button);
   await tester.pump();
   await tester.tap(button.hitTestable());
