@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance/appearance.dart';
+import 'web_fallback_fonts.dart';
 
 export 'appearance/appearance.dart'
     show
@@ -21,30 +22,6 @@ const contentControlShape = RoundedRectangleBorder(
   borderRadius: BorderRadius.all(Radius.circular(11)),
 );
 
-const _webFontFallbacks = [
-  'Noto Sans',
-  'Easy Color Emoji',
-  'Easy CJK Fallback',
-  'Noto Sans Arabic',
-  'Noto Sans Hebrew',
-  'Noto Sans Devanagari',
-  'Noto Sans Bengali',
-  'Noto Sans Tamil',
-  'Noto Sans Thai',
-  'Noto Sans Georgian',
-  'Noto Sans Armenian',
-  'Noto Sans Ethiopic',
-  'Noto Sans Gujarati',
-  'Noto Sans Kannada',
-  'Noto Sans Malayalam',
-  'Noto Sans Telugu',
-  'Noto Sans Myanmar',
-  'Noto Sans Khmer',
-  'Noto Sans Sinhala',
-  'Noto Sans Lao',
-  'Noto Sans Symbols 2',
-];
-
 ThemeData easyTheme() => _buildTheme(AppearanceProfile.mixed);
 
 /// Preview surfaces that use semantic colors throughout.
@@ -57,7 +34,7 @@ ThemeData _buildTheme(AppearanceProfile profile) {
     colorScheme: colors,
     extensions: [appearance.chrome],
     fontFamily: 'Geist',
-    fontFamilyFallback: kIsWeb ? _webFontFallbacks : null,
+    fontFamilyFallback: kIsWeb ? webFallbackFontFamilies : null,
     scaffoldBackgroundColor: colors.surface,
     canvasColor: colors.surface,
     dividerColor: colors.outlineVariant,

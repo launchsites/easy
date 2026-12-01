@@ -124,6 +124,7 @@ import 'tasks/task_capture_defaults_editor.dart';
 import 'tasks/task_repeat_editor.dart';
 import 'tasks/task_workspace_feed.dart';
 import 'today_page.dart';
+import 'web_fallback_fonts.dart';
 import 'workout_plan.dart';
 import 'workout_plans_page.dart';
 import 'workspace_data.dart';
@@ -180,7 +181,10 @@ SystemUiOverlayStyle _systemBars({bool darkBackground = false}) {
   );
 }
 
-void main() => runApp(const EasyApp());
+void main() {
+  runApp(const EasyApp());
+  scheduleWebFallbackFonts();
+}
 
 typedef WorkspaceStoreOpener = Future<WorkspaceStore> Function({
   required SharedPreferencesAsync preferences,
