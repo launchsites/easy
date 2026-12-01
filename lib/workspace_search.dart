@@ -132,9 +132,10 @@ extension _WorkspaceSearch on _WorkspaceState {
     String? categoryName(String? category) =>
         category == null ? null : catalog.pathLabelFor(category);
 
-    final documents = [
-      for (final task in tasks)
-        SearchDocument(
+    final events = _searchableEvents().toList(growable: false);
+    final documents = <Iterable<SearchDocument>>[
+      tasks.map(
+        (task) => SearchDocument(
           key: SearchKey(SearchRecordKind.task, task.id),
           title: task.title,
           body: task.notes ?? '',
@@ -142,8 +143,9 @@ extension _WorkspaceSearch on _WorkspaceState {
           categoryName: categoryName(task.category),
           date: task.dueAt ?? task.date,
         ),
-      for (final event in _searchableEvents())
-        SearchDocument(
+      ),
+      events.map(
+        (event) => SearchDocument(
           key: SearchKey(SearchRecordKind.event, event.id),
           title: event.title,
           body: [event.location, event.description].nonNulls.join('\n'),
@@ -151,19 +153,22 @@ extension _WorkspaceSearch on _WorkspaceState {
           categoryName: event.sourceLabel ?? categoryName(event.category),
           date: event.start,
         ),
-      for (final note in notes.records)
-        if (!note.archived)
-          SearchDocument(
-            key: SearchKey(SearchRecordKind.note, note.id),
-            title: note.title,
-            body: [note.body, ?note.folder, ...note.tags].join('\n'),
-            categoryId: catalog.canonicalId(note.category),
-            categoryName: categoryName(note.category),
-            date: note.updated,
-            pinned: note.pinned,
+      ),
+      notes.records
+          .where((note) => !note.archived)
+          .map(
+            (note) => SearchDocument(
+              key: SearchKey(SearchRecordKind.note, note.id),
+              title: note.title,
+              body: [note.body, ?note.folder, ...note.tags].join('\n'),
+              categoryId: catalog.canonicalId(note.category),
+              categoryName: categoryName(note.category),
+              date: note.updated,
+              pinned: note.pinned,
+            ),
           ),
-      for (final activity in activities)
-        SearchDocument(
+      activities.map(
+        (activity) => SearchDocument(
           key: SearchKey(SearchRecordKind.activity, activity.id),
           title: activity.title,
           body: [
@@ -174,8 +179,9 @@ extension _WorkspaceSearch on _WorkspaceState {
           categoryName: categoryName(activity.category),
           date: activity.time,
         ),
-      for (final session in _searchableWorkouts())
-        SearchDocument(
+      ),
+      _searchableWorkouts().map(
+        (session) => SearchDocument(
           key: SearchKey(
             SearchRecordKind.workout,
             session.startedAt.toUtc().toIso8601String(),
@@ -187,8 +193,9 @@ extension _WorkspaceSearch on _WorkspaceState {
           }.join('\n'),
           date: session.startedAt,
         ),
-      for (final meal in _searchableMeals())
-        SearchDocument(
+      ),
+      _searchableMeals().map(
+        (meal) => SearchDocument(
           key: SearchKey(SearchRecordKind.meal, meal.id),
           title: meal.name,
           body: meal.portions
@@ -197,7 +204,8 @@ extension _WorkspaceSearch on _WorkspaceState {
               .join('\n'),
           date: meal.eatenAt,
         ),
-    ];
+      ),
+    ].expand((group) => group);
     return _searchIndex = buildSearchIndex(documents);
   }
 

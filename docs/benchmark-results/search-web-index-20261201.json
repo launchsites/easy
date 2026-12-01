@@ -1,0 +1,307 @@
+{
+  "date_utc": "2026-12-01",
+  "fixture": "Dart JavaScript search builder in Chromium",
+  "browser": "Chromium 156",
+  "viewport_css_px": [
+    390,
+    844
+  ],
+  "logical_cpus": 1,
+  "description": "Paired alternating builds project the same synthetic documents and index the same text, with a fixed test input while the build runs. Measurements include document preparation and one result query. The shared host ran other work.",
+  "samples": [
+    {
+      "count": 1500,
+      "slowdown": 1,
+      "mode": "sync",
+      "repeat": 1,
+      "build_ms": 186.3,
+      "input_ms_after_start": 189.4,
+      "before_index_ready": false,
+      "max_frame_gap_ms": 183.4,
+      "max_10ms_gap_ms": 193.9,
+      "max_long_task_ms": 186,
+      "result_hash": "5d77d8d808c5bb14335eff5b758911739a1543eb6c1043f817cd48db9954ea5e"
+    },
+    {
+      "count": 1500,
+      "slowdown": 1,
+      "mode": "sliced",
+      "repeat": 1,
+      "build_ms": 232.0,
+      "input_ms_after_start": 120.5,
+      "before_index_ready": true,
+      "max_frame_gap_ms": 16.8,
+      "max_10ms_gap_ms": 42.6,
+      "max_long_task_ms": 0,
+      "result_hash": "5d77d8d808c5bb14335eff5b758911739a1543eb6c1043f817cd48db9954ea5e"
+    },
+    {
+      "count": 1500,
+      "slowdown": 1,
+      "mode": "sliced",
+      "repeat": 2,
+      "build_ms": 231.4,
+      "input_ms_after_start": 114.1,
+      "before_index_ready": true,
+      "max_frame_gap_ms": 16.7,
+      "max_10ms_gap_ms": 30.5,
+      "max_long_task_ms": 0,
+      "result_hash": "5d77d8d808c5bb14335eff5b758911739a1543eb6c1043f817cd48db9954ea5e"
+    },
+    {
+      "count": 1500,
+      "slowdown": 1,
+      "mode": "sync",
+      "repeat": 2,
+      "build_ms": 209.5,
+      "input_ms_after_start": 216.8,
+      "before_index_ready": false,
+      "max_frame_gap_ms": 216.7,
+      "max_10ms_gap_ms": 224.1,
+      "max_long_task_ms": 210,
+      "result_hash": "5d77d8d808c5bb14335eff5b758911739a1543eb6c1043f817cd48db9954ea5e"
+    },
+    {
+      "count": 1500,
+      "slowdown": 1,
+      "mode": "sync",
+      "repeat": 3,
+      "build_ms": 181.6,
+      "input_ms_after_start": 188.1,
+      "before_index_ready": false,
+      "max_frame_gap_ms": 183.4,
+      "max_10ms_gap_ms": 194.4,
+      "max_long_task_ms": 182,
+      "result_hash": "5d77d8d808c5bb14335eff5b758911739a1543eb6c1043f817cd48db9954ea5e"
+    },
+    {
+      "count": 1500,
+      "slowdown": 1,
+      "mode": "sliced",
+      "repeat": 3,
+      "build_ms": 242.1,
+      "input_ms_after_start": 102.6,
+      "before_index_ready": true,
+      "max_frame_gap_ms": 16.8,
+      "max_10ms_gap_ms": 35.2,
+      "max_long_task_ms": 0,
+      "result_hash": "5d77d8d808c5bb14335eff5b758911739a1543eb6c1043f817cd48db9954ea5e"
+    },
+    {
+      "count": 100000,
+      "slowdown": 1,
+      "mode": "sync",
+      "repeat": 1,
+      "build_ms": 4169.5,
+      "input_ms_after_start": 4175.9,
+      "before_index_ready": false,
+      "max_frame_gap_ms": 4166.5,
+      "max_10ms_gap_ms": 4184.2,
+      "max_long_task_ms": 4172,
+      "result_hash": "ea953c50a489bf2c06d5077b14e5178ca35f7f11533a3528b89b92f4060d4a3f"
+    },
+    {
+      "count": 100000,
+      "slowdown": 1,
+      "mode": "sliced",
+      "repeat": 1,
+      "build_ms": 4495.9,
+      "input_ms_after_start": 114.7,
+      "before_index_ready": true,
+      "max_frame_gap_ms": 533.4,
+      "max_10ms_gap_ms": 577.4,
+      "max_long_task_ms": 547,
+      "result_hash": "ea953c50a489bf2c06d5077b14e5178ca35f7f11533a3528b89b92f4060d4a3f"
+    },
+    {
+      "count": 100000,
+      "slowdown": 1,
+      "mode": "sliced",
+      "repeat": 2,
+      "build_ms": 5636.4,
+      "input_ms_after_start": 132.2,
+      "before_index_ready": true,
+      "max_frame_gap_ms": 283.4,
+      "max_10ms_gap_ms": 512.6,
+      "max_long_task_ms": 211,
+      "result_hash": "ea953c50a489bf2c06d5077b14e5178ca35f7f11533a3528b89b92f4060d4a3f"
+    },
+    {
+      "count": 100000,
+      "slowdown": 1,
+      "mode": "sync",
+      "repeat": 2,
+      "build_ms": 3333.7,
+      "input_ms_after_start": 3337.1,
+      "before_index_ready": false,
+      "max_frame_gap_ms": 3333.3,
+      "max_10ms_gap_ms": 3346.6,
+      "max_long_task_ms": 3335,
+      "result_hash": "ea953c50a489bf2c06d5077b14e5178ca35f7f11533a3528b89b92f4060d4a3f"
+    },
+    {
+      "count": 100000,
+      "slowdown": 1,
+      "mode": "sync",
+      "repeat": 3,
+      "build_ms": 3108.1,
+      "input_ms_after_start": 3117.1,
+      "before_index_ready": false,
+      "max_frame_gap_ms": 3099.9,
+      "max_10ms_gap_ms": 3120.6,
+      "max_long_task_ms": 3114,
+      "result_hash": "ea953c50a489bf2c06d5077b14e5178ca35f7f11533a3528b89b92f4060d4a3f"
+    },
+    {
+      "count": 100000,
+      "slowdown": 1,
+      "mode": "sliced",
+      "repeat": 3,
+      "build_ms": 7077.2,
+      "input_ms_after_start": 116.9,
+      "before_index_ready": true,
+      "max_frame_gap_ms": 166.6,
+      "max_10ms_gap_ms": 179.9,
+      "max_long_task_ms": 171,
+      "result_hash": "ea953c50a489bf2c06d5077b14e5178ca35f7f11533a3528b89b92f4060d4a3f"
+    },
+    {
+      "count": 100000,
+      "slowdown": 4,
+      "mode": "sync",
+      "repeat": 1,
+      "build_ms": 13029.9,
+      "input_ms_after_start": 13048.8,
+      "before_index_ready": false,
+      "max_frame_gap_ms": 13049.5,
+      "max_10ms_gap_ms": 13066,
+      "max_long_task_ms": 13040,
+      "result_hash": "ea953c50a489bf2c06d5077b14e5178ca35f7f11533a3528b89b92f4060d4a3f"
+    },
+    {
+      "count": 100000,
+      "slowdown": 4,
+      "mode": "sliced",
+      "repeat": 1,
+      "build_ms": 18864.7,
+      "input_ms_after_start": 120.5,
+      "before_index_ready": true,
+      "max_frame_gap_ms": 566.6,
+      "max_10ms_gap_ms": 909.2,
+      "max_long_task_ms": 484,
+      "result_hash": "ea953c50a489bf2c06d5077b14e5178ca35f7f11533a3528b89b92f4060d4a3f"
+    },
+    {
+      "count": 100000,
+      "slowdown": 4,
+      "mode": "sliced",
+      "repeat": 2,
+      "build_ms": 20843.9,
+      "input_ms_after_start": 124.2,
+      "before_index_ready": true,
+      "max_frame_gap_ms": 700,
+      "max_10ms_gap_ms": 724.2,
+      "max_long_task_ms": 705,
+      "result_hash": "ea953c50a489bf2c06d5077b14e5178ca35f7f11533a3528b89b92f4060d4a3f"
+    },
+    {
+      "count": 100000,
+      "slowdown": 4,
+      "mode": "sync",
+      "repeat": 2,
+      "build_ms": 15488.6,
+      "input_ms_after_start": 15574.4,
+      "before_index_ready": false,
+      "max_frame_gap_ms": 15582.8,
+      "max_10ms_gap_ms": 15762.9,
+      "max_long_task_ms": 15509,
+      "result_hash": "ea953c50a489bf2c06d5077b14e5178ca35f7f11533a3528b89b92f4060d4a3f"
+    }
+  ],
+  "medians": [
+    {
+      "count": 1500,
+      "slowdown": 1,
+      "mode": "sync",
+      "medians": {
+        "build_ms": 186.3,
+        "input_ms_after_start": 189.4,
+        "max_frame_gap_ms": 183.4,
+        "max_10ms_gap_ms": 194.4,
+        "max_long_task_ms": 186
+      },
+      "input_during": 0,
+      "samples": 3
+    },
+    {
+      "count": 1500,
+      "slowdown": 1,
+      "mode": "sliced",
+      "medians": {
+        "build_ms": 232.0,
+        "input_ms_after_start": 114.1,
+        "max_frame_gap_ms": 16.8,
+        "max_10ms_gap_ms": 35.2,
+        "max_long_task_ms": 0
+      },
+      "input_during": 3,
+      "samples": 3
+    },
+    {
+      "count": 100000,
+      "slowdown": 1,
+      "mode": "sync",
+      "medians": {
+        "build_ms": 3333.7,
+        "input_ms_after_start": 3337.1,
+        "max_frame_gap_ms": 3333.3,
+        "max_10ms_gap_ms": 3346.6,
+        "max_long_task_ms": 3335
+      },
+      "input_during": 0,
+      "samples": 3
+    },
+    {
+      "count": 100000,
+      "slowdown": 1,
+      "mode": "sliced",
+      "medians": {
+        "build_ms": 5636.4,
+        "input_ms_after_start": 116.9,
+        "max_frame_gap_ms": 283.4,
+        "max_10ms_gap_ms": 512.6,
+        "max_long_task_ms": 211
+      },
+      "input_during": 3,
+      "samples": 3
+    },
+    {
+      "count": 100000,
+      "slowdown": 4,
+      "mode": "sync",
+      "medians": {
+        "build_ms": 14259.2,
+        "input_ms_after_start": 14311.6,
+        "max_frame_gap_ms": 14316.1,
+        "max_10ms_gap_ms": 14414.5,
+        "max_long_task_ms": 14274.5
+      },
+      "input_during": 0,
+      "samples": 2
+    },
+    {
+      "count": 100000,
+      "slowdown": 4,
+      "mode": "sliced",
+      "medians": {
+        "build_ms": 19854.3,
+        "input_ms_after_start": 122.3,
+        "max_frame_gap_ms": 633.3,
+        "max_10ms_gap_ms": 816.7,
+        "max_long_task_ms": 594.5
+      },
+      "input_during": 2,
+      "samples": 2
+    }
+  ]
+}

@@ -120,71 +120,24 @@ class SearchIndex {
   );
 
   factory SearchIndex.build(Iterable<SearchDocument> source) {
-    final documents = <SearchDocument>[];
-    final positions = <SearchKey, int>{};
-    final titles = <String>[];
-    final postings = <String, List<int>>{};
-    final kinds = <SearchRecordKind>{};
-    final pinned = <SearchKey>[];
-    final dayOrdinals = <int>[];
-    final datedSlots = <int>[];
+    final builder = _SearchIndexBuilder();
     for (final document in source) {
-      if (positions.containsKey(document.key)) continue;
-      final index = documents.length;
-      documents.add(document);
-      final date = document.date?.toLocal();
-      final ordinal = date != null && date.year >= 1 && date.year <= 9999
-          ? _dayOrdinal(date)
-          : 0;
-      dayOrdinals.add(ordinal);
-      if (ordinal != 0) datedSlots.add(index);
-      positions[document.key] = index;
-      kinds.add(document.key.kind);
-      if (document.pinned) pinned.add(document.key);
-
-      final titleTerms = searchTokens(document.title)
-          .map((token) => token.value)
-          .toList();
-      titles.add(titleTerms.join(' '));
-      final fields = <String, int>{
-        for (final token in titleTerms)
-          if (token.isNotEmpty) token: _title,
-      };
-      void indexText(String value, int flag) {
-        for (final token in searchTokens(value)) {
-          final key = token.value;
-          if (key.isNotEmpty) fields[key] = (fields[key] ?? 0) | flag;
-        }
-      }
-
-      indexText(document.body, _body);
-      if (document.categoryId case final value?) indexText(value, _category);
-      if (document.categoryName case final value?) indexText(value, _category);
-      for (final term in fields.entries) {
-        (postings[term.key] ??= []).add((index << _postingShift) | term.value);
-      }
+      builder.add(document);
     }
-    pinned.sort(
-      (a, b) =>
-          _compareDocument(documents[positions[a]!], documents[positions[b]!]),
-    );
-    return SearchIndex._(
-      List.unmodifiable(documents),
-      Map.unmodifiable(positions),
-      List.unmodifiable(titles),
-      Map.unmodifiable(
-        postings.map(
-          (term, entries) => MapEntry(term, Uint32List.fromList(entries)),
-        ),
-      ),
-      List.unmodifiable(postings.keys.toList()..sort()),
-      Int32List.fromList(dayOrdinals),
-      Uint32List.fromList(
-        datedSlots..sort((a, b) => dayOrdinals[a].compareTo(dayOrdinals[b])),
-      ),
-      Set.unmodifiable(kinds),
-      List.unmodifiable(pinned),
-    );
+    for (final posting in builder.postings.entries) {
+      builder.pack(posting);
+    }
+    return builder.finish();
+  }
+
+  /// Builds the same index while letting a browser render and handle input.
+  static Future<SearchIndex> buildInSlices(
+    Iterable<SearchDocument> source,
+  ) async {
+    final builder = _SearchIndexBuilder();
+    await _indexInSlices(source, builder.add);
+    await _indexInSlices(builder.postings.entries, builder.pack);
+    return builder.finish();
   }
 
   final List<SearchDocument> _documents;
@@ -406,6 +359,90 @@ class SearchIndex {
       final key = _vocabulary[index];
       if (!key.startsWith(prefix)) break;
       yield key;
+    }
+  }
+}
+
+class _SearchIndexBuilder {
+  final documents = <SearchDocument>[];
+  final positions = <SearchKey, int>{};
+  final titles = <String>[];
+  final postings = <String, List<int>>{};
+  final packed = <String, Uint32List>{};
+  final kinds = <SearchRecordKind>{};
+  final pinned = <SearchKey>[];
+  final days = <int>[];
+  final dated = <int>[];
+
+  void add(SearchDocument document) {
+    if (positions.containsKey(document.key)) return;
+    final index = documents.length;
+    documents.add(document);
+    final date = document.date?.toLocal();
+    final ordinal = date != null && date.year >= 1 && date.year <= 9999
+        ? _dayOrdinal(date)
+        : 0;
+    days.add(ordinal);
+    if (ordinal != 0) dated.add(index);
+    positions[document.key] = index;
+    kinds.add(document.key.kind);
+    if (document.pinned) pinned.add(document.key);
+
+    final titleTerms = searchTokens(document.title)
+        .map((token) => token.value)
+        .toList();
+    titles.add(titleTerms.join(' '));
+    final fields = <String, int>{
+      for (final token in titleTerms)
+        if (token.isNotEmpty) token: _title,
+    };
+    void indexText(String value, int flag) {
+      for (final token in searchTokens(value)) {
+        final key = token.value;
+        if (key.isNotEmpty) fields[key] = (fields[key] ?? 0) | flag;
+      }
+    }
+
+    indexText(document.body, _body);
+    if (document.categoryId case final value?) indexText(value, _category);
+    if (document.categoryName case final value?) indexText(value, _category);
+    for (final term in fields.entries) {
+      (postings[term.key] ??= []).add((index << _postingShift) | term.value);
+    }
+  }
+
+  void pack(MapEntry<String, List<int>> posting) {
+    packed[posting.key] = Uint32List.fromList(posting.value);
+  }
+
+  SearchIndex finish() {
+    pinned.sort(
+      (a, b) =>
+          _compareDocument(documents[positions[a]!], documents[positions[b]!]),
+    );
+    dated.sort((a, b) => days[a].compareTo(days[b]));
+    // These collections belong to this builder and are never revised again.
+    return SearchIndex._(
+      UnmodifiableListView(documents),
+      UnmodifiableMapView(positions),
+      UnmodifiableListView(titles),
+      UnmodifiableMapView(packed),
+      UnmodifiableListView(packed.keys.toList()..sort()),
+      Int32List.fromList(days),
+      Uint32List.fromList(dated),
+      UnmodifiableSetView(kinds),
+      UnmodifiableListView(pinned),
+    );
+  }
+}
+
+Future<void> _indexInSlices<T>(Iterable<T> source, void Function(T) add) async {
+  final elapsed = Stopwatch()..start();
+  for (final item in source) {
+    add(item);
+    if (elapsed.elapsedMilliseconds >= 6) {
+      await Future<void>.delayed(Duration.zero);
+      elapsed.reset();
     }
   }
 }

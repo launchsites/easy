@@ -40,3 +40,9 @@ dart compile exe tool/benchmark/search_scale.dart -o "$easy_search_build/search-
 "$easy_search_build/search-scale"
 taskset -c 0 "$easy_search_build/search-scale"
 ```
+
+## Browser responsiveness
+
+Easy builds large browser indexes in short slices and renders result rows on demand. In paired 100,000-record Chromium probes, median input-to-results for a 50-hit query fell from 823 ms to 516 ms after rendering visible rows first. The ranked results matched.
+
+A separate paired builder probe used one logical CPU and a 390 × 844 viewport. At 100,000 records with 4× CPU throttling, the browser received test input after a median 122 ms with sliced construction, compared with 14.31 s when construction ran in a single operation. The longest median frame gap fell from 14.32 s to 633 ms. Completing the index took a median 19.85 s with slicing and 14.26 s in a single operation. Each build returned the same 50 record IDs. [Raw browser measurements](benchmark-results/search-web-index-20261201.json)

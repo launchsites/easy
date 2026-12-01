@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show compute, setEquals;
+import 'package:flutter/foundation.dart' show compute, kIsWeb, setEquals;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyUpEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +11,9 @@ import 'search_models.dart';
 SearchIndex _buildIndex(List<SearchDocument> documents) =>
     SearchIndex.build(documents);
 
-Future<SearchIndex> buildSearchIndex(List<SearchDocument> documents) {
+Future<SearchIndex> buildSearchIndex(Iterable<SearchDocument> source) {
+  if (kIsWeb) return SearchIndex.buildInSlices(source);
+  final documents = source is List<SearchDocument> ? source : source.toList();
   if (documents.length <= 400) {
     var textSize = 0;
     for (final item in documents) {

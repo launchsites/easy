@@ -6,6 +6,46 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  test(
+    'sliced and synchronous builds return the same search results',
+    () async {
+      final documents = [
+        for (var index = 0; index < 720; index++)
+          SearchDocument(
+            key: SearchKey(SearchRecordKind.values[index % 3], 'record-$index'),
+            title: 'Café planning ${index % 17}',
+            body: 'Project notes, rehearsal and 日程 for record $index.',
+            date: DateTime(2026, 11, 1 + index % 28),
+            categoryId: index.isEven ? 'work' : 'personal',
+            pinned: index % 31 == 0,
+          ),
+        const SearchDocument(
+          key: SearchKey(SearchRecordKind.task, 'record-0'),
+          title: 'Duplicate should be ignored',
+        ),
+      ];
+      final expected = SearchIndex.build(documents);
+      final sliced = await SearchIndex.buildInSlices(documents);
+      final workspace = await buildSearchIndex(documents);
+      expect(sliced.documentCount, 720);
+      expect(sliced.kinds, expected.kinds);
+      expect(sliced.pinnedKeys, expected.pinnedKeys);
+      expect(sliced.document(documents.first.key), same(documents.first));
+      for (final query in [
+        'cafe',
+        'body:日程 on:2026-11-14',
+        'title:planning type:note after:2026-11-03',
+        'duplicate',
+      ]) {
+        final scoped = WorkspaceSearchQuery(query, allowedCategories: {'work'});
+        Iterable<(SearchKey, String)> hits(SearchIndex index) =>
+            index.search(scoped).map((hit) => (hit.document.key, hit.snippet));
+        expect(hits(sliced), hits(expected), reason: query);
+        expect(hits(workspace), hits(expected), reason: query);
+      }
+    },
+  );
+
   test('civil date and interval queries use exact boundaries', () {
     final index = SearchIndex.build([
       for (final day in [27, 28, 29])
