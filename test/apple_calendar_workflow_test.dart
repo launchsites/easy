@@ -4,6 +4,7 @@ import 'package:easy/calendar_page.dart';
 import 'package:easy/calendar_sources/event_kit_calendar_adapter.dart';
 import 'package:easy/main.dart';
 import 'package:easy/notes/note_model.dart';
+import 'package:easy/settings_page.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter/services.dart';
@@ -109,14 +110,17 @@ void main() {
     expect(find.text('Copy to Apple Calendar'), findsNothing);
   });
 
-  for (final (peer, viewport) in [
+  for (final (peer, viewport, focusRefresh) in [
     for (final value in _PeerCalendarLink.values)
-      (value, const Size(1440, 900)),
-    (_PeerCalendarLink.unrelated, const Size(390, 844)),
+      (value, const Size(1440, 900), false),
+    (_PeerCalendarLink.unrelated, const Size(390, 844), false),
+    (_PeerCalendarLink.unrelated, const Size(1440, 900), true),
+    (_PeerCalendarLink.conflicting, const Size(1440, 900), true),
   ]) {
-    testWidgets('Apple copy checks ${peer.name} head at $viewport', (
-      tester,
-    ) async {
+    final name = focusRefresh
+        ? 'Apple receipt remains recoverable across a Focus save with ${peer.name} head'
+        : 'Apple copy checks ${peer.name} head at $viewport';
+    testWidgets(name, (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = viewport;
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -129,6 +133,20 @@ void main() {
       const title = 'Calendar handoff';
       const eventId = 'handoff';
       const copiesKey = 'appleCalendarCopies';
+      const apple = {
+        'accountId': 'fake-account',
+        'calendarId': 'fake-calendar',
+      };
+      const work = {'accountId': 'easy-local', 'calendarId': 'work'};
+      const calendarPreferences = {
+        'allCalendars': [work],
+        'memberships': {
+          'work': [work, apple],
+          'study': [apple],
+        },
+        'defaultWriteCalendar': apple,
+        'futureCalendarField': true,
+      };
       final now = DateTime.now();
       final workspace = WorkspaceData(
         events: [
@@ -142,6 +160,9 @@ void main() {
         ],
         tasks: [],
         notes: [],
+        sections: {
+          if (focusRefresh) 'calendarPreferences': calendarPreferences,
+        },
       );
       final preferences = SharedPreferencesAsync();
       await preferences.setString('easy.workspace.v1', workspace.encode());
@@ -179,6 +200,8 @@ void main() {
             return 'full';
           case 'calendars':
             return [source];
+          case 'events':
+            return [];
           case 'prepareCreate':
             final draft = (call.arguments as Map)['draft'] as Map;
             expect(draft['title'], title);
@@ -295,6 +318,20 @@ void main() {
       expect(find.text('Save calendar link'), findsOneWidget);
       expect((await other.read()).revision, peerHead.revision);
 
+      var baseline = peerHead;
+      if (focusRefresh) {
+        await _saveFocusRename(tester);
+        baseline = await other.read();
+        final merged = jsonDecode(baseline.snapshot.workspaceJson) as Map;
+        expect(baseline.revision, peerHead.revision + 1);
+        expect(merged['calendarPreferences'], calendarPreferences);
+        expect((merged['focusProfiles'] as List).first['name'], 'Studio view');
+        expect(merged['notes'], [note.toJson()]);
+        await openEvent();
+        expect(find.text('Save calendar link'), findsOneWidget);
+        expect(find.text('Copy to Apple Calendar'), findsNothing);
+      }
+
       final attempts = peer == _PeerCalendarLink.conflicting ? 2 : 1;
       for (var attempt = 0; attempt < attempts; attempt++) {
         await tester.pump(const Duration(seconds: 5));
@@ -310,12 +347,12 @@ void main() {
         expect(find.text('Copy to Apple Calendar'), findsNothing);
         expect(find.text('Edit').hitTestable(), findsOneWidget);
         if (peer == _PeerCalendarLink.conflicting) {
-          expect(saved.revision, peerHead.revision);
-          expect(saved.snapshot.workspaceJson, peerHead.snapshot.workspaceJson);
+          expect(saved.revision, baseline.revision);
+          expect(saved.snapshot.workspaceJson, baseline.snapshot.workspaceJson);
           expect(find.text('Save calendar link'), findsOneWidget);
         } else {
           final added = peer == _PeerCalendarLink.unrelated ? 1 : 0;
-          expect(saved.revision, peerHead.revision + added);
+          expect(saved.revision, baseline.revision + added);
           expect(current[copiesKey], {eventId: receipt});
           expect(find.text('Save calendar link'), findsNothing);
           expect(find.text('Calendar link saved.'), findsOneWidget);
@@ -326,6 +363,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+Future<void> _saveFocusRename(WidgetTester tester) async {
+  Future<void> press(String label) async {
+    final target = find.text(label).first;
+    await tester.ensureVisible(target);
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  await tester.pump(const Duration(seconds: 5));
+  await tester.pumpAndSettle();
+  await press('Settings');
+  await tester.tap(
+    find.descendant(
+      of: find.byType(SettingsPage),
+      matching: find.text('Focus modes'),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await press('Work');
+  await tester.enterText(find.byType(TextFormField), 'Studio view');
+  await press('Save mode');
+  expect(find.text('Edit focus mode'), findsNothing);
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+  await tester.pageBack();
+  await tester.pumpAndSettle();
 }
 
 enum _PeerCalendarLink {

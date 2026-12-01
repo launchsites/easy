@@ -428,7 +428,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   var _focusSuggestionSaving = false;
   CalendarSourcePreferences? _calendarPreferences;
   late final _appleFeed = AppleCalendarFeed(adapter: widget.calendarAdapter);
-  final _unsavedAppleCopies = <String, EventKitCopyReceipt>{};
+  final _unsavedAppleCopies = <String, _PendingAppleReceipt>{};
   var _copyingApple = false;
   int _appleCopyRevision = 0;
   final _icsFeed = IcsWorkspaceFeed();
@@ -636,6 +636,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     WorkspaceRevision revision, {
     bool Function()? canInstall,
     List<GymSession>? acknowledgedGymSessions,
+    bool replacingWorkspace = false,
   }) async {
     final snapshot = revision.snapshot;
     final large =
@@ -661,7 +662,8 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       _savedGymSessions = acknowledgedGymSessions ?? sessions;
       _workoutPlans = _savedWorkoutPlans = plans;
       _inspected = null;
-      _unsavedAppleCopies.clear();
+      // A normal workspace refresh still owns the same pending calendar links.
+      if (replacingWorkspace) _unsavedAppleCopies.clear();
       _appleCopyRevision++;
       _loadViewSettings();
       _loading = false;
@@ -1825,7 +1827,8 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           store: store,
           pickBackup: _pickBackup,
           exportBackup: _exportBackup,
-          onRestored: _loadRevision,
+          onRestored: (revision) =>
+              _loadRevision(revision, replacingWorkspace: true),
           media: platformMediaAttachmentsAvailable
               ? WorkspaceMediaBackupUiSupport(
                   loadAttachments: _openAttachments,
@@ -4493,7 +4496,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
 
   CalendarOccurrenceIdentity? _appleCopyFor(String localId) {
     final unsaved = _unsavedAppleCopies[localId];
-    if (unsaved != null) return unsaved.id;
+    if (unsaved != null) return unsaved.receipt.id;
     final saved = _data.sections[_appleCopiesKey];
     if (saved is! Map<String, dynamic>) return null;
     final entry = saved[localId];
@@ -4621,13 +4624,17 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         if (mounted) _reportUnverifiedAppleSource();
         return;
       }
+      final previousLink = _savedAppleLink(_data.sections, event.id);
       final result = await adapter.createReviewedEventWithReceipt(
         review,
         confirmed: true,
       );
       copied = true;
       if (!mounted) return;
-      await _persistAppleReceipt(event.id, result);
+      await _persistAppleReceipt(
+        event.id,
+        _PendingAppleReceipt(result, previousLink),
+      );
       if (!mounted) return;
       _inform('Added to ${destination.name}.');
       unawaited(_refreshExternalCalendars(force: true));

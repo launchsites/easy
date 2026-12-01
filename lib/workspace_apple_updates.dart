@@ -9,6 +9,17 @@ enum _AppleRecordAction {
   final String label;
 }
 
+final class _PendingAppleReceipt {
+  const _PendingAppleReceipt(this.receipt, this.previousLink);
+
+  final EventKitCopyReceipt receipt;
+  final Object? previousLink;
+
+  bool acceptsLink(Object? link) =>
+      _sameAppleFields(link, previousLink) ||
+      _sameAppleFields(link, _appleReceiptLink(receipt));
+}
+
 Map<String, Object?> _appleReceiptLink(EventKitCopyReceipt receipt) => {
   ...receipt.id.calendar.toJson(),
   'eventId': receipt.id.eventId,
@@ -151,8 +162,8 @@ extension _WorkspaceAppleUpdates on _WorkspaceState {
   };
 
   String? _appleCopyVersionFor(String localId) {
-    if (_unsavedAppleCopies[localId] case final receipt?) {
-      return receipt.revision;
+    if (_unsavedAppleCopies[localId] case final pending?) {
+      return pending.receipt.revision;
     }
     final raw = _data.sections[_appleCopiesKey];
     if (raw is! Map<String, Object?>) return null;
@@ -179,28 +190,32 @@ extension _WorkspaceAppleUpdates on _WorkspaceState {
 
   Future<void> _persistAppleReceipt(
     String id,
-    EventKitCopyReceipt receipt,
+    _PendingAppleReceipt pending,
   ) async {
-    _unsavedAppleCopies[id] = receipt;
+    _unsavedAppleCopies[id] = pending;
     _appleCopyRevision++;
     final previous = _data;
+    if (previous.events.where((item) => item.id == id).singleOrNull == null ||
+        !pending.acceptsLink(_savedAppleLink(previous.sections, id))) {
+      throw StateError('The saved Apple Calendar link changed.');
+    }
     final raw = previous.sections[_appleCopiesKey];
     final copies = <String, Object?>{
       if (raw is Map<String, Object?>) ...raw,
-      id: _appleReceiptLink(receipt),
+      id: _appleReceiptLink(pending.receipt),
     };
     await _commitReviewedData(
       previous,
       previous.withSection(_appleCopiesKey, copies),
     );
-    if (identical(_unsavedAppleCopies[id], receipt)) {
+    if (identical(_unsavedAppleCopies[id], pending)) {
       _unsavedAppleCopies.remove(id);
     }
   }
 
   Future<bool> _rebaseAppleReceipt(
     CalendarEvent event,
-    EventKitCopyReceipt receipt,
+    _PendingAppleReceipt pending,
   ) async {
     final before = _data;
     final revision = _persistedRevision;
@@ -230,36 +245,26 @@ extension _WorkspaceAppleUpdates on _WorkspaceState {
     if (!stillRecovering() || revision == null) return false;
     final head = await _store!.read();
     if (!stillRecovering() || head.revision < revision) return false;
-    if (head.revision == revision) return true;
+    if (head.revision == revision) {
+      return pending.acceptsLink(_savedAppleLink(before.sections, event.id));
+    }
     if (!canInstall()) return false;
 
     final input = (head.snapshot.workspaceJson, event.id);
     final (:hasEvent, :link) = input.$1.length > 256 * 1024
         ? await compute(_appleLinkInSnapshot, input)
         : _appleLinkInSnapshot(input);
-    if (!canInstall() || !hasEvent) return false;
-    final originalLink = _savedAppleLink(before.sections, event.id);
-    if (!_sameAppleFields(link, originalLink) &&
-        !_sameAppleFields(link, _appleReceiptLink(receipt))) {
-      return false;
-    }
+    if (!canInstall() || !hasEvent || !pending.acceptsLink(link)) return false;
 
-    final pendingReceipts = Map.of(_unsavedAppleCopies);
     var installing = false;
     try {
       await _loadRevision(head, canInstall: () => installing = canInstall());
     } finally {
-      if (mounted && installing) {
+      if (mounted && installing && selection is CalendarEvent) {
         _setWorkspaceState(() {
-          // A snapshot reload clears transient receipts. Retrying one saved
-          // link must keep every receipt that still needs reconciliation.
-          _unsavedAppleCopies.addAll(pendingReceipts);
-          _appleCopyRevision++;
-          if (selection is CalendarEvent) {
-            _inspected = _data.events
-                .where((row) => row.id == selection.id)
-                .firstOrNull;
-          }
+          _inspected = _data.events
+              .where((row) => row.id == selection.id)
+              .firstOrNull;
         });
       }
     }
@@ -268,27 +273,27 @@ extension _WorkspaceAppleUpdates on _WorkspaceState {
 
   Future<void> _recoverAppleCopy(CalendarEvent event) async {
     if (_copyingApple || _reviewSaving) return;
-    final receipt = _unsavedAppleCopies[event.id];
-    if (receipt == null ||
+    final pending = _unsavedAppleCopies[event.id];
+    if (pending == null ||
         !_data.events.any((value) => identical(value, event))) {
       return;
     }
     _copyingApple = true;
     try {
-      if (!await _rebaseAppleReceipt(event, receipt) ||
+      if (!await _rebaseAppleReceipt(event, pending) ||
           !mounted ||
-          !identical(_unsavedAppleCopies[event.id], receipt)) {
+          !identical(_unsavedAppleCopies[event.id], pending)) {
         if (mounted) _inform('The calendar link could not be saved.');
         return;
       }
       final saved = _savedAppleLink(_data.sections, event.id);
-      if (_sameAppleFields(saved, _appleReceiptLink(receipt))) {
+      if (_sameAppleFields(saved, _appleReceiptLink(pending.receipt))) {
         _setWorkspaceState(() {
           _unsavedAppleCopies.remove(event.id);
           _appleCopyRevision++;
         });
       } else {
-        await _persistAppleReceipt(event.id, receipt);
+        await _persistAppleReceipt(event.id, pending);
       }
       if (mounted) _inform('Calendar link saved.');
     } catch (_) {
@@ -345,13 +350,17 @@ extension _WorkspaceAppleUpdates on _WorkspaceState {
         if (mounted) _reportUnverifiedAppleSource();
         return;
       }
+      final previousLink = _savedAppleLink(_data.sections, event.id);
       final receipt = await adapter.updateReviewedEvent(
         review,
         confirmed: true,
       );
       changedApple = true;
       if (!mounted) return;
-      await _persistAppleReceipt(event.id, receipt);
+      await _persistAppleReceipt(
+        event.id,
+        _PendingAppleReceipt(receipt, previousLink),
+      );
       if (!mounted) return;
       _inform('Updated in ${review.destination.name}.');
       unawaited(_refreshExternalCalendars(force: true));
