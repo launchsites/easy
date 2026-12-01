@@ -59,6 +59,8 @@ class TasksPage extends StatefulWidget {
 class _TasksPageState extends State<TasksPage> {
   _TaskFilter _filter = _TaskFilter.all;
   final _collapsed = <String>{};
+  final _returnFocus = FocusNode(debugLabel: 'Task detail trigger');
+  String? _returnTaskId;
   DateTime? _groupedDay;
   _TaskGroups? _groups;
   Map<_TaskGroup, _TaskRows>? _visibleRows;
@@ -67,6 +69,24 @@ class _TasksPageState extends State<TasksPage> {
   void didUpdateWidget(covariant TasksPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!listEquals(widget.tasks, oldWidget.tasks)) _invalidateGroups();
+    if (widget.selectedTaskId == null && oldWidget.selectedTaskId != null) {
+      _returnTaskId = oldWidget.selectedTaskId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            Visibility.of(context) &&
+            MediaQuery.sizeOf(context).width >= 720 &&
+            widget.selectedTaskId == null &&
+            _returnFocus.context?.mounted == true) {
+          _returnFocus.requestFocus();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _returnFocus.dispose();
+    super.dispose();
   }
 
   void _invalidateGroups() {
@@ -214,6 +234,10 @@ class _TasksPageState extends State<TasksPage> {
                 expanded: expanded,
                 selected: task.id == widget.selectedTaskId,
                 desktop: desktop,
+                focusNode:
+                    widget.selectedTaskId == null && task.id == _returnTaskId
+                    ? _returnFocus
+                    : null,
                 onDisclosure: () => _toggleChildren(task.id),
                 onToggle: () => widget.onToggle(task),
                 onTap: () => widget.onTaskTap(task),
@@ -419,6 +443,7 @@ class _TaskRow extends StatelessWidget {
     required this.onDisclosure,
     required this.onToggle,
     required this.onTap,
+    this.focusNode,
     super.key,
   });
 
@@ -433,6 +458,7 @@ class _TaskRow extends StatelessWidget {
   final VoidCallback onDisclosure;
   final VoidCallback onToggle;
   final VoidCallback onTap;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -554,6 +580,7 @@ class _TaskRow extends StatelessWidget {
               borderRadius: radius,
               child: InkWell(
                 onTap: onTap,
+                focusNode: focusNode,
                 borderRadius: radius,
                 hoverColor: desktop ? stateColor.withAlpha(15) : _softSurface,
                 focusColor: desktop ? stateColor.withAlpha(32) : softAccent,

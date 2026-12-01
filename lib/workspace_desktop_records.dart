@@ -413,7 +413,7 @@ class _DesktopNotesWorkspaceState extends State<_DesktopNotesWorkspace>
   }
 }
 
-class _DesktopRecordWorkspace extends StatelessWidget {
+class _DesktopRecordWorkspace extends StatefulWidget {
   const _DesktopRecordWorkspace({
     required this.list,
     required this.surfaceColor,
@@ -425,7 +425,37 @@ class _DesktopRecordWorkspace extends StatelessWidget {
   final Color surfaceColor;
 
   @override
+  State<_DesktopRecordWorkspace> createState() =>
+      _DesktopRecordWorkspaceState();
+}
+
+class _DesktopRecordWorkspaceState extends State<_DesktopRecordWorkspace> {
+  final _detailFocus = FocusNode(canRequestFocus: false);
+
+  @override
+  void didUpdateWidget(_DesktopRecordWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.details != null || widget.details == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          Visibility.of(context) &&
+          widget.details != null &&
+          !_detailFocus.hasFocus) {
+        _detailFocus.traversalDescendants.firstOrNull?.requestFocus();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _detailFocus.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final details = widget.details;
+    final surfaceColor = widget.surfaceColor;
     final open = details != null;
     final media = MediaQuery.of(context);
     final duration = media.disableAnimations || media.reduceMotion
@@ -458,7 +488,7 @@ class _DesktopRecordWorkspace extends StatelessWidget {
                     excluding: hiddenList,
                     child: IgnorePointer(
                       ignoring: hiddenList,
-                      child: _Surface(color: surfaceColor, child: list),
+                      child: _Surface(color: surfaceColor, child: widget.list),
                     ),
                   ),
                 ),
@@ -470,44 +500,48 @@ class _DesktopRecordWorkspace extends StatelessWidget {
                 end: split ? companionWidth + 12 : 0,
                 top: 0,
                 bottom: 0,
-                child: AnimatedSwitcher(
-                  duration: duration,
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: Offset(
-                          Directionality.of(context) == TextDirection.ltr
-                              ? -.04
-                              : .04,
-                          0,
-                        ),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
-                    ),
-                  ),
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      for (final child in previous)
-                        ExcludeFocus(
-                          child: ExcludeSemantics(
-                            child: IgnorePointer(child: child),
+                child: Focus(
+                  focusNode: _detailFocus,
+                  includeSemantics: false,
+                  child: AnimatedSwitcher(
+                    duration: duration,
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: Offset(
+                            Directionality.of(context) == TextDirection.ltr
+                                ? -.04
+                                : .04,
+                            0,
                           ),
-                        ),
-                      ?current,
-                    ],
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        for (final child in previous)
+                          ExcludeFocus(
+                            child: ExcludeSemantics(
+                              child: IgnorePointer(child: child),
+                            ),
+                          ),
+                        ?current,
+                      ],
+                    ),
+                    child: open
+                        ? _Surface(
+                            key: const ValueKey('desktop-record-detail'),
+                            color: surfaceColor,
+                            child: details,
+                          )
+                        : null,
                   ),
-                  child: open
-                      ? _Surface(
-                          key: const ValueKey('desktop-record-detail'),
-                          color: surfaceColor,
-                          child: details!,
-                        )
-                      : null,
                 ),
               ),
             ],

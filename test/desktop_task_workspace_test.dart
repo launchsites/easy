@@ -12,6 +12,74 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
+  for (final width in [750.0, 1440.0]) {
+    testWidgets('Tasks restores the opening row after Back at $width', (
+      tester,
+    ) async {
+      const title = 'Keyboard project outline';
+      await _openWorkspace(tester, [
+        const TaskItem(id: 'outline', title: title, category: 'work'),
+      ]);
+      tester.view.physicalSize = Size(width, 900);
+      if (width == 750) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(reduceMotion: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+      }
+      await tester.pump();
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.label == 'Tasks',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final row = find.descendant(
+        of: find.byType(TasksPage),
+        matching: find.text(title),
+      );
+      FocusNode rowFocus() => Focus.of(tester.element(row));
+      rowFocus().requestFocus();
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      final close = find.byTooltip('Close details');
+      final backIcon = find.descendant(
+        of: close,
+        matching: find.byType(BackButtonIcon),
+      );
+      expect(Focus.of(tester.element(backIcon)).hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(close, findsNothing);
+      expect(rowFocus().hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(close, findsOneWidget);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(rowFocus().hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.label == 'Notes',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(NotesPage), findsOneWidget);
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        isNot('Task detail trigger'),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('desktop opens a titled task beside a usable task list', (
     tester,
   ) async {
