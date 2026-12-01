@@ -5,12 +5,14 @@ import asyncio
 import base64
 from contextlib import closing, contextmanager
 import hashlib
+from ipaddress import IPv6Address
 import os
 from pathlib import Path
 import re
 import secrets
 import sqlite3
 import time
+from urllib.parse import urlsplit
 
 
 BUNDLE_BYTES = 1024 * 1024 + 117
@@ -23,6 +25,14 @@ REQUESTS_PER_MINUTE = 120
 TOKEN = re.compile(rb"Bearer ([A-Za-z0-9_-]{43})")
 TAG = re.compile(rb'"[a-f0-9]{64}"')
 SLOT = re.compile(r"/v1/mailbox/(incoming|outgoing)/(bundle|progress)")
+ORIGIN_HOST_PART = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+ORIGIN_HEADERS = {b"origin", b"access-control-request-method", b"access-control-request-headers"}
+TRANSFER_HEADERS = {
+    b"authorization", b"content-length", b"content-type", b"content-encoding",
+    b"if-match", b"if-none-match", b"transfer-encoding",
+}
+CORS_HEADER_NAMES = b"Authorization, Content-Type, If-Match, If-None-Match"
+CORS_ALLOWED_HEADERS = {name.strip().lower() for name in CORS_HEADER_NAMES.split(b",")}
 SCHEMA = f"""
 CREATE TABLE mailbox (
     id TEXT PRIMARY KEY CHECK(length(id) = 32)
@@ -71,6 +81,26 @@ def _authorization(header):
     if base64.urlsafe_b64encode(material) != token:
         raise ResponseError(401)
     return _hash(material)
+
+
+def _browser_origin(origin):
+    failure = ValueError("Enter an exact HTTPS origin such as https://easy.example.org.")
+    if not origin.isascii() or len(origin) > 300:
+        raise failure
+    try:
+        parts = urlsplit(origin)
+        host = parts.hostname or ""
+        port = parts.port
+        if ":" in host and "%" not in host:
+            host = f"[{IPv6Address(host).compressed}]"
+        elif not all(ORIGIN_HOST_PART.fullmatch(part) for part in host.rstrip(".").split(".")):
+            raise failure
+    except ValueError:
+        raise failure from None
+    suffix = f":{port}" if port not in (None, 443) else ""
+    if origin != f"https://{host}{suffix}" or port == 0:
+        raise failure
+    return origin.encode("ascii")
 
 
 class MailboxStore:
@@ -212,16 +242,27 @@ class MailboxStore:
 
 
 class Mailbox:
-    def __init__(self, store):
+    def __init__(self, store, allowed_origins=()):
         self.store = store
+        self._allowed_origins = frozenset(_browser_origin(value) for value in allowed_origins)
         self._remaining = {}
         self._minute = -1
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             raise RuntimeError("The mailbox only serves HTTP.")
+        origin = None
+        is_preflight = scope["method"] == "OPTIONS"
         try:
-            status, headers, data = await self._request(scope, receive)
+            origin_headers = _header_values(scope["headers"], ORIGIN_HEADERS)
+            candidate = origin_headers.get(b"origin")
+            if candidate is not None and candidate not in self._allowed_origins:
+                raise ResponseError(403)
+            origin = candidate
+            if is_preflight and origin is not None:
+                status, headers, data = self._preflight(scope, origin_headers)
+            else:
+                status, headers, data = await self._request(scope, receive)
         except ResponseError as error:
             status, headers, data = error.status, (), b""
             if status == 401:
@@ -233,12 +274,31 @@ class Mailbox:
         common = [
             (b"cache-control", b"no-store"),
             (b"x-content-type-options", b"nosniff"),
+            (b"vary", b"Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+             if is_preflight else b"Origin"),
         ]
+        if origin is not None:
+            common.extend([
+                (b"access-control-allow-origin", origin),
+                (b"access-control-expose-headers", b"ETag, Content-Encoding"),
+            ])
         if status != 204:
             common.append((b"content-length", str(len(data)).encode()))
         await send({"type": "http.response.start", "status": status,
                     "headers": common + list(headers)})
         await send({"type": "http.response.body", "body": data})
+
+    def _preflight(self, scope, headers):
+        method = headers.get(b"access-control-request-method")
+        raw = headers.get(b"access-control-request-headers")
+        requested = set() if raw is None else {part.strip().lower() for part in raw.split(b",")}
+        if (scope.get("query_string") or SLOT.fullmatch(scope["path"]) is None
+                or method not in (b"GET", b"PUT") or not requested <= CORS_ALLOWED_HEADERS):
+            raise ResponseError(403)
+        return 204, (
+            (b"access-control-allow-methods", b"GET, PUT"),
+            (b"access-control-allow-headers", CORS_HEADER_NAMES),
+        ), b""
 
     async def _request(self, scope, receive):
         method = scope["method"]
@@ -254,7 +314,7 @@ class Mailbox:
         kind = match.group(2)
         if method not in ("GET", "PUT"):
             raise ResponseError(405)
-        headers = _header_values(scope["headers"])
+        headers = _header_values(scope["headers"], TRANSFER_HEADERS)
         digest = _authorization(headers.get(b"authorization"))
         await asyncio.to_thread(self.store.check, digest)
         self._consume_budget(digest)
@@ -289,11 +349,7 @@ class Mailbox:
         self._remaining[digest] = remaining - 1
 
 
-def _header_values(headers):
-    understood = {
-        b"authorization", b"content-length", b"content-type", b"content-encoding",
-        b"if-match", b"if-none-match", b"transfer-encoding",
-    }
+def _header_values(headers, understood):
     values = {}
     for name, value in headers:
         if name not in understood:
@@ -360,6 +416,10 @@ def main():
     serve.add_argument("--port", type=int, default=8783)
     serve.add_argument("--tls-cert")
     serve.add_argument("--tls-key")
+    serve.add_argument(
+        "--allow-origin", action="append", default=[],
+        help="Allow one exact HTTPS browser origin. Repeat to allow another origin.",
+    )
     args = parser.parse_args()
     os.umask(0o077)
     try:
@@ -380,7 +440,7 @@ def main():
                 parser.error("Supply both TLS files or terminate TLS at your reverse proxy.")
             import uvicorn
             uvicorn.run(
-                Mailbox(store), host=args.host, port=args.port, lifespan="off",
+                Mailbox(store, args.allow_origin), host=args.host, port=args.port, lifespan="off",
                 ssl_certfile=args.tls_cert, ssl_keyfile=args.tls_key,
                 ws="none", proxy_headers=False, access_log=False, server_header=False,
                 workers=1, limit_concurrency=32, timeout_keep_alive=5,

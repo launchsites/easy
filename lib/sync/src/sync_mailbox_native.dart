@@ -2,20 +2,10 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
-
 import 'paired_sync_transport.dart';
 import 'sync_journal_types.dart';
 import 'sync_mailbox_configuration.dart';
-
-const _contentType = 'application/octet-stream';
-final _strongEtag = RegExp(r'^"[a-f0-9]{64}"$');
-const _changed = SyncJournalException(
-  'The mailbox changed during this transfer. Refresh and try again.',
-);
-const _invalidResponse = SyncJournalException(
-  'The mailbox returned an invalid transfer response.',
-);
+import 'sync_mailbox_protocol.dart';
 
 PairedSyncTransport openSyncMailbox(
   SyncMailboxConfiguration configuration, {
@@ -42,7 +32,7 @@ final class _HttpsSyncMailbox implements PairedSyncTransport {
     final response = await request.close();
     if (response.statusCode == HttpStatus.notFound) return null;
     if (response.statusCode != HttpStatus.ok) {
-      throw _responseFailure(response.statusCode);
+      throw mailboxStatusError(response.statusCode);
     }
     final length = response.contentLength;
     final maximum = slot.kind.maximumBytes;
@@ -50,19 +40,19 @@ final class _HttpsSyncMailbox implements PairedSyncTransport {
     if (length == 0 ||
         length > maximum ||
         encoding != null && encoding != 'identity') {
-      throw _invalidResponse;
+      throw invalidMailboxResponse;
     }
     final version = _readEtag(response);
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in response) {
-      if (chunk.length > maximum - bytes.length) throw _invalidResponse;
+      if (chunk.length > maximum - bytes.length) throw invalidMailboxResponse;
       bytes.add(chunk);
     }
     final packet = bytes.takeBytes();
     if (packet.isEmpty ||
         length >= 0 && packet.length != length ||
-        _etag(packet) != version) {
-      throw _invalidResponse;
+        mailboxEtag(packet) != version) {
+      throw invalidMailboxResponse;
     }
     return (bytes: packet, version: version);
   });
@@ -73,18 +63,13 @@ final class _HttpsSyncMailbox implements PairedSyncTransport {
     Uint8List bytes, {
     required String? priorVersion,
   }) async {
-    if (slot.incoming ||
-        bytes.isEmpty ||
-        bytes.length > slot.kind.maximumBytes ||
-        priorVersion != null && !_isEtag(priorVersion)) {
-      throw const FormatException('Invalid mailbox publication.');
-    }
-    final version = _etag(bytes);
+    validateMailboxWrite(slot, bytes, priorVersion);
+    final version = mailboxEtag(bytes);
     var ambiguous = false;
     try {
       await _request((client) async {
         final request = await _open(client, 'PUT', slot);
-        request.headers.set(HttpHeaders.contentTypeHeader, _contentType);
+        request.headers.set(HttpHeaders.contentTypeHeader, mailboxContentType);
         request.headers.set(
           priorVersion == null
               ? HttpHeaders.ifNoneMatchHeader
@@ -96,13 +81,13 @@ final class _HttpsSyncMailbox implements PairedSyncTransport {
         ambiguous = true;
         final response = await request.close();
         if (response.statusCode == HttpStatus.preconditionFailed) {
-          throw _changed;
+          throw mailboxChanged;
         }
         if (response.statusCode != HttpStatus.noContent) {
           ambiguous = response.statusCode >= 500;
-          throw _responseFailure(response.statusCode);
+          throw mailboxStatusError(response.statusCode);
         }
-        if (_readEtag(response) != version) throw _invalidResponse;
+        if (_readEtag(response) != version) throw invalidMailboxResponse;
       });
     } on SyncJournalException {
       if (!ambiguous) rethrow;
@@ -130,7 +115,7 @@ final class _HttpsSyncMailbox implements PairedSyncTransport {
       HttpHeaders.authorizationHeader,
       'Bearer ${_configuration.accessToken}',
     );
-    request.headers.set(HttpHeaders.acceptHeader, _contentType);
+    request.headers.set(HttpHeaders.acceptHeader, mailboxContentType);
     return request;
   }
 
@@ -159,26 +144,10 @@ final class _HttpsSyncMailbox implements PairedSyncTransport {
   }
 }
 
-String _etag(Uint8List bytes) => '"${sha256.convert(bytes)}"';
-bool _isEtag(String value) => value.length == 66 && _strongEtag.hasMatch(value);
-
 String _readEtag(HttpClientResponse response) {
   final values = response.headers[HttpHeaders.etagHeader];
-  if (values == null || values.length != 1 || !_isEtag(values.single)) {
-    throw _invalidResponse;
+  if (values == null || values.length != 1 || !isMailboxEtag(values.single)) {
+    throw invalidMailboxResponse;
   }
   return values.single;
 }
-
-SyncJournalException _responseFailure(int status) =>
-    SyncJournalException(switch (status) {
-      301 ||
-      302 ||
-      303 ||
-      307 ||
-      308 => 'The mailbox redirected this request. Confirm its HTTPS address.',
-      401 || 403 => 'The mailbox did not accept this access token.',
-      429 => 'The mailbox is busy. Wait a moment and try again.',
-      >= 500 => 'The mailbox is unavailable. Try again when it is back online.',
-      _ => 'The mailbox could not complete this transfer.',
-    });

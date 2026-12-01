@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui_theme.dart';
@@ -57,9 +58,16 @@ class _MailboxPromptState extends State<_MailboxPrompt> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Enter the server address and access token from your mailbox operator. Easy sends encrypted bundles when you tap Send.',
+          'Enter the address and access token from your mailbox operator. Easy contacts it when you send or open changes.',
           style: contentMetadataStyle,
         ),
+        if (kIsWeb && Uri.base.scheme == 'https') ...[
+          const SizedBox(height: 8),
+          Text(
+            'Your operator needs to allow ${Uri.base.origin}.',
+            style: contentMetadataStyle,
+          ),
+        ],
         const SizedBox(height: 14),
         TextField(
           controller: _address,

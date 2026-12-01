@@ -40,9 +40,9 @@ Use **Settings → Manual sync** to protect this browser's keys, pair a device a
 
 ## Exchange through a private HTTPS mailbox
 
-On desktop, open an already paired device and tap **Choose mailbox**. Enter the server address and the token issued for this side of the pairing. **Send to mailbox** and **Open from mailbox** contact your server from the open screen. They use the same encrypted bundles, review steps and progress receipts as folder exchange. The current bundle remains pending until an authenticated recipient receipt covers it. A lost upload response can be checked against the exact stored bytes before retrying. Folder and file transfer remain available during an outage.
+On desktop or in an approved HTTPS browser, open an already paired device and tap **Choose mailbox**. Enter the server address and the token issued for this side of the pairing. **Send to mailbox** and **Open from mailbox** contact your server from the open screen. They use the same encrypted bundles, review steps and progress receipts as folder exchange. The current bundle remains pending until an authenticated recipient receipt covers it. A lost upload response can be checked against the exact stored bytes before retrying. Available file or folder transfer remains usable during an outage.
 
-The companion stores bounded encrypted artifacts and token hashes in SQLite. Its setup binds to loopback by default for an operator-managed HTTPS proxy. The protected vault and journal remain with each installation. [Companion setup and recovery](../service/sync_mailbox/README.md)
+The companion stores bounded encrypted artifacts and token hashes in SQLite. Its setup binds to loopback by default for an operator-managed HTTPS proxy. Browser access requires the operator to explicitly allow the exact HTTPS origin. The protected vault and journal remain with each installation. [Companion setup and recovery](../service/sync_mailbox/README.md)
 
 ## Validation
 

@@ -145,6 +145,59 @@ class MailboxTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.request(OUTBOX, self.left))[0], 404)
             self.assertEqual((await self.request(OUTBOX, self.left))[0], 429)
 
+    async def test_browser_access_requires_an_exact_opt_in_origin(self):
+        approved = b"https://easy.example.org:8443"
+        extra = [(b"origin", approved)]
+        denied = await self.request(INBOX, self.right, headers=extra)
+        self.assertEqual(denied[0], 403)
+        self.assertNotIn(b"access-control-allow-origin", denied[1])
+
+        self.app = Mailbox(self.store, [approved.decode(), "https://[::1]:8443"])
+        for origin in (b"null", b"http://easy.example.org:8443",
+                       b"https://easy.example.org", b"https://other.easy.example.org:8443"):
+            reply = await self.request(INBOX, self.right, headers=[(b"origin", origin)])
+            self.assertEqual(reply[0], 403)
+            self.assertNotIn(b"access-control-allow-origin", reply[1])
+
+        allowed = await self.request(INBOX, self.right, headers=extra)
+        self.assertEqual(allowed[0], 404)
+        self.assertEqual(allowed[1][b"access-control-allow-origin"], approved)
+        self.assertIn(b"ETag", allowed[1][b"access-control-expose-headers"])
+        self.assertNotIn(b"access-control-allow-credentials", allowed[1])
+        self.assertEqual(allowed[1][b"vary"], b"Origin")
+
+    async def test_preflight_allows_conditional_exchange_headers_only(self):
+        origin = b"https://easy.example.org"
+        self.app = Mailbox(self.store, [origin.decode()])
+
+        async def preflight(method=b"PUT", names=b"authorization, if-none-match, content-type"):
+            return await self.request(OUTBOX, method="OPTIONS", headers=[
+                (b"origin", origin),
+                (b"access-control-request-method", method),
+                (b"access-control-request-headers", names),
+            ])
+
+        ok = await preflight()
+        self.assertEqual(ok[0], 204)
+        self.assertEqual(ok[1][b"access-control-allow-origin"], origin)
+        self.assertEqual(ok[1][b"access-control-allow-methods"], b"GET, PUT")
+        self.assertIn(b"If-Match", ok[1][b"access-control-allow-headers"])
+        self.assertIn(b"Access-Control-Request-Headers", ok[1][b"vary"])
+        self.assertEqual((await preflight(b"DELETE"))[0], 403)
+        self.assertEqual((await preflight(names=b"authorization, x-injected"))[0], 403)
+        forbidden = await self.request(OUTBOX, "bad token", headers=[(b"origin", origin)])
+        self.assertEqual(forbidden[0], 401)
+        self.assertEqual(forbidden[1][b"access-control-allow-origin"], origin)
+
+    def test_invalid_or_wildcard_origin_rules_are_rejected_at_startup(self):
+        for value in (
+            "*", "null", "http://localhost:8080", "https://*.example.org",
+            "https://site.example.org/", "https://site.example.org/path",
+            "https://user@site.example.org", "https://site.example.org?token=bad",
+        ):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                Mailbox(self.store, [value])
+
     def test_initialize_can_resume_an_empty_file(self):
         interrupted = self.path.with_name("interrupted.sqlite3")
         interrupted.touch()

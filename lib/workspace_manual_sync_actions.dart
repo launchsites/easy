@@ -45,7 +45,8 @@ extension _WorkspaceManualSyncActions on _WorkspaceState {
                       confirmButtonText: 'Choose exchange folder',
                     )
                   : null,
-              allowHttpsMailbox: nativeDesktop,
+              allowHttpsMailbox:
+                  nativeDesktop || kIsWeb && Uri.base.scheme == 'https',
             ),
             projector: WorkspaceManualSyncProjector(
               store: store,

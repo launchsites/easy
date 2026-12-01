@@ -29,9 +29,28 @@ The Python command binds to `127.0.0.1:8783` by default. If using TLS on the ser
 
 ## Exchange changes
 
-Pair the two Easy installations in **Settings → Manual sync**. On each desktop, open the paired device and tap **Choose mailbox**. Enter the same HTTPS endpoint, with the Device A token on one installation and the Device B token on the other. The settings stay available while that device screen is open.
+Pair the two Easy installations in **Settings → Manual sync**. On desktop or in an approved HTTPS browser, open the paired device and tap **Choose mailbox**. Enter the same HTTPS endpoint, with the Device A token on one installation and the Device B token on the other. The settings stay available while that device screen is open.
 
 The sender chooses and stages records, then taps **Send to mailbox**. The recipient taps **Open from mailbox**, reviews the bundle, and saves it to the journal. Applying selected records or choosing **Finish mailbox review** publishes authenticated journal progress. The next send advances only when that progress covers its previous bundle. A recipient can reopen a previously saved bundle after a failed or interrupted receipt.
+
+## Allow an HTTPS browser origin
+
+Cross-origin browser access is off by default. Add `--allow-origin` to the service command for each HTTPS site running your Easy client. Use the origin shown by **Choose mailbox**, including a nondefault port if present. An origin consists of the scheme and host with an optional port.
+
+```sh
+.venv/bin/python easy_mailbox.py --database data/mailbox.sqlite3 \
+  serve --allow-origin https://easy.example.org
+```
+
+With Compose, use a local override for the `mailbox` service command.
+
+```yaml
+services:
+  mailbox:
+    command: ["serve", "--host", "0.0.0.0", "--allow-origin", "https://easy.example.org"]
+```
+
+Keep the operator's HTTPS proxy forwarding `OPTIONS`, `GET` and `PUT` along with the authorization and conditional request headers. Preserve the response ETag and CORS headers, and serve the encrypted bytes without transformation. Browser requests use the configured token and omit ambient cookies, cached responses and referrers.
 
 ## Operate and recover
 
@@ -53,4 +72,10 @@ Run the companion tests from the repository root. The native Flutter suite uses 
 ```sh
 python -m unittest discover -s service/sync_mailbox -v
 flutter test test/sync_mailbox_test.dart
+```
+
+With Chromium, Playwright for Python and OpenSSL available, the browser harness verifies the actual companion from two disposable HTTPS origins.
+
+```sh
+python tool/benchmark/browser_sync_mailbox.py
 ```
