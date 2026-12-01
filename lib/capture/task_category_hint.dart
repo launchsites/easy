@@ -17,6 +17,11 @@ final _clientTask = RegExp(
   r'|follow\s+up\s+with\s+(?:a|the|my|our)\s+(?:[\w-]+\s+){0,3}(?:client|customer)\s+(?:about|on)\s+(?:a|the|their)\s+(?:invoice|proposal|contract))\b',
   caseSensitive: false,
 );
+final _payrollTask = RegExp(
+  r'^\s*(?:run|process|submit)\s+(?:the\s+)?(?:(?:weekly|monthly)\s+)?payroll'
+  r'(?:\s*[.!]?\s*$|\s+(?:by|before|on|today|tomorrow)\b)',
+  caseSensitive: false,
+);
 final _studyMaterials = RegExp(
   r'^\s*(?:read|review|print|summari[sz]e)\s+(?:my|the)\s+(?:lecture\s+notes|revision\s+sheets\s+for\s+my\s+(?:[\w-]+\s+){0,3}exam)\b',
   caseSensitive: false,
@@ -34,6 +39,15 @@ final _healthTask = RegExp(
 );
 const _familyMember =
     r'sister|brother|son|daughter|mum|mom|dad|parent|cousin|partner|child|kid';
+final _familyEducation = RegExp(
+  r'^\s*(?:help\s+my\s+'
+  '(?:$_familyMember)'
+  r'\s+with\s+[^.!?\r\n]{0,70}\b(?:homework|coursework)'
+  r'|(?:plan|arrange)\s+(?:the\s+)?(?:ride|transport)\s+for\s+my\s+'
+  '(?:$_familyMember)'
+  r'[’\x27]s\s+(?:school|nursery)\s+(?:induction|orientation|appointment))\b',
+  caseSensitive: false,
+);
 final _familyOccasion = RegExp(
   r'^\s*(?:buy|pick\s+up|get|make|send)\s+(?:an?|the)\s+(?:birthday|anniversary)\s+(?:card|gift)\s+for\s+my\s+'
   '(?:$_familyMember)\\b',
@@ -42,13 +56,16 @@ final _familyOccasion = RegExp(
 
 /// High-signal defaults for a title. Manual category choices take precedence.
 String? taskCategoryHint(String title, Iterable<String> allowed) {
-  if (_familyAppointment.hasMatch(title)) {
+  if (_hasFamilyAppointment(title) || _familyEducation.hasMatch(title)) {
     return allowed.contains('personal') ? 'personal' : null;
   }
   final matches = [
     if (_exerciseAction.hasMatch(title) || _trainingGear.hasMatch(title)) 'gym',
     if (_schoolTask.hasMatch(title) || _studyMaterials.hasMatch(title)) 'study',
-    if (_workTask.hasMatch(title) || _clientTask.hasMatch(title)) 'work',
+    if (_workTask.hasMatch(title) ||
+        _clientTask.hasMatch(title) ||
+        _payrollTask.hasMatch(title))
+      'work',
     if (_healthTask.hasMatch(title)) 'health',
     if (_familyOccasion.hasMatch(title)) 'personal',
   ];
@@ -57,16 +74,27 @@ String? taskCategoryHint(String title, Iterable<String> allowed) {
       : null;
 }
 
+const _familyTransportLead =
+    r'^\s*(?:take|drive|bring|pick\s+up|drop\s+off)\s+my\s+'
+    '(?:$_familyMember)'
+    r'\s+(?:to|from|at)\s+(?:(?:the|an?|their|her|his)\s+)?';
 final _familyAppointment = RegExp(
-  r'^\s*(?:take|drive|bring|pick\s+up|drop\s+off)\s+my\s+'
-  '(?:$_familyMember)'
-  r'\s+(?:to|from|at)\s+(?:(?:the|an?|their|her|his)\s+)?'
+  '$_familyTransportLead'
   r'(?:(?:football|basketball|hockey|soccer|school|medical)\s+)?'
   r'(?:game|match|practice|appointment|rehearsal|lesson)\b',
   caseSensitive: false,
 );
+final _schoolTransport = RegExp(
+  '$_familyTransportLead'
+  r'(?:school|nursery|day\s*care)'
+  r'(?:\s*[.!]?\s*$|\s+(?:today|tomorrow|on|at|by)\b)',
+  caseSensitive: false,
+);
+
+bool _hasFamilyAppointment(String title) =>
+    _familyAppointment.hasMatch(title) || _schoolTransport.hasMatch(title);
 
 TaskSchedulingHold? taskSchedulingHoldHint(String title) =>
-    _familyAppointment.hasMatch(title)
+    _hasFamilyAppointment(title)
     ? const TaskSchedulingHold(reason: TaskSchedulingHoldReason.appointmentTime)
     : null;
