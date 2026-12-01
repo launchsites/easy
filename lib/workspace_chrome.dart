@@ -268,7 +268,8 @@ class _DesktopHeader extends StatelessWidget {
             children: [
               if (onChat case final chat?)
                 Semantics(
-                  toggled: chatOpen,
+                  container: true,
+                  expanded: chatOpen,
                   child: TextButton.icon(
                     onPressed: chat,
                     icon: const Icon(

@@ -68,7 +68,7 @@ On Linux, Easy caps Whisper worker threads at the process's available CPUs, up t
 
 In **AI assistance**, select **API** and configure an OpenAI-compatible HTTPS base URL, chat model, API key and GBP allowance. Enable **Cloud transcription** and enter the audio model and the highest price the provider can charge for one five-minute WAV request. The provider must accept the same API key at the base URL's `/audio/transcriptions` endpoint and return a JSON `text` field. Easy counts the full configured amount once a request leaves the device, even if no transcript arrives. Use the provider's account controls for an independent billing limit.
 
-Record a voice note from **Capture** on desktop or **+** on mobile. Easy saves the recording first and uses the configured local transcriber when available. With cloud transcription enabled and no local transcriber configured, Easy sends the new recording to your provider. You can also choose **Transcribe with API** on a saved recording. The draft retains the audio and editable transcript while you review the suggested items. You can play the original or type a transcript yourself.
+Record a voice note from **More** on desktop or **+** on mobile. Easy saves the recording first and uses the configured local transcriber when available. With cloud transcription enabled and no local transcriber configured, Easy sends the new recording to your provider. You can also choose **Transcribe with API** on a saved recording. The draft retains the audio and editable transcript while you review the suggested items. You can play the original or type a transcript yourself.
 
 ## Ask Easy
 

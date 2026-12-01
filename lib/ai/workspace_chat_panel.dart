@@ -177,13 +177,17 @@ class _WorkspaceChatPanelState extends State<WorkspaceChatPanel> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Chat with ${widget.assistantName}',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -.35,
-                            ),
+                      Semantics(
+                        container: true,
+                        header: true,
+                        child: Text(
+                          'Chat with ${widget.assistantName}',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -.35,
+                              ),
+                        ),
                       ),
                       if (widget.busyLabel case final label?)
                         Semantics(
@@ -437,6 +441,7 @@ class _WorkspaceChatPanelState extends State<WorkspaceChatPanel> {
                       child: widget.onIncludeTodayChanged == null
                           ? const SizedBox.shrink()
                           : Tooltip(
+                              excludeFromSemantics: true,
                               message:
                                   'Share today’s tasks and calendar with AI',
                               child: FilterChip(
