@@ -12,6 +12,61 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
+  testWidgets(
+    'Back keeps an unlogged workout entry until discard is confirmed',
+    (tester) async {
+      _phoneViewport(tester);
+      var snapshot = GymSession.start();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => GymSessionPage(
+                      session: snapshot,
+                      onChanged: (value) => snapshot = value!,
+                    ),
+                  ),
+                ),
+                child: const Text('Open workout'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open workout'));
+      await tester.pumpAndSettle();
+      const draft = 'Stretch before rowing';
+      await tester.enterText(find.byType(TextField), draft);
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this workout draft?'), findsOneWidget);
+      await tester.tap(find.text('Keep logging'));
+      await tester.pumpAndSettle();
+      expect(find.text(draft), findsOneWidget);
+      expect(snapshot.entries, isEmpty);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard draft'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open workout'), findsOneWidget);
+      expect(snapshot.entries, isEmpty);
+
+      await tester.tap(find.text('Open workout'));
+      await tester.pumpAndSettle();
+      await _typeAndLog(tester, draft);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open workout'), findsOneWidget);
+      expect(snapshot.entries.single.title, draft);
+    },
+  );
+
   testWidgets('Planned work, adjusted actuals, and extras stay chronological', (
     tester,
   ) async {

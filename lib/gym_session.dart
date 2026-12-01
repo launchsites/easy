@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart' show HapticFeedback, LogicalKeyboardKey;
@@ -383,12 +384,23 @@ class _GymSessionPageState extends State<GymSessionPage> {
   bool _selectedWeightUnit = false;
   bool _finishing = false;
   bool _finishFailed = false;
+  bool _confirmingBack = false;
 
   bool get _editing =>
       _editingEntry != null ||
       _editingExercise != null ||
       _editingMetric != null;
   bool get _active => _session != null && !_session!.finished;
+  bool get _hasUnloggedText {
+    if (!_active) return false;
+    final initial =
+        _metricInitial ??
+        _editingEntry?.actual ??
+        _editingEntry?.title ??
+        _editingExercise?.target;
+    final pending = _input.text.trim();
+    return _extraDraft.isNotEmpty || (pending.isNotEmpty && pending != initial);
+  }
 
   @override
   void initState() {
@@ -470,39 +482,55 @@ class _GymSessionPageState extends State<GymSessionPage> {
     );
   }
 
+  Future<bool> _confirmDiscard(String title, String action) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep logging'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(action),
+            ),
+          ],
+        ),
+      ) ==
+      true;
+
+  Future<void> _leaveWithDraft() async {
+    if (_confirmingBack || _finishing) return;
+    _confirmingBack = true;
+    try {
+      final discard = await _confirmDiscard(
+        'Discard this workout draft?',
+        'Discard draft',
+      );
+      if (mounted && discard && ModalRoute.isCurrentOf(context) == true) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _confirmingBack = false;
+    }
+  }
+
   Future<void> _finish() async {
     if (_finishing || !_active) return;
     final session = _session!;
-    final initialEdit =
-        _metricInitial ??
-        _editingEntry?.actual ??
-        _editingEntry?.title ??
-        _editingExercise?.target;
-    final pending = _input.text.trim();
     setState(() {
       _finishing = true;
       _finishFailed = false;
     });
     try {
-      if (_extraDraft.isNotEmpty ||
-          (pending.isNotEmpty && pending != initialEdit)) {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Discard draft and finish?'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Keep logging'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Finish'),
-              ),
-            ],
-          ),
+      if (_hasUnloggedText) {
+        final confirmed = await _confirmDiscard(
+          'Discard draft and finish?',
+          'Finish',
         );
-        if (!mounted || confirmed != true || !identical(_session, session)) {
+        if (!mounted || !confirmed || !identical(_session, session)) {
           return;
         }
       }
@@ -1939,7 +1967,7 @@ class _GymSessionPageState extends State<GymSessionPage> {
             ),
           )
         : null;
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         title: error != null && !roomForError
             ? error
@@ -2008,6 +2036,17 @@ class _GymSessionPageState extends State<GymSessionPage> {
             ),
           ),
         ),
+      ),
+    );
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _input,
+      child: page,
+      builder: (context, _, child) => PopScope<void>(
+        canPop: !_finishing && !_hasUnloggedText,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _hasUnloggedText) unawaited(_leaveWithDraft());
+        },
+        child: child!,
       ),
     );
   }
