@@ -103,6 +103,52 @@ void main() {
     },
   );
 
+  testWidgets('imports a future series edit alongside unrelated events', (
+    tester,
+  ) async {
+    final source = _transferText
+        .replaceFirst('RECURRENCE-ID:', 'RECURRENCE-ID;RANGE=THISANDFUTURE:')
+        .replaceFirst(
+          'SUMMARY:Moved meeting',
+          'DURATION:PT90M\r\nSUMMARY:Moved meeting',
+        );
+    final imported = <IcsTransferSelection>[];
+    await _open(
+      tester,
+      pick: () async => source,
+      apply: (result) async => imported.add(result),
+    );
+    await tester.tap(_chooseFile);
+    await _waitFor(tester, find.text('Sample calendar'));
+    expect(find.text('Team meeting'), findsOneWidget);
+    expect(find.text('Duplicate one'), findsOneWidget);
+    expect(find.text('Duplicate two'), findsOneWidget);
+    expect(find.textContaining('3 occurrences'), findsOneWidget);
+    expect(imported, isEmpty);
+    await tester.tap(_importSelected);
+    await _waitFor(tester, find.text('Calendar imported.'));
+
+    final selected = imported.single;
+    expect(selected.selectedSourceIndexes, {0, 1, 2, 3});
+    final stored = IcsCalendar.parse(selected.calendar.encode());
+    expect(stored.events[1].recurrenceRange, 'THISANDFUTURE');
+    final meetings = selected.previewItems
+        .where((item) => item.sourceUid == 'repeat')
+        .map((item) => item.occurrence)
+        .toList();
+    expect(meetings.map((item) => item.start), [
+      DateTime.utc(2026, 11, 24, 9),
+      DateTime.utc(2026, 12, 2, 9),
+      DateTime.utc(2026, 12, 9, 9),
+    ]);
+    expect(meetings.last.end, DateTime.utc(2026, 12, 9, 10, 30));
+    expect(
+      selected.previewItems.where((item) => item.sourceUid == 'duplicate'),
+      hasLength(2),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('parse and expansion errors prevent import', (tester) async {
     var picks = 0;
     var applied = false;

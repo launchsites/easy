@@ -101,6 +101,231 @@ void main() {
     expect(moved.start, DateTime.utc(2027, 1, 10, 9));
   });
 
+  test(
+    'future edits keep original IDs, dates, exclusions and detached edits',
+    () {
+      IcsDateTime clock(int day, int hour) =>
+          _named('America/New_York', 2027, 3, day, hour);
+      final addedDate = _utc(2027, 3, 31, 13);
+      final original = _calendar([
+        IcsEvent(
+          uid: 'workshop',
+          start: clock(7, 9),
+          end: clock(7, 10),
+          recurrenceRule: 'FREQ=WEEKLY;COUNT=5',
+          recurrenceDates: [addedDate],
+          exceptionDates: [clock(21, 9)],
+        ),
+        IcsEvent(
+          uid: 'workshop',
+          recurrenceId: clock(28, 9),
+          start: clock(26, 17),
+          end: clock(26, 19),
+          summary: 'Detached workshop',
+        ),
+      ]);
+      final edited = original.withEvents([
+        ...original.events,
+        IcsEvent(
+          uid: 'workshop',
+          recurrenceId: clock(14, 9),
+          recurrenceRange: 'THISANDFUTURE',
+          start: clock(14, 11),
+          duration: 'PT90M',
+          summary: 'Shifted workshop',
+          blocksTime: false,
+        ),
+      ]);
+      IcsImportPreview preview(IcsCalendar calendar) => previewIcsImport(
+        IcsCalendar.parse(calendar.encode()),
+        importId: 'sample',
+        windowStart: DateTime.utc(2027, 3),
+        windowEnd: DateTime.utc(2027, 4, 5),
+      );
+      final before = preview(original).items;
+      final after = preview(edited).items;
+      expect(after.map((row) => row.localId), before.map((row) => row.localId));
+      expect(after.map((row) => row.occurrence.start), [
+        DateTime.utc(2027, 3, 7, 14),
+        DateTime.utc(2027, 3, 14, 15),
+        DateTime.utc(2027, 3, 26, 21),
+        DateTime.utc(2027, 3, 31, 15),
+        DateTime.utc(2027, 4, 4, 15),
+      ]);
+      expect(after.map((row) => row.occurrence.sourceIndex), [0, 0, 1, 0, 0]);
+      expect(after[3].occurrence.recurrenceId, addedDate);
+      expect(after[2].occurrence.event.summary, 'Detached workshop');
+      for (final index in [1, 3, 4]) {
+        final occurrence = after[index].occurrence;
+        expect(occurrence.end.difference(occurrence.start).inMinutes, 90);
+        expect(occurrence.event.summary, 'Shifted workshop');
+        expect(occurrence.event.blocksTime, isFalse);
+      }
+    },
+  );
+
+  test(
+    'future edits bring original starts from either side of the search window',
+    () {
+      final allDay = _calendar([
+        IcsEvent(
+          uid: 'earlier',
+          start: IcsDateTime.date(DateTime(2026, 11, 2)),
+          recurrenceRule: 'FREQ=WEEKLY',
+        ),
+        IcsEvent(
+          uid: 'earlier',
+          recurrenceId: IcsDateTime.date(DateTime(2026, 11, 9)),
+          recurrenceRange: 'THISANDFUTURE',
+          start: IcsDateTime.date(DateTime(2026, 11, 6)),
+          duration: 'P2D',
+        ),
+        IcsEvent(
+          uid: 'later',
+          start: _utc(2026, 11, 2),
+          recurrenceRule: 'FREQ=WEEKLY',
+        ),
+        IcsEvent(
+          uid: 'later',
+          recurrenceId: _utc(2026, 11, 9),
+          recurrenceRange: 'THISANDFUTURE',
+          start: _utc(2026, 12, 11),
+          duration: 'PT2H',
+        ),
+      ]);
+      final occurrences = _expand(
+        allDay,
+        DateTime.utc(2027, 11, 5, 10),
+        DateTime.utc(2027, 11, 5, 11),
+        zone: 'UTC',
+      );
+      final earlier = occurrences.singleWhere(
+        (row) => row.sourceUid == 'earlier',
+      );
+      expect(earlier.allDay, isTrue);
+      expect(earlier.start, DateTime(2027, 11, 5));
+      expect(earlier.end, DateTime(2027, 11, 7));
+      expect(earlier.recurrenceId, IcsDateTime.date(DateTime(2027, 11, 8)));
+      final later = occurrences.singleWhere((row) => row.sourceUid == 'later');
+      expect(later.start, DateTime.utc(2027, 11, 5, 9));
+      expect(later.end, DateTime.utc(2027, 11, 5, 11));
+      expect(later.recurrenceId, _utc(2027, 10, 4));
+    },
+  );
+
+  test(
+    'future ranges apply in original order and leave separate entries intact',
+    () {
+      final calendar = _calendar([
+        IcsEvent(
+          uid: 'series',
+          start: _utc(2026, 11, 23),
+          recurrenceDates: [
+            for (var day = 24; day <= 29; day++) _utc(2026, 11, day),
+          ],
+        ),
+        IcsEvent(
+          uid: 'series',
+          recurrenceId: _utc(2026, 11, 24),
+          recurrenceRange: 'THISANDFUTURE',
+          start: _utc(2026, 11, 26, 11),
+        ),
+        IcsEvent(
+          uid: 'series',
+          recurrenceId: _utc(2026, 11, 26),
+          recurrenceRange: 'THISANDFUTURE',
+          start: _utc(2026, 11, 26, 7),
+        ),
+        IcsEvent(
+          uid: 'series',
+          recurrenceId: _utc(2026, 11, 27),
+          recurrenceRange: 'THISANDFUTURE',
+          start: _utc(2026, 11, 27),
+          status: 'CANCELLED',
+        ),
+        IcsEvent(
+          uid: 'series',
+          recurrenceId: _utc(2026, 11, 28),
+          start: _utc(2026, 11, 30, 6),
+        ),
+      ]);
+      final occurrences = _expand(
+        calendar,
+        DateTime.utc(2026, 11, 23),
+        DateTime.utc(2026, 12, 1),
+      );
+      expect(occurrences.map((row) => row.start), [
+        DateTime.utc(2026, 11, 23, 9),
+        DateTime.utc(2026, 11, 26, 7),
+        DateTime.utc(2026, 11, 26, 11),
+        DateTime.utc(2026, 11, 27, 11),
+        DateTime.utc(2026, 11, 30, 6),
+      ]);
+      expect(occurrences.map((row) => row.recurrenceId?.components.day), [
+        23,
+        26,
+        24,
+        25,
+        28,
+      ]);
+    },
+  );
+
+  test('future ranges refuse orphan, contradictory and legacy targets', () {
+    final master = IcsEvent(
+      uid: 'series',
+      start: _utc(2026, 11, 23),
+      recurrenceRule: 'FREQ=DAILY;INTERVAL=2;COUNT=2',
+    );
+    IcsEvent edit(int day, {String range = 'THISANDFUTURE'}) => IcsEvent(
+      uid: 'series',
+      recurrenceId: _utc(2026, 11, day),
+      recurrenceRange: range,
+      start: _utc(2026, 11, day, 11),
+    );
+    for (final (label, records) in [
+      ('orphan', [edit(25)]),
+      ('not generated', [master, edit(24)]),
+      ('after COUNT', [master, edit(27)]),
+      ('legacy range', [master, edit(25, range: 'THISANDPRIOR')]),
+      ('duplicate range', [master, edit(25), edit(25)]),
+      (
+        'zone conflicts with master',
+        [
+          master,
+          IcsEvent(
+            uid: 'series',
+            recurrenceId: _utc(2026, 11, 25),
+            recurrenceRange: 'THISANDFUTURE',
+            start: _named('Europe/London', 2026, 11, 25, 11),
+          ),
+        ],
+      ),
+      (
+        'also separately edited',
+        [
+          master,
+          edit(25),
+          IcsEvent(
+            uid: 'series',
+            recurrenceId: _utc(2026, 11, 25),
+            start: _utc(2026, 11, 25, 14),
+          ),
+        ],
+      ),
+    ]) {
+      expect(
+        () => _expand(
+          _calendar(records),
+          DateTime.utc(2026, 11, 1),
+          DateTime.utc(2026, 11, 2),
+        ),
+        throwsA(isA<IcsExpansionException>()),
+        reason: label,
+      );
+    }
+  });
+
   test('cancellation without DTSTART removes the original recurrence', () {
     final calendar = IcsCalendar.parse(
       [

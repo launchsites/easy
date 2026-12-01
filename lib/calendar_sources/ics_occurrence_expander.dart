@@ -4,7 +4,11 @@ import 'ics_calendar.dart';
 import 'ics_zone_support.dart';
 
 part 'ics_imported_zone.dart';
+part 'ics_recurrence_range.dart';
 part 'ics_recurrence_rule.dart';
+
+typedef _SeriesEntry = ({int index, IcsEvent event});
+typedef _Candidate = ({IcsDateTime value, DateTime instant});
 
 class IcsExpansionException implements Exception {
   const IcsExpansionException(this.message, {this.uid});
@@ -28,6 +32,7 @@ class IcsOccurrence {
   });
 
   /// Position of the original VEVENT, including repeated UIDs in a file.
+  /// A range edit keeps the master position for its projected instances.
   final int sourceIndex;
   final IcsEvent event;
   final DateTime start;
@@ -70,7 +75,7 @@ List<IcsOccurrence> expandIcsCalendar(
     _IcsClock(calendar, floatingTimeZone),
     limit,
   );
-  final groups = <String, List<({int index, IcsEvent event})>>{};
+  final groups = <String, List<_SeriesEntry>>{};
   for (final (index, event) in calendar.events.indexed) {
     expansion.step(event.uid);
     if (event.hasLegacyExclusionRule && !_cancelled(event)) {
@@ -86,7 +91,13 @@ List<IcsOccurrence> expandIcsCalendar(
   }
   expansion.results.sort((first, second) {
     final order = first._orderStart.compareTo(second._orderStart);
-    return order == 0 ? first.sourceIndex.compareTo(second.sourceIndex) : order;
+    if (order != 0) return order;
+    final sourceOrder = first.sourceIndex.compareTo(second.sourceIndex);
+    return sourceOrder != 0
+        ? sourceOrder
+        : (first.recurrenceId?.components ?? first.start).compareTo(
+            second.recurrenceId?.components ?? second.start,
+          );
   });
   return List.unmodifiable(expansion.results);
 }
@@ -110,7 +121,7 @@ class _Expansion {
     }
   }
 
-  void series(List<({int index, IcsEvent event})> events) {
+  void series(List<_SeriesEntry> events) {
     final masters = events
         .where((entry) => entry.event.recurrenceId == null)
         .toList();
@@ -125,7 +136,8 @@ class _Expansion {
     }
     for (final entry in detached) {
       final event = entry.event;
-      if (event.recurrenceRange != null ||
+      if ((event.recurrenceRange != null &&
+              event.recurrenceRange!.toUpperCase() != 'THISANDFUTURE') ||
           event.recurrenceRule != null ||
           event.recurrenceDates.isNotEmpty ||
           event.exceptionDates.isNotEmpty ||
@@ -136,12 +148,21 @@ class _Expansion {
         );
       }
     }
+    if (masters.isEmpty &&
+        detached.any((row) => row.event.recurrenceRange != null)) {
+      throw IcsExpansionException(
+        'A future recurrence edit needs its original series.',
+        uid: events.first.event.uid,
+      );
+    }
     if (masters.length == 1 && _cancelled(masters.single.event)) return;
     for (final master in masters) {
       if (!_cancelled(master.event)) _expandMaster(master, detached);
     }
     for (final entry in detached) {
-      if (_cancelled(entry.event)) continue;
+      if (_cancelled(entry.event) || entry.event.recurrenceRange != null) {
+        continue;
+      }
       final event = entry.event;
       final start = clock.requireInstant(event.start, event.uid);
       _include(
@@ -154,10 +175,7 @@ class _Expansion {
     }
   }
 
-  void _expandMaster(
-    ({int index, IcsEvent event}) entry,
-    List<({int index, IcsEvent event})> detached,
-  ) {
+  void _expandMaster(_SeriesEntry entry, List<_SeriesEntry> detached) {
     final event = entry.event;
     final start = clock.requireInstant(event.start, event.uid);
     final length = _eventLength(event, start);
@@ -176,20 +194,57 @@ class _Expansion {
       return;
     }
 
+    Object keyFor(IcsDateTime value) =>
+        _recurrenceKey(value, event, clock.requireInstant(value, event.uid));
+
     final excluded = <Object>{};
-    for (final exception in [
-      ...event.exceptionDates,
-      ...detached.map((entry) => entry.event.recurrenceId!),
-    ]) {
+    for (final exception in event.exceptionDates) {
       step(event.uid);
-      excluded.add(
-        _recurrenceKey(
-          exception,
-          event,
-          clock.requireInstant(exception, event.uid),
-        ),
+      excluded.add(keyFor(exception));
+    }
+    final detachedKeys = <Object>{};
+    final futureEdits = <Object, _FutureRange>{};
+    for (final row in detached) {
+      final edit = row.event;
+      step(event.uid);
+      final id = edit.recurrenceId!;
+      final key = keyFor(id);
+      if (edit.recurrenceRange == null) {
+        detachedKeys.add(key);
+        continue;
+      }
+      if (futureEdits.containsKey(key)) {
+        throw IcsExpansionException(
+          'More than one future edit starts at the same occurrence.',
+          uid: event.uid,
+        );
+      }
+      final cancelled = _cancelled(edit);
+      if (!_sameClock(event.start, id) ||
+          (!cancelled && !_sameClock(event.start, edit.start))) {
+        throw IcsExpansionException(
+          'A future edit needs the same date or time zone as its original series.',
+          uid: event.uid,
+        );
+      }
+      futureEdits[key] = _FutureRange(
+        anchor: id.components,
+        event: edit,
+        shift: cancelled
+            ? Duration.zero
+            : edit.start.components.difference(id.components),
+        length: cancelled
+            ? null
+            : _eventLength(edit, clock.requireInstant(edit.start, edit.uid)),
       );
     }
+    if (futureEdits.keys.any(detachedKeys.contains)) {
+      throw IcsExpansionException(
+        'A future edit and a detached edit share the same occurrence.',
+        uid: event.uid,
+      );
+    }
+    excluded.addAll(detachedKeys);
 
     final dates =
         <
@@ -229,16 +284,55 @@ class _Expansion {
       periodLengths[key] = length;
       dates[key] = (value: period.start, instant: instant, length: length);
     }
+    _validateRangeAnchors(event, rule, [
+      for (final item in futureEdits.entries)
+        if (!dates.containsKey(item.key)) item.value.anchor,
+    ]);
+    final ranges = futureEdits.values.toList()
+      ..sort((first, second) => first.anchor.compareTo(second.anchor));
+
+    void include(_Candidate occurrence, _EventLength length) {
+      final value = occurrence.value;
+      final instant = occurrence.instant;
+      if (ranges.isEmpty) {
+        _include(entry, value, instant, length, value);
+        return;
+      }
+      final originalWall = _sameClock(value, event.start)
+          ? value.components
+          : clock.wallAt(instant, event.start);
+      final activeRange = _rangeAt(ranges, originalWall);
+      if (activeRange == null) {
+        _include(entry, value, instant, length, value);
+        return;
+      }
+      final newLength = activeRange.length;
+      if (newLength == null) return;
+      final shifted = originalWall.add(activeRange.shift);
+      if (shifted.year < 1 || shifted.year > 9999) return;
+      final shiftedValue = _withWall(event.start, shifted);
+      final shiftedInstant = clock.instant(shiftedValue);
+      if (shiftedInstant != null) {
+        _include(
+          entry,
+          shiftedValue,
+          shiftedInstant,
+          newLength,
+          value,
+          effectiveEvent: activeRange.event,
+        );
+      }
+    }
+
     for (final date in dates.entries) {
-      if (excluded.contains(date.key)) continue;
+      if (excluded.contains(date.key) && !futureEdits.containsKey(date.key)) {
+        continue;
+      }
       final occurrence = date.value;
-      _include(
-        entry,
-        occurrence.value,
-        occurrence.instant,
-        occurrence.length,
-        occurrence.value,
-      );
+      include((
+        value: occurrence.value,
+        instant: occurrence.instant,
+      ), occurrence.length);
     }
     if (rule == null || rule.count == 1) return;
 
@@ -246,36 +340,17 @@ class _Expansion {
     final first = rule.firstPeriod(event.start.components);
     // A civil-day duration and timezone changes can put a start before the
     // window. Keep two extra days for date boundaries and offset transitions.
-    final earliest = windowStart.subtract(
-      length.exact + Duration(days: length.days + 2),
-    );
+    final (lead, minimumShift) = _rangeSearchBounds(ranges, length);
+    final earliest = clock.wallAt(windowStart, event.start).subtract(lead);
     final stop = clock
         .wallAt(windowEnd, event.start)
+        .subtract(minimumShift)
         .add(const Duration(days: 2));
-    final cut = math.max(
-      0,
-      rule.periodIndex(first, clock.wallAt(earliest, event.start)),
-    );
+    final cut = math.max(0, rule.periodIndex(first, earliest));
     final last = rule.periodIndex(first, stop);
     var generated = 1;
     for (var index = counted ? 0 : cut; index <= last; index++) {
-      step(event.uid);
-      final period = rule.periodAt(first, index);
-      final candidates = <({IcsDateTime value, DateTime instant})>[];
-      for (final day in rule.datesIn(period, event.start.components)) {
-        step(event.uid);
-        if (day.year < 1 || day.year > 9999) continue;
-        final value = _withWall(
-          event.start,
-          _atClock(day, event.start.components),
-        );
-        final instant = clock.instant(value);
-        if (instant != null) candidates.add((value: value, instant: instant));
-      }
-      final selected = rule.positions.isEmpty
-          ? candidates
-          : _pickPositions(candidates, rule.positions);
-      for (final candidate in selected) {
+      for (final candidate in _periodCandidates(event, rule, first, index)) {
         final value = candidate.value;
         if (!value.components.isAfter(event.start.components)) continue;
         if (value.components.isAfter(stop) ||
@@ -285,9 +360,93 @@ class _Expansion {
         if (rule.count != null && generated >= rule.count!) return;
         generated++;
         final key = _recurrenceKey(value, event, candidate.instant);
-        if (dates.containsKey(key) || excluded.contains(key)) continue;
-        _include(entry, value, candidate.instant, length, value);
+        if (dates.containsKey(key) ||
+            (excluded.contains(key) && !futureEdits.containsKey(key))) {
+          continue;
+        }
+        include(candidate, length);
       }
+    }
+  }
+
+  List<_Candidate> _periodCandidates(
+    IcsEvent event,
+    _RecurrenceRule rule,
+    DateTime first,
+    int index,
+  ) {
+    step(event.uid);
+    final period = rule.periodAt(first, index);
+    final candidates = <_Candidate>[];
+    for (final day in rule.datesIn(period, event.start.components)) {
+      step(event.uid);
+      if (day.year < 1 || day.year > 9999) continue;
+      final value = _withWall(
+        event.start,
+        _atClock(day, event.start.components),
+      );
+      final instant = clock.instant(value);
+      if (instant != null) candidates.add((value: value, instant: instant));
+    }
+    return rule.positions.isEmpty
+        ? candidates
+        : _pickPositions(candidates, rule.positions);
+  }
+
+  void _validateRangeAnchors(
+    IcsEvent event,
+    _RecurrenceRule? rule,
+    List<DateTime> anchors,
+  ) {
+    if (anchors.isEmpty) return;
+    bool isGenerated(_Candidate candidate) =>
+        candidate.value.components.isAfter(event.start.components) &&
+        _beforeUntil(rule?.until, candidate);
+    if (rule != null) {
+      final first = rule.firstPeriod(event.start.components);
+      final count = rule.count;
+      if (count == null) {
+        anchors.removeWhere((anchor) {
+          final period = rule.periodIndex(first, anchor);
+          return period >= 0 &&
+              _periodCandidates(event, rule, first, period).any(
+                (candidate) =>
+                    candidate.value.components == anchor &&
+                    isGenerated(candidate),
+              );
+        });
+      } else if (count > 1) {
+        final pending = anchors.toSet();
+        final last = rule.periodIndex(
+          first,
+          anchors.reduce((a, b) => a.isAfter(b) ? a : b),
+        );
+        var generated = 1;
+        for (
+          var index = 0;
+          index <= last && generated < count && pending.isNotEmpty;
+          index++
+        ) {
+          for (final candidate in _periodCandidates(
+            event,
+            rule,
+            first,
+            index,
+          )) {
+            if (!isGenerated(candidate)) continue;
+            if (generated >= count) break;
+            generated++;
+            pending.remove(candidate.value.components);
+          }
+        }
+        if (pending.isEmpty) return;
+      }
+    }
+    if (anchors.isNotEmpty) {
+      throw IcsExpansionException(
+        'A future edit does not match an occurrence in its original series.',
+        uid: event.uid,
+      );
     }
   }
 
@@ -330,12 +489,13 @@ class _Expansion {
   }
 
   void _include(
-    ({int index, IcsEvent event}) entry,
+    _SeriesEntry entry,
     IcsDateTime value,
     DateTime begin,
     _EventLength length,
-    IcsDateTime? recurrenceId,
-  ) {
+    IcsDateTime? recurrenceId, {
+    IcsEvent? effectiveEvent,
+  }) {
     if (!begin.isBefore(windowEnd)) return;
     final end = length.days == 0
         ? begin
@@ -361,7 +521,7 @@ class _Expansion {
     results.add(
       IcsOccurrence._(
         sourceIndex: entry.index,
-        event: entry.event,
+        event: effectiveEvent ?? entry.event,
         start: allDay ? _localDate(value.components, entry.event.uid) : begin,
         end: civilEnd == null ? finish : _localDate(civilEnd, entry.event.uid),
         allDay: allDay,
@@ -385,10 +545,7 @@ Object _recurrenceKey(IcsDateTime value, IcsEvent event, DateTime instant) {
   return isDate ? value.components : instant.millisecondsSinceEpoch;
 }
 
-bool _beforeUntil(
-  IcsDateTime? until,
-  ({IcsDateTime value, DateTime instant}) candidate,
-) {
+bool _beforeUntil(IcsDateTime? until, _Candidate candidate) {
   if (until == null) return true;
   final time = until.kind == IcsDateTimeKind.utc
       ? candidate.instant
