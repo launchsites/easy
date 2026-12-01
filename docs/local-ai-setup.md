@@ -70,6 +70,10 @@ In **AI assistance**, select **API** and configure an OpenAI-compatible HTTPS ba
 
 Record a voice note from **Capture** on desktop or **+** on mobile. Easy saves the recording first and uses the configured local transcriber when available. With cloud transcription enabled and no local transcriber configured, Easy sends the new recording to your provider. You can also choose **Transcribe with API** on a saved recording. The draft retains the audio and editable transcript while you review the suggested items. You can play the original or type a transcript yourself.
 
+## Ask Easy
+
+Choose **Ask Easy** in the desktop toolbar or under **+** on mobile. Chat uses your configured model and sends recent conversation turns with each request. Turn on **Include today** to share a short list of today’s open tasks and calendar events. The microphone uses your configured transcriber and puts the result in the message field for editing before you send. **Draft items** in the chat menu lets you review tasks, events, or notes from your latest message. Chat history is stored on this device.
+
 ## Browser gateway
 
 The browser starts in **Offline** mode. For text capture, task breakdown and duration estimates, enter the base URL of an HTTPS gateway you control in **AI assistance**. Easy appends `/chat/completions`. The gateway needs a compatible chat JSON contract and should allow the app's exact origin to make `POST` requests with `Authorization` and `Content-Type` headers. Set the model name, GBP rates, and monthly limit for that gateway. Use a short-lived token your gateway issued. Keep the upstream provider's private key and authoritative billing limits on your gateway.

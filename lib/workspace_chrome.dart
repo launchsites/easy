@@ -155,7 +155,9 @@ class _DesktopHeader extends StatelessWidget {
   const _DesktopHeader({
     required this.onSearch,
     required this.onNew,
-    required this.onCapture,
+    required this.onOpenDrafts,
+    required this.onChat,
+    required this.chatOpen,
     required this.onRecord,
     required this.onMealPhoto,
     required this.mealPhotoUsesAi,
@@ -164,7 +166,9 @@ class _DesktopHeader extends StatelessWidget {
 
   final VoidCallback onSearch;
   final VoidCallback onNew;
-  final VoidCallback onCapture;
+  final VoidCallback onOpenDrafts;
+  final VoidCallback? onChat;
+  final bool chatOpen;
   final VoidCallback? onRecord;
   final VoidCallback? onMealPhoto;
   final bool mealPhotoUsesAi;
@@ -262,6 +266,26 @@ class _DesktopHeader extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 6,
             children: [
+              if (onChat case final chat?)
+                Semantics(
+                  toggled: chatOpen,
+                  child: TextButton.icon(
+                    onPressed: chat,
+                    icon: const Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      size: 16,
+                    ),
+                    label: Text('Ask $appName'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: chatOpen
+                          ? chrome.accentForeground
+                          : chrome.foreground,
+                      backgroundColor: chatOpen ? chrome.surface : null,
+                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                      shape: buttonShape,
+                    ),
+                  ),
+                ),
               MenuAnchor(
                 builder: (context, controller, child) => TextButton.icon(
                   onPressed: () => controller.isOpen
@@ -269,18 +293,13 @@ class _DesktopHeader extends StatelessWidget {
                       : controller.open(),
                   icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 19),
                   iconAlignment: IconAlignment.end,
-                  label: const Text('Capture'),
+                  label: const Text('More'),
                   style: TextButton.styleFrom(
                     foregroundColor: chrome.foreground,
                     shape: buttonShape,
                   ),
                 ),
                 menuChildren: [
-                  MenuItemButton(
-                    leadingIcon: const Icon(Icons.inbox_outlined),
-                    onPressed: onCapture,
-                    child: const Text('Capture inbox'),
-                  ),
                   if (onRecord case final record?)
                     MenuItemButton(
                       leadingIcon: const Icon(Icons.mic_none_rounded),
@@ -301,6 +320,11 @@ class _DesktopHeader extends StatelessWidget {
                       onPressed: log,
                       child: const Text('Meal log'),
                     ),
+                  MenuItemButton(
+                    leadingIcon: const Icon(Icons.inbox_outlined),
+                    onPressed: onOpenDrafts,
+                    child: const Text('Saved drafts'),
+                  ),
                 ],
               ),
               FilledButton.icon(

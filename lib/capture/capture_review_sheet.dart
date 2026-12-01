@@ -408,7 +408,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                       Expanded(
                         child: Text(
                           widget.showSavedCaptures
-                              ? 'Capture inbox'
+                              ? 'Drafts'
                               : 'Capture review',
                           style: const TextStyle(
                             fontSize: 22,
@@ -431,7 +431,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                         ),
                       IconButton(
                         tooltip: widget.showSavedCaptures
-                            ? 'Close capture inbox'
+                            ? 'Close drafts'
                             : 'Close capture review',
                         onPressed: _working
                             ? null
@@ -503,7 +503,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                     textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
                       labelText: selectedDraft?.audio == null
-                          ? 'Capture text'
+                          ? 'Draft text'
                           : 'Transcript',
                       hintText: selectedDraft?.audio == null
                           ? 'Add a task, event, or note'

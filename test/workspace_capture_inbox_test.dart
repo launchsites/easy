@@ -95,13 +95,13 @@ void main() {
           findsOneWidget,
         );
       } else {
-        await tap(find.widgetWithText(TextButton, 'Capture'));
+        await tap(find.widgetWithText(TextButton, 'More'));
         expect(
           find.widgetWithText(MenuItemButton, 'Meal photo'),
           findsOneWidget,
         );
       }
-      await tap(find.text('Capture inbox').hitTestable());
+      await tap(find.text('Saved drafts').hitTestable());
       await tap(find.text('Saved captures'));
       expect(find.text('Saved drafts'), findsOneWidget);
       expect(find.text(draft.text), findsNothing);

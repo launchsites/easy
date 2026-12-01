@@ -32,6 +32,7 @@ class QuickCapture extends StatefulWidget {
     this.noteToSelf = false,
     this.allowReview = false,
     this.allowVoice = false,
+    this.askLabel,
     this.mealAction,
     this.categories = const {},
     this.onSave,
@@ -49,6 +50,7 @@ class QuickCapture extends StatefulWidget {
   final bool noteToSelf;
   final bool allowReview;
   final bool allowVoice;
+  final String? askLabel;
   final QuickCaptureMealAction? mealAction;
   final Map<String, String> categories;
 
@@ -68,6 +70,12 @@ enum QuickCaptureMealAction { photo, log }
 
 class VoiceCaptureRequest {
   const VoiceCaptureRequest(this.text);
+
+  final String text;
+}
+
+class QuickCaptureChatRequest {
+  const QuickCaptureChatRequest(this.text);
 
   final String text;
 }
@@ -266,6 +274,7 @@ class _QuickCaptureState extends State<QuickCapture> {
     if (save == null ||
         record is CaptureReviewRequest ||
         record is VoiceCaptureRequest ||
+        record is QuickCaptureChatRequest ||
         record is QuickCaptureMealAction) {
       _pop(record);
     } else {
@@ -855,10 +864,19 @@ class _QuickCaptureState extends State<QuickCapture> {
     final mealAction = widget.mealAction;
     final captureActions =
         showCaptureActions &&
-            (widget.allowVoice || widget.allowReview || mealAction != null)
+            (widget.allowVoice ||
+                widget.allowReview ||
+                mealAction != null ||
+                widget.askLabel != null)
         ? Wrap(
             spacing: 4,
             children: [
+              if (widget.askLabel case final label?)
+                _captureAction(
+                  label: label,
+                  icon: Icons.chat_bubble_outline_rounded,
+                  onPressed: () => _finish(QuickCaptureChatRequest(_text.text)),
+                ),
               if (widget.allowVoice)
                 _captureAction(
                   label: 'Voice note',
@@ -868,7 +886,7 @@ class _QuickCaptureState extends State<QuickCapture> {
                 ),
               if (widget.allowReview)
                 _captureAction(
-                  label: 'Capture inbox',
+                  label: 'Saved drafts',
                   tooltip: 'Open capture review',
                   icon: Icons.inbox_outlined,
                   onPressed: () => _finish(CaptureReviewRequest(_text.text)),

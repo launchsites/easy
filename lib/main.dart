@@ -26,6 +26,8 @@ import 'ai/automatic_estimate_order.dart';
 import 'ai/duration_evidence_estimate.dart';
 import 'ai/task_estimates_page.dart';
 import 'ai/vision/vision_image.dart';
+import 'ai/workspace_chat_history.dart';
+import 'ai/workspace_chat_panel.dart';
 import 'calendar_event_edit.dart';
 import 'calendar_page.dart';
 import 'calendar_sources/apple_calendar_feed.dart';
@@ -124,6 +126,7 @@ import 'tasks/task_breakdown.dart';
 import 'tasks/task_breakdown_review.dart';
 import 'tasks/task_capture_defaults.dart';
 import 'tasks/task_capture_defaults_editor.dart';
+import 'tasks/task_day.dart';
 import 'tasks/task_edit.dart';
 import 'tasks/task_repeat_editor.dart';
 import 'tasks/task_workspace_feed.dart';
@@ -136,6 +139,7 @@ import 'workspace_data.dart';
 import 'workspace_day_boundary.dart';
 
 part 'workspace_chrome.dart';
+part 'workspace_chat.dart';
 part 'workspace_capture_submission.dart';
 part 'workspace_calendar_agenda.dart';
 part 'workspace_calendar_context.dart';
@@ -377,6 +381,18 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   var _recordingVoice = false;
   var _cloudTranscriptionGeneration = 0;
   var _captureAiGeneration = 0;
+  late final _chatHistory = WorkspaceChatHistory(_legacyPreferences);
+  final _chatComposer = TextEditingController();
+  List<AiChatMessage> _chatMessages = const [];
+  _ChatActivity? _chatActivity;
+  AiRuntime? _chatRuntime;
+  String? _chatError;
+  var _chatOpen = false;
+  var _chatLoading = false;
+  var _chatLoaded = false;
+  var _chatIncludeToday = false;
+  var _chatGeneration = 0;
+  void _updateChat(VoidCallback update) => setState(update);
   AndroidMealPhotoRecovery? _mealPhotoRecovery;
   Future<void>? _mealPhotoRecoveryRun;
   final _heldVoiceOverlay = HeldVoiceCaptureOverlay();
@@ -530,6 +546,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     _todayFitTimer?.cancel();
     _reminderDebounce?.cancel();
     _voiceTranscriber.cancel();
+    _chatComposer.dispose();
     _heldVoiceOverlay.dispose();
     _desktopNoteEdits?.dispose();
     _gymPlansFocus.dispose();
@@ -1215,7 +1232,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                     ),
                   SettingsItem(
                     icon: Icons.inbox_outlined,
-                    title: 'Capture inbox',
+                    title: 'Saved drafts',
                     onTap: _openCaptureInbox,
                   ),
                 ],
@@ -2993,10 +3010,8 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         child: GymHistoryPage(
           sessions: _gymSessions ?? const [],
           bodyMeasurements: _gymHistoryMeasurements(),
-          onOpen: (session) => _openGymHistorySession(
-            Navigator.of(routeContext),
-            session,
-          ),
+          onOpen: (session) =>
+              _openGymHistorySession(Navigator.of(routeContext), session),
         ),
       ),
     ),
@@ -3421,6 +3436,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           noteToSelf: noteToSelf,
           allowReview: !noteToSelf,
           allowVoice: !noteToSelf && _canRecordVoice,
+          askLabel: mobile && !noteToSelf && _allows(EasyFeature.ai)
+              ? 'Ask $appName'
+              : null,
           mealAction: mobile && !noteToSelf && _allows(EasyFeature.nutrition)
               ? _canAttachMealPhoto
                     ? QuickCaptureMealAction.photo
@@ -3437,6 +3455,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
     if (result case final VoiceCaptureRequest request) {
       await _openVoiceCapture(initialText: request.text);
+      return;
+    }
+    if (result case final QuickCaptureChatRequest request) {
+      await _openChat(initialText: request.text);
       return;
     }
     if (result is QuickCaptureMealAction) {
@@ -3623,37 +3645,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
     _recordingVoice = true;
     try {
-      Future<CaptureArchiveEntry> persist(
-        Uint8List bytes,
-        DateTime recordedAt,
-      ) => _saveVoiceDraft(bytes, recordedAt, initialText);
-      final CaptureArchiveEntry? draft;
-      if (heldAction != null) {
-        draft = await _heldVoiceOverlay.show(
-          context,
-          action: heldAction,
-          onSave: persist,
-        );
-      } else if (MediaQuery.sizeOf(context).width < 720) {
-        draft = await showModalBottomSheet<CaptureArchiveEntry>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          isDismissible: false,
-          enableDrag: false,
-          backgroundColor: paper,
-          builder: (_) => VoiceCaptureSheet(onSave: persist),
-        );
-      } else {
-        draft = await showDialog<CaptureArchiveEntry>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => Dialog(
-            backgroundColor: paper,
-            child: VoiceCaptureSheet(onSave: persist),
-          ),
-        );
-      }
+      final draft = await _recordVoiceDraft(
+        heldAction: heldAction,
+        initialText: initialText,
+      );
       if (!mounted || draft == null) return;
       await _openCaptureReview(
         draft.text,
@@ -3663,6 +3658,39 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     } finally {
       _recordingVoice = false;
     }
+  }
+
+  Future<CaptureArchiveEntry?> _recordVoiceDraft({
+    ValueNotifier<HeldVoiceAction>? heldAction,
+    String initialText = '',
+    String stopLabel = 'Stop and save',
+  }) {
+    Future<CaptureArchiveEntry> persist(Uint8List bytes, DateTime recordedAt) =>
+        _saveVoiceDraft(bytes, recordedAt, initialText);
+    if (heldAction != null) {
+      return _heldVoiceOverlay.show(
+        context,
+        action: heldAction,
+        onSave: persist,
+      );
+    }
+    final sheet = VoiceCaptureSheet(onSave: persist, stopLabel: stopLabel);
+    if (MediaQuery.sizeOf(context).width < 720) {
+      return showModalBottomSheet<CaptureArchiveEntry>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        isDismissible: false,
+        enableDrag: false,
+        backgroundColor: paper,
+        builder: (_) => sheet,
+      );
+    }
+    return showDialog<CaptureArchiveEntry>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => Dialog(backgroundColor: paper, child: sheet),
+    );
   }
 
   Future<CaptureArchiveEntry> _saveVoiceDraft(
@@ -4293,7 +4321,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
     List<InternalRecurringEvent>? calendarSeries;
     if (eventRepeats.isNotEmpty) {
-      final existing = readInternalSeries(previous.sections[_recurringEventsKey]);
+      final existing = readInternalSeries(
+        previous.sections[_recurringEventsKey],
+      );
       final ids = {for (final series in existing) series.id};
       if (eventRepeats.any((series) => !ids.add(series.id))) {
         return 'A repeating event from this capture was already added.';
@@ -5041,6 +5071,13 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     final showDayPlan =
         width >= _desktopCalendarContextAt &&
         _destination == _Destination.calendar;
+    final chatAvailable = _allows(EasyFeature.ai);
+    final showChat = chatAvailable && _chatOpen;
+    final dockChat =
+        !mobile &&
+        showChat &&
+        width >= (calendarDetails != null || showDayPlan ? 1360 : 1080);
+    const chatWidth = 356.0;
     final visibleCalendars =
         _calendarPreferences?.calendarsFor(space) ?? const <CalendarIdentity>{};
     final calendarProblem =
@@ -5191,10 +5228,17 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           includeRepeats: false,
         ): _createForDestination,
       },
-      if (_showWorkoutPlans)
-        const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
-            () => _workoutPanelKey.currentState?.requestBack()
-      else if (focusedNote != null || focusedTask != null || calendarDetails != null)
+      if (showChat)
+        const SingleActivator(LogicalKeyboardKey.escape): _closeChat
+      else if (_showWorkoutPlans)
+        const SingleActivator(
+          LogicalKeyboardKey.escape,
+          includeRepeats: false,
+        ): () =>
+            _workoutPanelKey.currentState?.requestBack()
+      else if (focusedNote != null ||
+          focusedTask != null ||
+          calendarDetails != null)
         const SingleActivator(LogicalKeyboardKey.escape): _closeDesktopRecord,
     };
     final workspacePaper = switch (_destination) {
@@ -5229,54 +5273,78 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                   body: SafeArea(
                     bottom: !mobile,
                     child: mobile
-                        ? Stack(
-                            fit: StackFit.expand,
+                        ? IndexedStack(
+                            index: showChat ? 1 : 0,
+                            sizing: StackFit.expand,
                             children: [
-                              Column(
-                                children: [
-                                  if (_destination != _Destination.today &&
-                                      (_destination != _Destination.calendar ||
-                                          space != null))
-                                    _MobileHeader(
-                                      space: space,
-                                      modes: modes,
-                                      displayBrand:
-                                          _destination != _Destination.calendar,
-                                      onSpaceChanged: _changeSpace,
-                                      onSearch: _search,
-                                      onSettings: _openSettings,
+                              ExcludeFocus(
+                                excluding: showChat,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    Column(
+                                      children: [
+                                        if (_destination !=
+                                                _Destination.today &&
+                                            (_destination !=
+                                                    _Destination.calendar ||
+                                                space != null))
+                                          _MobileHeader(
+                                            space: space,
+                                            modes: modes,
+                                            displayBrand:
+                                                _destination !=
+                                                _Destination.calendar,
+                                            onSpaceChanged: _changeSpace,
+                                            onSearch: _search,
+                                            onSettings: _openSettings,
+                                          ),
+                                        Expanded(child: page),
+                                      ],
                                     ),
-                                  Expanded(child: page),
-                                ],
-                              ),
-                              Positioned(
-                                right: 20,
-                                bottom:
-                                    MediaQuery.paddingOf(context).bottom + 20,
-                                child: HoldCaptureButton(
-                                  onTap: _capture,
-                                  onHeldRecord: _canRecordVoice
-                                      ? (action) => _openVoiceCapture(
-                                          heldAction: action,
-                                        )
-                                      : null,
-                                ),
-                              ),
-                              Positioned.fill(
-                                child: OrbitNavigation(
-                                  destinations: [
-                                    for (final destination
-                                        in _Destination.values)
-                                      OrbitDestination(
-                                        destination.label,
-                                        destination.icon,
+                                    Positioned(
+                                      right: 20,
+                                      bottom:
+                                          MediaQuery.paddingOf(context).bottom +
+                                          20,
+                                      child: HoldCaptureButton(
+                                        onTap: _capture,
+                                        onHeldRecord: _canRecordVoice
+                                            ? (action) => _openVoiceCapture(
+                                                heldAction: action,
+                                              )
+                                            : null,
                                       ),
+                                    ),
+                                    Positioned.fill(
+                                      child: OrbitNavigation(
+                                        destinations: [
+                                          for (final destination
+                                              in _Destination.values)
+                                            OrbitDestination(
+                                              destination.label,
+                                              destination.icon,
+                                            ),
+                                        ],
+                                        selectedIndex: _destination.index,
+                                        onSelected: (index) => _navigate(
+                                          _Destination.values[index],
+                                        ),
+                                      ),
+                                    ),
                                   ],
-                                  selectedIndex: _destination.index,
-                                  onSelected: (index) =>
-                                      _navigate(_Destination.values[index]),
                                 ),
                               ),
+                              if (showChat)
+                                PopScope<Object?>(
+                                  canPop: false,
+                                  onPopInvokedWithResult: (didPop, _) {
+                                    if (!didPop) _closeChat();
+                                  },
+                                  child: _chatPanel(compact: true),
+                                )
+                              else
+                                const SizedBox.shrink(),
                             ],
                           )
                         : Column(
@@ -5284,7 +5352,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                               _DesktopHeader(
                                 onSearch: _search,
                                 onNew: _createForDestination,
-                                onCapture: _openCaptureInbox,
+                                onOpenDrafts: _openCaptureInbox,
+                                onChat: chatAvailable ? _toggleChat : null,
+                                chatOpen: showChat,
                                 onRecord: _canRecordVoice
                                     ? _openVoiceCapture
                                     : null,
@@ -5304,49 +5374,80 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                                     14,
                                     14,
                                   ),
-                                  child: Row(
+                                  child: Stack(
+                                    fit: StackFit.expand,
                                     children: [
-                                      _Sidebar(
-                                        destination: _destination,
-                                        compact: compact,
-                                        space: space,
-                                        modes: modes,
-                                        onNavigate: _navigate,
-                                        onSpaceChanged: _changeSpace,
-                                        onSettings: _openSettings,
+                                      Row(
+                                        children: [
+                                          _Sidebar(
+                                            destination: _destination,
+                                            compact: compact,
+                                            space: space,
+                                            modes: modes,
+                                            onNavigate: _navigate,
+                                            onSpaceChanged: _changeSpace,
+                                            onSettings: _openSettings,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: _Surface(
+                                              color: workspacePaper,
+                                              child: page,
+                                            ),
+                                          ),
+                                          if (calendarDetails != null ||
+                                              showDayPlan) ...[
+                                            const SizedBox(width: 12),
+                                            SizedBox(
+                                              width:
+                                                  _desktopCalendarContextWidth,
+                                              child: _Surface(
+                                                color: Colors.white,
+                                                child: calendarDetails != null
+                                                    ? _desktopRecordDetails(
+                                                        calendarDetails,
+                                                      )
+                                                    : _CalendarDayTasks(
+                                                        date: _calendarDate,
+                                                        tasks:
+                                                            _calendarDayTasks(
+                                                              mode,
+                                                            ),
+                                                        onAdd: () => _capture(
+                                                          kind: RecordKind.task,
+                                                        ),
+                                                        onOpen: _openRecord,
+                                                        onToggle: _toggleTask,
+                                                      ),
+                                              ),
+                                            ),
+                                          ],
+                                          if (dockChat) ...[
+                                            const SizedBox(width: 12),
+                                            SizedBox(
+                                              width: chatWidth,
+                                              child: _Surface(
+                                                child: _chatPanel(),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: _Surface(
-                                          color: workspacePaper,
-                                          child: page,
-                                        ),
-                                      ),
-                                      if (calendarDetails != null ||
-                                          showDayPlan) ...[
-                                        const SizedBox(width: 12),
-                                        SizedBox(
-                                          width: _desktopCalendarContextWidth,
-                                          child: _Surface(
-                                            color: Colors.white,
-                                            child: calendarDetails != null
-                                                ? _desktopRecordDetails(
-                                                    calendarDetails,
-                                                  )
-                                                : _CalendarDayTasks(
-                                                    date: _calendarDate,
-                                                    tasks: _calendarDayTasks(
-                                                      mode,
-                                                    ),
-                                                    onAdd: () => _capture(
-                                                      kind: RecordKind.task,
-                                                    ),
-                                                    onOpen: _openRecord,
-                                                    onToggle: _toggleTask,
-                                                  ),
+                                      if (showChat && !dockChat)
+                                        PositionedDirectional(
+                                          end: 0,
+                                          top: 0,
+                                          bottom: 0,
+                                          width: chatWidth,
+                                          child: Material(
+                                            color: paper,
+                                            elevation: 10,
+                                            shadowColor: Colors.black26,
+                                            borderRadius: contentSurfaceRadius,
+                                            clipBehavior: Clip.antiAlias,
+                                            child: _chatPanel(),
                                           ),
                                         ),
-                                      ],
                                     ],
                                   ),
                                 ),

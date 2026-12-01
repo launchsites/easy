@@ -15,6 +15,7 @@ class VoiceCaptureSheet extends StatefulWidget {
     this.heldAction,
     this.onClose,
     this.cancelRequests,
+    this.stopLabel = 'Stop and save',
     this.openRecorder = PlatformVoiceRecorder.new,
     super.key,
   });
@@ -23,6 +24,7 @@ class VoiceCaptureSheet extends StatefulWidget {
   final ValueNotifier<HeldVoiceAction>? heldAction;
   final ValueChanged<CaptureArchiveEntry?>? onClose;
   final ValueListenable<int>? cancelRequests;
+  final String stopLabel;
   final VoiceRecorder Function() openRecorder;
 
   @override
@@ -320,7 +322,7 @@ class _VoiceCaptureSheetState extends State<VoiceCaptureSheet>
                       FilledButton.icon(
                         onPressed: _finish,
                         icon: const Icon(Icons.stop_rounded, size: 19),
-                        label: const Text('Stop and save'),
+                        label: Text(widget.stopLabel),
                       ),
                     if (phase == _Phase.failed && _samples.hasRecording)
                       FilledButton(

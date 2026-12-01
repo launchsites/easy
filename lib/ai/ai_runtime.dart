@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../capture/capture_interpreter.dart';
 import 'ai_budget.dart';
+import 'ai_chat_message.dart';
 import 'ai_enrichment.dart';
 import 'ai_runtime_settings.dart';
 import 'inference_jobs.dart';
@@ -13,6 +14,7 @@ import 'provider/ai_provider.dart';
 import 'vision/meal_vision.dart';
 import 'vision/vision_image.dart';
 
+export 'ai_chat_message.dart';
 export 'ai_runtime_settings.dart';
 export 'ai_enrichment.dart' show AiEnrichmentCandidate, AiPendingEstimate;
 export 'inference_jobs.dart' show AiCaptureRevision, AiRevisionLookup;
@@ -555,6 +557,65 @@ class AiRuntime extends ChangeNotifier {
     );
   }
 
+  /// Sends the recent conversation and any explicitly shared excerpt. The
+  /// source supplies the revision fence and does not become provider input.
+  Future<AiRuntimeOutcome<String>> runChat({
+    required CaptureInput source,
+    required List<AiChatMessage> messages,
+    required AiRevisionLookup currentRevision,
+    required AiAuthorize authorize,
+    String? workspaceContext,
+  }) async {
+    if (messages.isEmpty ||
+        messages.last.role != AiChatRole.user ||
+        messages.last.text.trim().isEmpty) {
+      return AiRuntimeOutcome._(
+        status: AiRunStatus.blocked,
+        source: settings.route,
+        message: 'Enter a message to send.',
+      );
+    }
+    final recent = List<AiChatMessage>.unmodifiable(
+      messages.getRange(
+        max(0, messages.length - maxAiChatHistoryMessages),
+        messages.length,
+      ),
+    );
+    final context = workspaceContext?.trim();
+    final sharedContext = context == null || context.isEmpty ? null : context;
+    late AiPreparedChat prepared;
+    return _run(
+      source: source,
+      currentRevision: currentRevision,
+      authorize: authorize,
+      work: AiWorkKind.interactive,
+      fallback: () => null,
+      payload: (_) => {
+        'action': 'chat',
+        'includesWorkspaceContext': sharedContext != null,
+      },
+      routeBlock: (_) => null,
+      fitsInteractive: (config) {
+        final input = _provider.prepareChat(
+          config,
+          recent,
+          workspaceContext: sharedContext,
+        );
+        if (input == null) return false;
+        prepared = input;
+        return true;
+      },
+      execute: (_, claim, _, _) => _provider.chat(
+        input: prepared,
+        claim: claim,
+        currentRevision: currentRevision,
+      ),
+      convert: (reply) => reply,
+      offlineMessage: 'Choose a local model or API in AI settings to chat.',
+      failureMessage: 'The model did not return a chat reply. Try again.',
+    );
+  }
+
   Future<AiRuntimeOutcome<List<String>>> runTaskBreakdown({
     required CaptureInput source,
     String? reviewedNotes,
@@ -831,6 +892,7 @@ class AiRuntime extends ChangeNotifier {
     AiVoiceRecording? voice,
     bool Function(AiProviderConfig config)? fitsInteractive,
     bool requireReview = false,
+    String? offlineMessage,
     String? failureMessage,
   }) async {
     final ready = await load();
@@ -881,7 +943,9 @@ class AiRuntime extends ChangeNotifier {
     if (discretionary && !activeSettings.allowEstimates) {
       return status(AiRunStatus.blocked);
     }
-    if (activeSettings.route == AiRoute.offline) return localReview();
+    if (activeSettings.route == AiRoute.offline) {
+      return localReview(offlineMessage);
+    }
     if (!_foreground) return status(AiRunStatus.blocked);
 
     _busy = true;
