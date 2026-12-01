@@ -1,4 +1,5 @@
 import 'package:easy/calendar_page.dart';
+import 'package:easy/capture/typed_calendar_series.dart';
 import 'package:easy/list_pages.dart';
 import 'package:easy/quick_capture.dart';
 import 'package:easy/record_editor.dart' show RecordKind;
@@ -11,6 +12,37 @@ const route = ValueKey('launch capture');
 final _field = find.byType(TextFormField).first;
 
 void main() {
+  testWidgets('Calendar saves an explicitly timed title-first weekly series', (
+    tester,
+  ) async {
+    final capture = await _setup(tester, RecordKind.event);
+    await tester.enterText(
+      _field,
+      'Team meeting every Tuesday from 7 p.m. to 8 p.m. @UTC',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Add repeating event'), findsOneWidget);
+    await _submit(tester);
+    final record = capture.result as TypedCalendarSeries;
+    expect(record.original.title, 'Team meeting');
+    expect(record.original.start.toUtc().hour, 19);
+    expect(record.original.end.toUtc().hour, 20);
+    expect(record.series.rule.weekdays, [DateTime.tuesday]);
+    expect(record.series.event.start.timeZoneId, isNull);
+  });
+
+  testWidgets('Calendar keeps uncertain cadence in the field without saving', (
+    tester,
+  ) async {
+    final capture = await _setup(tester, RecordKind.event);
+    const text = 'Team meeting every honour Tuesday from 7 p.m. to 8 p.m.';
+    await tester.enterText(_field, text);
+    await _submit(tester);
+    expect(capture.result, isNull);
+    expect(find.text(text), findsOneWidget);
+    expect(find.textContaining('such as “every Tuesday”'), findsOneWidget);
+  });
+
   testWidgets('Complete time range can use the contextual date directly', (
     tester,
   ) async {

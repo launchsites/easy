@@ -15,14 +15,37 @@ void main() {
   });
 
   test(
-    'rejects incomplete, unsupported, and misplaced recurrence requests',
+    'weekly timing can follow the title and keep the complete clock suffix',
+    () {
+      final result = readCalendarEntryTiming(
+        'Team meeting every Tuesday from 7 p.m. to 8 p.m. @UTC',
+      );
+      expect(result.weekday, DateTime.tuesday);
+      expect(result.text, 'Team meeting from 7 p.m. to 8 p.m.');
+      expect(result.postfixSchedule, 'from 7 p.m. to 8 p.m.');
+      expect(result.zone?.id, 'UTC');
+      expect(result.error, isNull);
+      final quoted = readCalendarEntryTiming(
+        'Read “every honour Tuesday at 7pm” 19:00–20:00',
+      );
+      expect(quoted.weekday, isNull);
+      expect(quoted.postfixSchedule, isNull);
+      expect(quoted.error, isNull);
+    },
+  );
+
+  test(
+    'rejects incomplete, unsupported, and uncertain recurrence requests',
     () {
       for (final input in [
         'every',
         'every second Tuesday 19:00 boxing',
         'every Tuesday and Thursday 19:00 boxing',
         'every Tuesday, Friday 19:00 boxing',
-        'boxing every Tuesday 19:00',
+        'team meeting every other Tuesday from 7 p.m. to 8 p.m.',
+        'team meeting every honour Tuesday from 7 p.m. to 8 p.m.',
+        'team meeting every Tuesday and Friday at 7pm',
+        'every Monday class every Tuesday at 7pm',
       ]) {
         final result = readCalendarEntryTiming(input);
         expect(result.error, isNotNull, reason: input);
@@ -30,6 +53,19 @@ void main() {
       }
     },
   );
+
+  test('a long quoted title leaves only the external weekday in the rule', () {
+    final literals = List.filled(700, '"every Tuesday"').join(' ');
+    final quoted = readCalendarEntryTiming('$literals talk 19:00–20:00');
+    expect(quoted.weekday, isNull);
+    expect(quoted.error, isNull);
+    final repeated = readCalendarEntryTiming(
+      '$literals talk every Thursday at 7pm',
+    );
+    expect(repeated.weekday, DateTime.thursday);
+    expect(repeated.text, '$literals talk at 7pm');
+    expect(repeated.error, isNull);
+  });
 
   test(
     'recognizes explicit zone IDs and preserves email and location text',

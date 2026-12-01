@@ -2,6 +2,41 @@ import 'package:easy/capture/capture_interpreter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('postfix Calendar timing retains exact typed and speech evidence', () {
+    for (final voice in [false, true]) {
+      final input = _input(
+        'Team meeting every Tuesday from 7 p.m. to 8 p.m.',
+        voiceTranscript: voice,
+      );
+      final proposal = interpretCapture(input).proposals.single;
+      final event = proposal.draft as CaptureEventDraft;
+      expect(event.title, 'Team meeting');
+      expect(event.repeatWeekday, DateTime.tuesday);
+      expect(event.start!.hour, 19);
+      expect(event.end!.hour, 20);
+      expect(proposal.isReady, isTrue);
+      expect(proposal.requiresManualSelection, isTrue);
+      expect(proposal.span.textFrom(input.text), input.text);
+      expect(captureEnrichmentChoices(input), isEmpty);
+    }
+
+    for (final text in [
+      'Team meeting every other Tuesday from 7 p.m. to 8 p.m.',
+      'Team meeting every honour Tuesday from 7 p.m. to 8 p.m.',
+    ]) {
+      final input = _input(text, voiceTranscript: true);
+      final proposal = interpretCapture(input).proposals.single;
+      final event = proposal.draft as CaptureEventDraft;
+      expect(proposal.span.textFrom(input.text), text);
+      expect(proposal.isReady, isFalse);
+      expect(proposal.issues.single.code, CaptureIssueCode.invalidSchedule);
+      expect(event.start, isNull);
+      expect(event.end, isNull);
+      expect(event.repeatWeekday, isNull);
+      expect(captureEnrichmentChoices(input), isEmpty);
+    }
+  });
+
   test('one explicit weekday becomes a separately reviewed repeating task', () {
     for (final text in [
       'Call Grandma every Thursday',

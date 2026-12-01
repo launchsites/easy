@@ -2,6 +2,63 @@ import 'package:easy/capture_text.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('typed Calendar reads a complete title-first weekly schedule', () {
+    final anchor = DateTime.utc(2026, 12, 1, 13, 5);
+    final event = parseTypedCalendarEvent(
+      'Team meeting every Tuesday from 7 p.m. to 8 p.m. @UTC',
+      date: anchor,
+      now: anchor,
+    );
+    expect(event.title, 'Team meeting');
+    expect(event.repeatWeekday, DateTime.tuesday);
+    expect(event.start, DateTime.utc(2026, 12, 1, 19));
+    expect(event.end, DateTime.utc(2026, 12, 1, 20));
+    expect(event.error, isNull);
+    final fullDay = parseTypedCalendarEvent(
+      'Volunteering every Thursday all day',
+      date: anchor,
+      now: anchor,
+    );
+    expect(fullDay.title, 'Volunteering');
+    expect(fullDay.repeatWeekday, DateTime.thursday);
+    expect(fullDay.allDay, isTrue);
+    expect(fullDay.error, isNull);
+  });
+
+  test('typed Calendar withholds incomplete or unresolved postfix timing', () {
+    final anchor = DateTime.utc(2026, 12, 1, 13, 5);
+    for (final text in [
+      'Team meeting every Tuesday',
+      'Team meeting every Tuesday at 7',
+      'Team meeting every Tuesday around 7pm',
+      'Team meeting every Tuesday from 7 to 8',
+      'Team meeting every Tuesday and Friday at 7pm',
+      'Team meeting every other Tuesday from 7 p.m. to 8 p.m.',
+      'Team meeting every honour Tuesday from 7 p.m. to 8 p.m.',
+    ]) {
+      final event = parseTypedCalendarEvent(text, date: anchor, now: anchor);
+      expect(event.title, text, reason: text);
+      expect(event.start, isNull, reason: text);
+      expect(event.end, isNull, reason: text);
+      expect(event.error, isNotNull, reason: text);
+    }
+  });
+
+  test('title-first repeats preserve named zone gap and fold checks', () {
+    for (final (anchor, token, error) in [
+      (DateTime.utc(2026, 3, 6), '02:30', 'skipped'),
+      (DateTime.utc(2026, 10, 30), '01:30', 'twice'),
+    ]) {
+      final event = parseTypedCalendarEvent(
+        'Morning session every Sunday at $token @America/New_York',
+        date: anchor,
+        now: anchor,
+      );
+      expect(event.start, isNull);
+      expect(event.error, contains(error));
+    }
+  });
+
   test('one-shot task capture keeps explicit repeat text intact', () {
     for (final text in [
       'Call Grandma every Thursday',

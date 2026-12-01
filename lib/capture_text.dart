@@ -137,6 +137,14 @@ EventCaptureText parseTypedCalendarEvent(
       error: error,
     );
   }
+  if (modifiers.postfixSchedule case final schedule?
+      when !_hasExplicitPostfixTiming(schedule)) {
+    return EventCaptureText(
+      title: input.trim(),
+      date: _day(date),
+      error: 'Enter an exact start time or “all day” after the weekday.',
+    );
+  }
   return _parseEventCapture(
     modifiers.text,
     date: date,
@@ -144,6 +152,20 @@ EventCaptureText parseTypedCalendarEvent(
     repeatWeekday: modifiers.weekday,
     zone: modifiers.zone,
   );
+}
+
+bool _hasExplicitPostfixTiming(String schedule) {
+  if (_allDay.matchAsPrefix(schedule) != null) return true;
+  if (_range.matchAsPrefix(schedule) case final range?) {
+    return _qualifiedRange(range) && !_needsRangePeriod(range[2]!, range[3]!);
+  }
+  if (_singleTime.matchAsPrefix(schedule) case final time?) {
+    final token = time[2]!;
+    return _strongClock(token) ||
+        _namedClock(token) ||
+        _parseClock(token)?.inferPeriod == false;
+  }
+  return false;
 }
 
 EventCaptureText _parseEventCapture(

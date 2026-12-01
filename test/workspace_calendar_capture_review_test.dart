@@ -12,7 +12,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 const _key = 'easy.test.calendar-capture-review';
-const _repeat = 'Event in Work: every Tuesday 19:00 Boxing @America/New_York';
+const _repeat = 'Event in Work: Boxing every Tuesday 19:00 @America/New_York';
 const _single = 'Event: 2026-11-05 19:00–20:00 Check-in @UTC';
 const _task = 'Task: Send the brief';
 const _weeklyTask = 'Task in Personal: Call Grandma every Thursday';

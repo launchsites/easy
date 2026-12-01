@@ -37,13 +37,25 @@ String calendarWeekdayLabel(int weekday) => const [
 
 /// Strips only explicit timing modifiers. Ordinary `@Studio` locations and
 /// quoted text still go through Easy's regular event parser.
-({String text, int? weekday, CalendarEntryZone? zone, String? error})
+({
+  String text,
+  int? weekday,
+  CalendarEntryZone? zone,
+  String? postfixSchedule,
+  String? error,
+})
 readCalendarEntryTiming(String input) {
   var text = input.trim();
   CalendarEntryZone? zone;
   final tokens = _explicitZones(text).toList();
   if (tokens.length > 1) {
-    return (text: text, weekday: null, zone: null, error: _oneZone);
+    return (
+      text: text,
+      weekday: null,
+      zone: null,
+      postfixSchedule: null,
+      error: _oneZone,
+    );
   }
   if (tokens.singleOrNull case final token?) {
     final name = _zoneName(token);
@@ -53,30 +65,49 @@ readCalendarEntryTiming(String input) {
         ? calendarEntryZoneForId(canonical)
         : null;
     if (zone == null) {
-      return (text: text, weekday: null, zone: null, error: _invalidZone);
+      return (
+        text: text,
+        weekday: null,
+        zone: null,
+        postfixSchedule: null,
+        error: _invalidZone,
+      );
     }
     text = '${text.substring(0, token.start)}${text.substring(token.end)}'
         .trim();
   }
 
-  final repeat = _weeklyPrefix.firstMatch(text);
+  final repeat =
+      _weeklyPrefix.firstMatch(text) ??
+      _unquotedMatches(_weeklyPostfix, text).firstOrNull;
   if (repeat == null) {
     return (
       text: text,
       weekday: null,
       zone: zone,
+      postfixSchedule: null,
       error: calendarEntryUsesRepeat(text) ? _invalidRepeat : null,
     );
   }
+  final title = text.substring(0, repeat.start).trimRight();
   final following = text.substring(repeat.end);
   if (_additionalWeekday.hasMatch(following) ||
+      calendarEntryUsesRepeat(title) ||
       calendarEntryUsesRepeat(following)) {
-    return (text: text, weekday: null, zone: zone, error: _invalidRepeat);
+    return (
+      text: text,
+      weekday: null,
+      zone: zone,
+      postfixSchedule: null,
+      error: _invalidRepeat,
+    );
   }
+  final schedule = following.replaceFirst(_repeatPunctuation, '');
   return (
-    text: following.replaceFirst(_repeatPunctuation, ''),
+    text: title.isEmpty ? schedule : '$title $schedule'.trimRight(),
     weekday: _weekdayNumber(repeat[1]!),
     zone: zone,
+    postfixSchedule: title.isEmpty ? null : schedule,
     error: null,
   );
 }
@@ -85,7 +116,8 @@ readCalendarEntryTiming(String input) {
 /// one-time event.
 bool calendarEntryUsesRepeat(String text) =>
     _repeatPrefix.hasMatch(text.trimLeft()) ||
-    _containsUnquotedRepeat(_repeatAnywhere, text);
+    _containsUnquotedRepeat(_repeatAnywhere, text) ||
+    _containsUnquotedRepeat(_uncertainWeeklyModifier, text);
 
 bool calendarEntryUsesNamedZone(String text) => _explicitZones(text).isNotEmpty;
 
@@ -94,7 +126,21 @@ bool taskEntryUsesRepeat(String text) =>
     _containsUnquotedRepeat(_taskRepeatVariants, text);
 
 bool _containsUnquotedRepeat(RegExp pattern, String text) =>
-    pattern.allMatches(text).any((match) => !_quoted(text, match.start));
+    _unquotedMatches(pattern, text).isNotEmpty;
+
+Iterable<RegExpMatch> _unquotedMatches(RegExp pattern, String text) sync* {
+  final matches = pattern.allMatches(text).iterator;
+  if (!matches.moveNext()) return;
+  final quotes = _quotes.allMatches(text).iterator;
+  var hasQuote = quotes.moveNext();
+  do {
+    final match = matches.current;
+    while (hasQuote && quotes.current.end <= match.start) {
+      hasQuote = quotes.moveNext();
+    }
+    if (!hasQuote || match.start < quotes.current.start) yield match;
+  } while (matches.moveNext());
+}
 
 /// A single weekly task date can follow the title or lead it. A null weekday
 /// retains an explicit cadence that needs the Repeat editor.
@@ -124,11 +170,10 @@ bool _containsUnquotedRepeat(RegExp pattern, String text) =>
 int _weekdayNumber(String name) =>
     _weekdays.indexOf(name.toLowerCase().substring(0, 3)) + 1;
 
-Iterable<RegExpMatch> _explicitZones(String text) =>
-    _zoneToken.allMatches(text).where((match) {
-      final name = _zoneName(match);
-      return _zoneShape.hasMatch(name) && !_quoted(text, match.start);
-    });
+Iterable<RegExpMatch> _explicitZones(String text) => _unquotedMatches(
+  _zoneToken,
+  text,
+).where((match) => _zoneShape.hasMatch(_zoneName(match)));
 
 /// Device-clock matches for a civil minute, including both sides of a fold.
 /// The local DateTime constructor by itself can silently normalize the input.
@@ -178,14 +223,15 @@ DateTime _deviceWallAt(DateTime instant) {
 
 const _oneZone = 'Enter one time zone for this event.';
 const _invalidZone = 'Use a time zone such as @UTC or @Europe/London.';
-const _invalidRepeat =
-    'Start with “every” and one weekday, such as “every Tuesday”.';
+const _invalidRepeat = 'Use “every” and one weekday, such as “every Tuesday”.';
 const _weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const _weekday =
     r'mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?';
 final _repeatPrefix = RegExp(r'^every\b', caseSensitive: false);
-final _weeklyPrefix = RegExp(
-  '^every[ \\t]+($_weekday)\\.?(?=\\s|[,/:&]|\$)',
+const _singleWeeklyCadence = 'every[ \\t]+($_weekday)\\.?(?=\\s|[,/:&]|\$)';
+final _weeklyPrefix = RegExp('^$_singleWeeklyCadence', caseSensitive: false);
+final _weeklyPostfix = RegExp(
+  '(?<=\\s)(?:on[ \\t]+)?$_singleWeeklyCadence',
   caseSensitive: false,
 );
 final _weeklyTaskSuffix = RegExp(
@@ -197,6 +243,12 @@ final _repeatAnywhere = RegExp(
   '(?:$_weekday|weekdays?|weekends?|days?|weeks?|months?|years?|'
   'mornings?|afternoons?|evenings?)\\b',
   caseSensitive: false,
+);
+final _uncertainWeeklyModifier = RegExp(
+  '(?<!\\w)every[ \\t]+[\\p{L}\\d-]+[ \\t]+(?:$_weekday)'
+  '(?=[.,]?[ \\t]+(?:at\\b|from\\b|noon\\b|midnight\\b|all[ -]+day\\b|\\d))',
+  caseSensitive: false,
+  unicode: true,
 );
 final _taskRepeatVariants = RegExp(
   '(?<!\\w)(?:each|every[ \\t]+(?:single|alternate|first|fourth|fifth))[ \\t]+'
