@@ -664,7 +664,11 @@ class _SqliteDatabase {
       _database.autocommit ? _transaction(action, write: false) : action();
 
   T _transaction<T>(T Function() action, {bool write = true}) {
-    _database.execute(write ? 'BEGIN IMMEDIATE' : 'BEGIN');
+    if (write) {
+      beginSqliteWrite(_database);
+    } else {
+      _database.execute('BEGIN');
+    }
     try {
       final result = action();
       _database.execute('COMMIT');
