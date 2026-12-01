@@ -130,6 +130,7 @@ import 'tasks/task_workspace_feed.dart';
 import 'today_page.dart';
 import 'web_fallback_fonts.dart';
 import 'workout_plan.dart';
+import 'workout_plan_edit.dart';
 import 'workout_plans_page.dart';
 import 'workspace_data.dart';
 import 'workspace_day_boundary.dart';
@@ -166,6 +167,7 @@ part 'workspace_automation.dart';
 part 'workspace_apple_access.dart';
 part 'workspace_task_completion.dart';
 part 'workspace_task_edit.dart';
+part 'workspace_workout_plan_edit.dart';
 part 'workspace_review_availability.dart';
 part 'workspace_automatic_estimates.dart';
 part 'workspace_today_fit.dart';
@@ -2627,25 +2629,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       MaterialPageRoute(
         builder: (_) => MobileModeFrame(
           mode: 'gym',
-          child: WorkoutPlansPage(plans: plans, onChanged: _saveWorkoutPlans),
+          child: WorkoutPlansPage(plans: plans, onSave: _saveWorkoutPlan),
         ),
       ),
     );
-  }
-
-  void _saveWorkoutPlans(List<WorkoutPlan> plans) {
-    if (!mounted) return;
-    setState(() => _workoutPlans = List.unmodifiable(plans));
-    _persistWorkoutPlans();
-  }
-
-  void _persistWorkoutPlans() {
-    final plans = _workoutPlans!;
-    final snapshot = plans.map((plan) => plan.encode()).toList();
-    _queueSave(() async {
-      await _saveMutation(WorkspaceMutation.workoutPlans(snapshot));
-      _savedWorkoutPlans = plans;
-    }, _persistWorkoutPlans);
   }
 
   void _update(WorkspaceData data) {
@@ -4909,7 +4896,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
             WorkoutPlansPage(
               key: _workoutPanelKey,
               plans: plans,
-              onChanged: _saveWorkoutPlans,
+              onSave: _saveWorkoutPlan,
               onClose: _closeWorkoutPlans,
             )
           else if (mobile)

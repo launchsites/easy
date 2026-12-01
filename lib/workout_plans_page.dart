@@ -5,18 +5,19 @@ import 'gym_rest_timer.dart';
 import 'ui_theme.dart';
 import 'workout_metrics_ui.dart';
 import 'workout_plan.dart';
+import 'workout_plan_edit.dart';
 
 class WorkoutPlansPage extends StatefulWidget {
   const WorkoutPlansPage({
     required this.plans,
-    required this.onChanged,
+    required this.onSave,
     this.initialPlan,
     this.onClose,
     super.key,
   });
 
   final List<WorkoutPlan> plans;
-  final ValueChanged<List<WorkoutPlan>> onChanged;
+  final SaveWorkoutPlan onSave;
   final WorkoutPlan? initialPlan;
 
   /// Embeds the plan and exercise editors in the desktop workspace.
@@ -26,7 +27,6 @@ class WorkoutPlansPage extends StatefulWidget {
   WorkoutPlansPageState createState() => WorkoutPlansPageState();
 }
 
-typedef _PlanEdit = ({WorkoutPlan plan, bool removed});
 typedef _ExerciseEdit = ({WorkoutExercise exercise, bool removed});
 typedef _PlanWorkspace = ({
   List<WorkoutPlan> plans,
@@ -59,6 +59,7 @@ class WorkoutPlansPageState extends State<WorkoutPlansPage> {
   /// Checks both active drafts before the workspace changes destinations.
   Future<bool> confirmLeaving() async {
     final editor = _draft?.key.currentState;
+    if (editor?._saving == true) return false;
     if (editor == null || !editor._hasUnsavedChanges) return true;
     return _confirm(context, 'Discard changes?', 'Discard');
   }
@@ -88,20 +89,12 @@ class WorkoutPlansPageState extends State<WorkoutPlansPage> {
     super.dispose();
   }
 
-  void _apply(_PlanEdit edit) {
-    final plans = _plans.toList();
-    final index = plans.indexWhere((plan) => plan.id == edit.plan.id);
-    if (edit.removed) {
-      if (index == -1) return;
-      plans.removeAt(index);
-    } else if (index == -1) {
-      plans.add(edit.plan);
-    } else {
-      plans[index] = edit.plan;
+  Future<WorkoutPlanSaveResult> _savePlan(WorkoutPlanEdit edit) async {
+    final outcome = await widget.onSave(edit);
+    if (outcome.plans case final plans? when mounted) {
+      setState(() => _plans = plans);
     }
-    final snapshot = List<WorkoutPlan>.unmodifiable(plans);
-    setState(() => _plans = snapshot);
-    widget.onChanged(snapshot);
+    return outcome;
   }
 
   Future<void> _edit([WorkoutPlan? plan]) async {
@@ -109,18 +102,18 @@ class WorkoutPlansPageState extends State<WorkoutPlansPage> {
       _openDraft(plan);
       return;
     }
-    final edit = await Navigator.of(context).push<_PlanEdit>(
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => MobileModeFrame(
           mode: 'gym',
           child: _WorkoutPlanEditor(
             plan: plan,
-            onComplete: (edit) => Navigator.pop(context, edit),
+            onSave: _savePlan,
+            onComplete: () => Navigator.pop(context),
           ),
         ),
       ),
     );
-    if (mounted && edit != null) _apply(edit);
   }
 
   @override
@@ -128,10 +121,8 @@ class WorkoutPlansPageState extends State<WorkoutPlansPage> {
     if (widget.initialPlan case final plan?) {
       return _WorkoutPlanEditor(
         plan: plan,
-        onComplete: (edit) {
-          _apply(edit);
-          Navigator.pop(context);
-        },
+        onSave: _savePlan,
+        onComplete: () => Navigator.pop(context),
       );
     }
 
@@ -139,11 +130,9 @@ class WorkoutPlansPageState extends State<WorkoutPlansPage> {
       return _WorkoutPlanEditor(
         key: key,
         plan: plan,
+        onSave: _savePlan,
         workspace: (plans: _plans, onBack: _showList, onSelect: _openDraft),
-        onComplete: (edit) {
-          _apply(edit);
-          _showList();
-        },
+        onComplete: _showList,
       );
     }
 
@@ -238,13 +227,15 @@ String _scheduleLabel(BuildContext context, WorkoutSchedule schedule) {
 class _WorkoutPlanEditor extends StatefulWidget {
   const _WorkoutPlanEditor({
     required this.plan,
+    required this.onSave,
     required this.onComplete,
     this.workspace,
     super.key,
   });
 
   final WorkoutPlan? plan;
-  final ValueChanged<_PlanEdit> onComplete;
+  final SaveWorkoutPlan onSave;
+  final VoidCallback onComplete;
   final _PlanWorkspace? workspace;
 
   @override
@@ -253,6 +244,8 @@ class _WorkoutPlanEditor extends StatefulWidget {
 
 class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
   final _form = GlobalKey<FormState>();
+  final _saveStatus = GlobalKey();
+  final _saveFocus = FocusNode(debugLabel: 'Save workout');
   final _exerciseTrigger = FocusNode(debugLabel: 'Workout exercise trigger');
   late final _id = widget.plan?.id ?? newWorkoutId();
   late String _name = widget.plan?.name ?? '';
@@ -269,11 +262,15 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
   String? _exerciseTriggerId;
   bool _dirty = false;
   bool _noWeekdays = false;
+  bool _saving = false;
+  WorkoutPlanEdit? _lastSave;
+  WorkoutPlanSaveResult? _saveOutcome;
 
   bool get _hasUnsavedChanges =>
       _dirty || (_exerciseDraft?.key.currentState?._dirty ?? false);
 
   void requestBack() {
+    if (_saving) return;
     if (_exerciseDraft case (key: final key, exercise: _)) {
       key.currentState?.requestBack();
     } else {
@@ -283,12 +280,21 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
 
   @override
   void dispose() {
+    _saveFocus.dispose();
     _exerciseTrigger.dispose();
     super.dispose();
   }
 
   void _markDirty() {
-    if (!_dirty) setState(() => _dirty = true);
+    if (!_dirty || _lastSave?.removed == true) setState(_updateDraft);
+  }
+
+  void _updateDraft() {
+    _dirty = true;
+    if (_lastSave?.removed == true) {
+      _lastSave = null;
+      _saveOutcome = null;
+    }
   }
 
   Future<void> _pickDate() async {
@@ -306,7 +312,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
     }
     setState(() {
       _start = picked;
-      _dirty = true;
+      _updateDraft();
     });
   }
 
@@ -347,7 +353,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
     final embedded = _exerciseDraft != null;
     setState(() {
       _exerciseDraft = null;
-      _dirty = true;
+      _updateDraft();
       if (edit.removed) {
         if (index >= 0) _exercises.removeAt(index);
       } else if (index < 0) {
@@ -360,18 +366,19 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
   }
 
   Future<void> _leavePlan(VoidCallback leave) async {
+    if (_saving) return;
     if (!_dirty || await _confirm(context, 'Discard changes?', 'Discard')) {
       if (mounted) leave();
     }
   }
 
-  void _save() {
+  WorkoutPlan? _validatedPlan() {
     final noWeekdays =
         _kind == WorkoutScheduleKind.weekdays && _selectedDays.isEmpty;
     setState(() => _noWeekdays = noWeekdays);
-    if (!_validateForm(_form) || noWeekdays) return;
+    if (!_validateForm(_form) || noWeekdays) return null;
 
-    final plan = WorkoutPlan(
+    return WorkoutPlan(
       id: _id,
       name: _name.trim(),
       schedule: WorkoutSchedule(
@@ -386,13 +393,96 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
       ),
       exercises: List.unmodifiable(_exercises),
     );
-    widget.onComplete((plan: plan, removed: false));
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final previous = _lastSave;
+    if (previous?.removed == true) {
+      await _submit(previous!);
+      return;
+    }
+    final plan = _validatedPlan();
+    if (plan == null) return;
+    await _submit((
+      original: previous == null ? widget.plan : previous.original,
+      plan: previous == null ? plan : plan.copyWith(id: previous.plan.id),
+      removed: false,
+    ));
+  }
+
+  Future<void> _submit(WorkoutPlanEdit edit) async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _lastSave = edit;
+      _saveOutcome = null;
+    });
+    WorkoutPlanSaveResult outcome;
+    try {
+      outcome = await widget.onSave(edit);
+    } on Object {
+      outcome = const WorkoutPlanSaveResult.failed(
+        'The workout could not be saved. Your edits are still here.',
+      );
+    }
+    if (!mounted) return;
+    if (outcome.message == null) {
+      widget.onComplete();
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _saveOutcome = outcome;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_saveStatus.currentContext case final status?) {
+        Scrollable.ensureVisible(status);
+      }
+      if (_saveFocus.context?.mounted == true) _saveFocus.requestFocus();
+    });
   }
 
   Future<void> _delete() async {
+    if (_saving) return;
     final confirmed = await _confirm(context, 'Delete workout plan?', 'Delete');
     if (!mounted || !confirmed) return;
-    widget.onComplete((plan: widget.plan!, removed: true));
+    final original = widget.plan!;
+    await _submit((original: original, plan: original, removed: true));
+  }
+
+  Future<void> _reviewConflict() async {
+    final conflict = _saveOutcome!.conflict!;
+    final edit = _lastSave!;
+    final draft = edit.removed ? edit.plan : _validatedPlan();
+    if (draft == null) return;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => _WorkoutConflictDialog(
+        saved: conflict.savedPlan,
+        draft: draft,
+        removing: edit.removed,
+      ),
+    );
+    if (!mounted) return;
+    if (accepted != true) {
+      if (edit.removed) {
+        setState(() {
+          _lastSave = null;
+          _saveOutcome = null;
+        });
+      }
+      return;
+    }
+    if (edit.removed) {
+      widget.onComplete();
+    } else {
+      await _submit((
+        original: null,
+        plan: draft.copyWith(id: newWorkoutId()),
+        removed: false,
+      ));
+    }
   }
 
   @override
@@ -418,8 +508,10 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
     final showAddFocus =
         hasExerciseTrigger &&
         !_exercises.any((exercise) => exercise.id == _exerciseTriggerId);
-    return PopScope<_PlanEdit>(
-      canPop: workspace == null && !_dirty,
+    final review = _saveOutcome?.conflict != null;
+    final message = _saveOutcome?.message;
+    return PopScope<void>(
+      canPop: workspace == null && !_dirty && !_saving,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) requestBack();
       },
@@ -427,6 +519,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
         title: plan == null ? 'New workout' : 'Edit workout',
         back: workspace == null ? null : ('Back to workout plans', requestBack),
         autofocusBack: !hasExerciseTrigger,
+        saving: _saving,
         sidebar: workspace == null || workspace.plans.isEmpty
             ? null
             : _PlanContextPanel(
@@ -443,11 +536,39 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
                 },
               ),
         action: FilledButton(
-          onPressed: _save,
-          child: const Text('Save workout'),
+          focusNode: _saveFocus,
+          onPressed: _saving
+              ? null
+              : review
+              ? _reviewConflict
+              : _save,
+          child: Text(
+            _saving
+                ? 'Saving workout…'
+                : review
+                ? 'Review saved workout'
+                : message == null
+                ? 'Save workout'
+                : _lastSave?.removed == true
+                ? 'Retry deletion'
+                : 'Retry save',
+          ),
         ),
         form: _form,
         children: [
+          if (message != null)
+            Padding(
+              key: _saveStatus,
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  message,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            ),
           TextFormField(
             initialValue: _name,
             decoration: _field('Workout name'),
@@ -476,7 +597,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
                         _selectedDays.add(_start.weekday);
                       }
                       _noWeekdays = false;
-                      _dirty = true;
+                      _updateDraft();
                     });
                   },
                 ),
@@ -505,7 +626,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
                             _selectedDays.remove(day);
                           }
                           _noWeekdays = false;
-                          _dirty = true;
+                          _updateDraft();
                         }),
                       ),
                       if (_noWeekdays)
@@ -1442,6 +1563,87 @@ class _PlanContextRow extends StatelessWidget {
   }
 }
 
+class _WorkoutConflictDialog extends StatelessWidget {
+  const _WorkoutConflictDialog({
+    required this.saved,
+    required this.draft,
+    required this.removing,
+  });
+
+  final WorkoutPlan? saved;
+  final WorkoutPlan draft;
+  final bool removing;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Review saved workout'),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        if (saved case final workout?)
+          _WorkoutConflictSummary(title: 'Saved workout', plan: workout)
+        else
+          const Text('The saved workout was removed in another window.'),
+        _WorkoutConflictSummary(
+          title: removing ? 'Workout you tried to delete' : 'Your draft',
+          plan: draft,
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Keep editing'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, true),
+        child: Text(removing ? 'Keep saved workout' : 'Save as new workout'),
+      ),
+    ],
+  );
+}
+
+class _WorkoutConflictSummary extends StatelessWidget {
+  const _WorkoutConflictSummary({required this.title, required this.plan});
+
+  final String title;
+  final WorkoutPlan plan;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 4,
+    children: [
+      Semantics(
+        container: true,
+        header: true,
+        child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+      ),
+      Text(plan.name),
+      Text(_scheduleLabel(context, plan.schedule)),
+      for (final exercise in plan.exercises) ...[
+        Text('${exercise.name} · ${_exerciseLabel(exercise)}'),
+        for (final metric in exercise.metrics)
+          Text('${metric.label} · ${workoutMetricValueText(metric)}'),
+        for (final (index, set) in exercise.sets.indexed)
+          Text(
+            [
+              'Set ${index + 1}',
+              '${_decimalText(set.weightKg)} kg × ${set.reps}',
+              for (final metric in set.metrics)
+                '${metric.label} ${workoutMetricValueText(metric)}',
+            ].join(' · '),
+          ),
+        if (exercise.restAfterSeconds > 0)
+          Text('Rest · ${exercise.restAfterSeconds} sec'),
+      ],
+    ],
+  );
+}
+
 class _PlanPage extends StatefulWidget {
   const _PlanPage({
     required this.title,
@@ -1451,6 +1653,7 @@ class _PlanPage extends StatefulWidget {
     this.back,
     this.sidebar,
     this.autofocusBack = true,
+    this.saving = false,
   });
 
   final String title;
@@ -1460,6 +1663,7 @@ class _PlanPage extends StatefulWidget {
   final (String, VoidCallback)? back;
   final Widget? sidebar;
   final bool autofocusBack;
+  final bool saving;
 
   @override
   State<_PlanPage> createState() => _PlanPageState();
@@ -1503,7 +1707,15 @@ class _PlanPageState extends State<_PlanPage> {
         constraints: const BoxConstraints(maxWidth: 640),
         child: Column(
           children: [
-            Expanded(child: scrolling),
+            Expanded(
+              child: ExcludeFocus(
+                excluding: widget.saving,
+                child: AbsorbPointer(
+                  absorbing: widget.saving,
+                  child: scrolling,
+                ),
+              ),
+            ),
             const Divider(),
             Padding(
               padding: EdgeInsets.fromLTRB(inset, 8, inset, 12),

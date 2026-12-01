@@ -2,6 +2,7 @@ import 'package:easy/main.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/ui_theme.dart';
 import 'package:easy/workout_plan.dart';
+import 'package:easy/workout_plan_edit.dart';
 import 'package:easy/workout_plans_page.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -191,7 +192,7 @@ void main() {
                   builder: (_) => WorkoutPlansPage(
                     plans: [plan],
                     initialPlan: plan,
-                    onChanged: (plans) => saved = plans,
+                    onSave: _saveFixture([plan], (plans) => saved = plans),
                   ),
                 ),
               ),
@@ -437,6 +438,31 @@ Future<void> _showDesktopPlans(
     kind: WorkoutScheduleKind.once,
     startDate: DateTime(2026, 12, 1),
   );
+  final fixture = [
+    WorkoutPlan(
+      id: 'upper',
+      name: 'Upper body',
+      schedule: schedule,
+      exercises: [
+        WorkoutExercise(
+          id: 'bench',
+          name: 'Bench press',
+          kind: WorkoutExerciseKind.strength,
+        ),
+        WorkoutExercise(
+          id: 'run',
+          name: 'Treadmill',
+          kind: WorkoutExerciseKind.cardio,
+        ),
+      ],
+    ),
+    WorkoutPlan(
+      id: 'recovery',
+      name: 'Recovery',
+      schedule: schedule,
+      exercises: const [],
+    ),
+  ];
   await tester.pumpWidget(
     MaterialApp(
       theme: easyTheme(),
@@ -451,32 +477,8 @@ Future<void> _showDesktopPlans(
                 Expanded(
                   child: WorkoutPlansPage(
                     key: page,
-                    plans: [
-                      WorkoutPlan(
-                        id: 'upper',
-                        name: 'Upper body',
-                        schedule: schedule,
-                        exercises: [
-                          WorkoutExercise(
-                            id: 'bench',
-                            name: 'Bench press',
-                            kind: WorkoutExerciseKind.strength,
-                          ),
-                          WorkoutExercise(
-                            id: 'run',
-                            name: 'Treadmill',
-                            kind: WorkoutExerciseKind.cardio,
-                          ),
-                        ],
-                      ),
-                      WorkoutPlan(
-                        id: 'recovery',
-                        name: 'Recovery',
-                        schedule: schedule,
-                        exercises: const [],
-                      ),
-                    ],
-                    onChanged: onChanged,
+                    plans: fixture,
+                    onSave: _saveFixture(fixture, onChanged),
                     onClose: onClose,
                   ),
                 ),
@@ -500,9 +502,33 @@ Future<void> _showPlans(
   await tester.pumpWidget(
     MaterialApp(
       theme: easyTheme(),
-      home: WorkoutPlansPage(plans: const [], onChanged: onChanged),
+      home: WorkoutPlansPage(
+        plans: const [],
+        onSave: _saveFixture([], onChanged),
+      ),
     ),
   );
+}
+
+SaveWorkoutPlan _saveFixture(
+  List<WorkoutPlan> fixture,
+  ValueChanged<List<WorkoutPlan>> onChanged,
+) {
+  var saved = fixture;
+  return (edit) async {
+    final plans = saved.toList();
+    final index = plans.indexWhere((item) => item.id == edit.plan.id);
+    if (edit.removed) {
+      plans.removeAt(index);
+    } else if (index < 0) {
+      plans.add(edit.plan);
+    } else {
+      plans[index] = edit.plan;
+    }
+    saved = List.unmodifiable(plans);
+    onChanged(saved);
+    return WorkoutPlanSaveResult.saved(saved);
+  };
 }
 
 Future<void> _tap(WidgetTester tester, String label) async {
