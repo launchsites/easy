@@ -2708,8 +2708,12 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         if (sessions == null && plans == null) {
           mutation = WorkspaceMutation.workspace(workspace);
         } else {
-          final state = await _store!.read();
-          if (state.revision != _persistedRevision) {
+          // Only partial document replacements need a separate read. A full
+          // replacement is revision-checked by the write transaction itself.
+          final state = sessions == null || plans == null
+              ? await _store!.read()
+              : null;
+          if (state != null && state.revision != _persistedRevision) {
             throw WorkspaceRevisionConflict(
               expected: _persistedRevision!,
               actual: state.revision,
@@ -2719,10 +2723,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
             WorkspaceSnapshot(
               workspaceJson: workspace,
               gymSessionJson: sessions == null
-                  ? state.snapshot.gymSessionJson
+                  ? state!.snapshot.gymSessionJson
                   : [for (final session in sessions) session.encode()],
               workoutPlanJson: plans == null
-                  ? state.snapshot.workoutPlanJson
+                  ? state!.snapshot.workoutPlanJson
                   : [for (final plan in plans) plan.encode()],
             ),
           );

@@ -42,6 +42,13 @@ void main() {
           preferences: preferences,
           readLegacy: seed,
         );
+        late _ObservedSetupStore observed;
+        Future<WorkspaceStore> openObserved({
+          required SharedPreferencesAsync preferences,
+          required Future<WorkspaceSnapshot> Function() readLegacy,
+        }) async => observed = _ObservedSetupStore(
+          await open(preferences: preferences, readLegacy: readLegacy),
+        );
 
         Future<void> tap(String label) async {
           final item = find.text(label);
@@ -51,11 +58,13 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        await tester.pumpWidget(EasyApp(openStore: open));
+        await tester.pumpWidget(EasyApp(openStore: openObserved));
         await tester.pumpAndSettle();
         expect(find.byType(WorkspaceSetupPage), findsOneWidget);
         if (samples) await tap('Full');
+        final readsBeforeChoice = observed.reads;
         await tap(samples ? 'Explore with samples' : 'Skip');
+        expect(observed.readsBeforeSetupWrite, readsBeforeChoice);
         expect(find.byType(WorkspaceSetupPage), findsNothing);
         expect(find.byType(MobileHome), findsOneWidget);
 
@@ -84,4 +93,38 @@ void main() {
       },
     );
   }
+}
+
+final class _ObservedSetupStore implements WorkspaceStore {
+  _ObservedSetupStore(this.delegate);
+
+  final WorkspaceStore delegate;
+  int reads = 0;
+  int? readsBeforeSetupWrite;
+
+  @override
+  Future<WorkspaceRevision> read() {
+    reads++;
+    return delegate.read();
+  }
+
+  @override
+  Future<WorkspaceRevision> save(
+    WorkspaceMutation mutation, {
+    int? expectedRevision,
+    String? operationId,
+  }) {
+    if (operationId == 'initial-workspace-v1') readsBeforeSetupWrite = reads;
+    return delegate.save(
+      mutation,
+      expectedRevision: expectedRevision,
+      operationId: operationId,
+    );
+  }
+
+  @override
+  Future<void> close() => delegate.close();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

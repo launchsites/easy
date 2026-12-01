@@ -41,6 +41,7 @@ extension _WorkspaceOnboarding on _WorkspaceState {
     await _commitReviewedData(
       original,
       started,
+      sessions: workouts == null ? null : const [],
       plans: workouts,
       operationId: 'initial-workspace-v1',
     );
