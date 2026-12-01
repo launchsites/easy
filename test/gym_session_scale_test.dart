@@ -87,7 +87,13 @@ void main() {
 
       readNames.clear();
       await tester.tap(
-        find.byTooltip('Mark Station 0 set 1 done').hitTestable(),
+        find
+            .byWidgetPredicate(
+              (widget) =>
+                  widget is Tooltip &&
+                  widget.message == 'Mark Station 0 set 1 done',
+            )
+            .hitTestable(),
       );
       await tester.pumpAndSettle();
       expect(

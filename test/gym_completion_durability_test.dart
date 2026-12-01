@@ -90,7 +90,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Resume').hitTestable());
     await tester.pumpAndSettle();
-    final rowDone = find.byTooltip('Mark Row done');
+    final rowDone = find.byWidgetPredicate(
+      (widget) => widget is Tooltip && widget.message == 'Mark Row done',
+    );
     await tester.ensureVisible(rowDone);
     await tester.pump();
     await tester.tap(rowDone.hitTestable());

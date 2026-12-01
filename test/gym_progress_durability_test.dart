@@ -69,7 +69,7 @@ void main() {
       );
 
       await _markRowDone(tester);
-      expect(find.byTooltip('Clear done for Row'), findsOneWidget);
+      expect(_rowControl('Clear done for Row'), findsOneWidget);
       final afterProgress = await store.read();
       expect(afterProgress.revision, peer.revision);
       expect(afterProgress.snapshot.gymSessionJson, [competitor.encode()]);
@@ -77,7 +77,7 @@ void main() {
       await _finish(tester);
       expect(find.textContaining('could not be saved'), findsOneWidget);
       expect(find.text('Session complete'), findsNothing);
-      expect(find.byTooltip('Clear done for Row'), findsOneWidget);
+      expect(_rowControl('Clear done for Row'), findsOneWidget);
       final afterFinish = await store.read();
       expect(afterFinish.revision, peer.revision);
       expect(afterFinish.snapshot.gymSessionJson, [competitor.encode()]);
@@ -88,8 +88,12 @@ void main() {
 GymSession _session(WorkspaceRevision revision) =>
     GymSession.decode(revision.snapshot.gymSessionJson.single);
 
+Finder _rowControl(String label) => find.byWidgetPredicate(
+  (widget) => widget is Tooltip && widget.message == label,
+);
+
 Future<void> _markRowDone(WidgetTester tester) async {
-  final completed = find.byTooltip('Mark Row done');
+  final completed = _rowControl('Mark Row done');
   await tester.ensureVisible(completed);
   await tester.tap(completed.hitTestable());
   await tester.pumpAndSettle();
