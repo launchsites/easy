@@ -1,9 +1,15 @@
+import 'dart:convert';
+
+import 'package:easy/calendar_page.dart';
 import 'package:easy/calendar_sources/event_kit_calendar_adapter.dart';
 import 'package:easy/main.dart';
+import 'package:easy/notes/note_model.dart';
 import 'package:easy/storage/workspace_store.dart';
+import 'package:easy/workspace_data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -102,4 +108,181 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Copy to Apple Calendar'), findsNothing);
   });
+
+  for (final (peer, viewport) in [
+    for (final value in _PeerCalendarLink.values)
+      (value, const Size(1440, 900)),
+    (_PeerCalendarLink.unrelated, const Size(390, 844)),
+  ]) {
+    testWidgets('Apple link retry checks ${peer.name} head at $viewport', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = viewport;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final previous = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+
+      const title = 'Calendar handoff';
+      const eventId = 'handoff';
+      const copiesKey = 'appleCalendarCopies';
+      final now = DateTime.now();
+      final workspace = WorkspaceData(
+        events: [
+          CalendarEvent(
+            id: eventId,
+            title: title,
+            category: 'work',
+            start: now.subtract(const Duration(minutes: 1)),
+            end: now.add(const Duration(hours: 1)),
+          ),
+        ],
+        tasks: [],
+        notes: [],
+      );
+      final preferences = SharedPreferencesAsync();
+      await preferences.setString('easy.workspace.v1', workspace.encode());
+
+      const bridge = MethodChannel('easy/event_kit_calendar');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const source = {
+        'accountId': 'fake-account',
+        'calendarId': 'fake-calendar',
+        'name': 'Test calendar',
+        'accountName': 'No real account',
+        'canWrite': true,
+      };
+      const receipt = {
+        'accountId': 'fake-account',
+        'calendarId': 'fake-calendar',
+        'eventId': 'one-created-copy',
+      };
+      final peerLink = switch (peer) {
+        _PeerCalendarLink.unrelated => null,
+        _PeerCalendarLink.sameReceipt => receipt,
+        _PeerCalendarLink.conflicting => {
+          ...receipt,
+          'eventId': 'different-apple-copy',
+        },
+      };
+      var creates = 0;
+      messenger.setMockMethodCallHandler(bridge, (call) async {
+        switch (call.method) {
+          case 'accessStatus':
+            return 'full';
+          case 'calendars':
+            return [source];
+          case 'prepareCreate':
+            final draft = (call.arguments as Map)['draft'] as Map;
+            expect(draft['title'], title);
+            return {
+              ...source,
+              'reviewToken': 'synthetic-reviewed-token',
+              'startMilliseconds': draft['startMilliseconds'],
+              'endMilliseconds': draft['endMilliseconds'],
+              'timeZoneId': 'Europe/London',
+            };
+          case 'createReviewedEvent':
+            expect(call.arguments, {
+              'reviewToken': 'synthetic-reviewed-token',
+              'confirmed': true,
+            });
+            creates++;
+            return {...source, ...receipt};
+          default:
+            fail('Unexpected mock method ${call.method}');
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(bridge, null));
+      await tester.pumpWidget(
+        const EasyApp(
+          openStore: openPreferenceWorkspaceStore,
+          calendarAdapter: EventKitCalendarAdapter(
+            platform: TargetPlatform.iOS,
+          ),
+        ),
+      );
+      final mobile = viewport.width < 720;
+      Future<void> openEvent() async {
+        await tester.ensureVisible(find.text(title).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(title).hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpAndSettle();
+      await openEvent();
+      await tester.ensureVisible(find.text('Copy to Apple Calendar'));
+      await tester.tap(find.text('Copy to Apple Calendar').hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Test calendar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Copy to Apple Calendar?'), findsOneWidget);
+      expect(creates, 0);
+
+      final other = await openPreferenceWorkspaceStore(
+        preferences: preferences,
+        readLegacy: () async => throw StateError('Expected the saved fixture'),
+      );
+      final initial = await other.read();
+      final note = NoteItem(
+        id: 'peer-note',
+        title: 'Saved outside this window',
+        body: 'Unrelated to the calendar',
+        updated: now,
+      );
+      final remote = workspace
+          .copyWith(notes: [note])
+          .withSection(
+            copiesKey,
+            peerLink == null ? null : {eventId: peerLink},
+          );
+      final peerHead = await other.save(
+        WorkspaceMutation.workspace(remote.encode()),
+        expectedRevision: initial.revision,
+      );
+
+      await tester.tap(find.text('Add to calendar'));
+      await tester.pumpAndSettle();
+      expect(creates, 1);
+      if (mobile) await openEvent();
+      expect(find.text('Save calendar link'), findsOneWidget);
+      expect((await other.read()).revision, peerHead.revision);
+
+      final attempts = peer == _PeerCalendarLink.conflicting ? 2 : 1;
+      for (var attempt = 0; attempt < attempts; attempt++) {
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Save calendar link'));
+        await tester.tap(find.text('Save calendar link').hitTestable());
+        await tester.pumpAndSettle();
+        final saved = await other.read();
+        final current = jsonDecode(saved.snapshot.workspaceJson) as Map;
+        expect(current['notes'], [note.toJson()]);
+        expect(creates, 1);
+        if (mobile) await openEvent();
+        expect(find.text('Copy to Apple Calendar'), findsNothing);
+        expect(find.text('Edit').hitTestable(), findsOneWidget);
+        if (peer == _PeerCalendarLink.conflicting) {
+          expect(saved.revision, peerHead.revision);
+          expect(saved.snapshot.workspaceJson, peerHead.snapshot.workspaceJson);
+          expect(find.text('Save calendar link'), findsOneWidget);
+        } else {
+          final added = peer == _PeerCalendarLink.unrelated ? 1 : 0;
+          expect(saved.revision, peerHead.revision + added);
+          expect(current[copiesKey], {eventId: receipt});
+          expect(find.text('Save calendar link'), findsNothing);
+          expect(find.text('Calendar link saved.'), findsOneWidget);
+        }
+      }
+      await other.close();
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
+
+enum _PeerCalendarLink { unrelated, sameReceipt, conflicting }
