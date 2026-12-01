@@ -834,9 +834,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
             ],
           ),
         );
-        if (!mounted ||
-            scope == null ||
-            !_eventSeries.contains(occurrence.series)) {
+        if (!mounted || scope == null) return;
+        if (!_isCurrentEventSeries(occurrence.series)) {
+          _inform('This repeating event changed. Open it again to review.');
           return;
         }
         series = occurrence.series.edit(
@@ -888,7 +888,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       context,
       skipping: true,
     );
-    if (!mounted || scope == null || !_eventSeries.contains(row.series)) return;
+    if (!mounted || scope == null) return;
+    if (!_isCurrentEventSeries(row.series)) {
+      _inform('This repeating event changed. Open it again to review.');
+      return;
+    }
     try {
       final changed = row.series.skip(row.occurrence, scope: scope);
       await _saveEventSeries(_upsert(_eventSeries, changed, (item) => item.id));

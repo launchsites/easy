@@ -405,6 +405,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(editor, findsOneWidget);
   });
+
+  for (final action in ['Repeat rule', 'Skip']) {
+    testWidgets('native recurring $action commits the projected occurrence', (
+      tester,
+    ) async {
+      final anchor = _savedFixture();
+      final repeat = InternalRecurringEvent(
+        id: anchor.id,
+        event: adaptSeriesDraft(anchor),
+        rule: InternalRecurrenceRule(
+          frequency: InternalRecurrenceFrequency.weekly,
+        ),
+      );
+      final (store, day) = await _openCalendar(
+        tester,
+        events: [anchor],
+        recurringEvents: [repeat],
+      );
+      final before = await store.read();
+      await _openRepeatingEventDetails(tester, repeat, day);
+      await tester.tap(find.text(action).hitTestable());
+      await tester.pumpAndSettle();
+      if (action == 'Repeat rule') {
+        final form = find.byType(AlertDialog);
+        expect(find.text('Repeat event'), findsOneWidget);
+        await tester.enterText(
+          find.descendant(of: form, matching: find.byType(TextFormField)).first,
+          '2',
+        );
+        await tester.tap(find.text('Save repeat rule').hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.text('Change repeat rule'), findsOneWidget);
+        await tester.tap(find.text('Entire series').hitTestable());
+      } else {
+        expect(find.text('Skip recurring event'), findsOneWidget);
+        await tester.tap(find.text('This occurrence').hitTestable());
+      }
+      await tester.pumpAndSettle();
+      final after = await store.read();
+      expect(after.revision, before.revision + 1);
+      final data = WorkspaceData.decode(after.snapshot.workspaceJson);
+      final changed = readInternalSeries(data.sections['recurringEvents'])
+          .single;
+      expect(
+        workspaceEventJson(data.events.single),
+        workspaceEventJson(anchor),
+      );
+      expect(changed.event.toJson(), repeat.event.toJson());
+      if (action == 'Repeat rule') {
+        expect(changed.rule.interval, 2);
+      } else {
+        expect(
+          changed.occurrences(
+            windowStart: day,
+            windowEnd: DateUtils.addDaysToDate(day, 1),
+          ),
+          isEmpty,
+        );
+        final nextWeek = DateUtils.addDaysToDate(day, 7);
+        expect(
+          changed.occurrences(
+            windowStart: nextWeek,
+            windowEnd: DateUtils.addDaysToDate(nextWeek, 1),
+          ),
+          hasLength(1),
+        );
+      }
+    });
+  }
 }
 
 DateTime _otherDayInWeek(DateTime day) => DateUtils.addDaysToDate(
@@ -446,6 +515,20 @@ Future<CalendarEvent> _openRepeatingEventEditor(
   DateTime day,
   String scope,
 ) async {
+  final occurrence = await _openRepeatingEventDetails(tester, repeat, day);
+  await tester.tap(find.text('Edit').hitTestable());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(scope).hitTestable());
+  await tester.pumpAndSettle();
+  expect(find.byType(RecordEditor), findsOneWidget);
+  return occurrence;
+}
+
+Future<CalendarEvent> _openRepeatingEventDetails(
+  WidgetTester tester,
+  InternalRecurringEvent repeat,
+  DateTime day,
+) async {
   CalendarEvent? occurrence;
   await tester.runAsync(() async {
     for (var attempt = 0; attempt < 50 && occurrence == null; attempt++) {
@@ -466,11 +549,6 @@ Future<CalendarEvent> _openRepeatingEventEditor(
   await tester.ensureVisible(card);
   await tester.tap(card);
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Edit').hitTestable());
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(scope).hitTestable());
-  await tester.pumpAndSettle();
-  expect(find.byType(RecordEditor), findsOneWidget);
   return occurrence!;
 }
 
