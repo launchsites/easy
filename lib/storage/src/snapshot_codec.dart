@@ -48,6 +48,7 @@ String mutationFingerprint(WorkspaceMutation mutation) => digestText(
       originalJson,
       seriesJson,
     ],
+    AddWorkspaceNutritionMeal(:final json) => ['add-nutrition-meal', json],
     SetGymSessions(:final json) => ['gymSessions', json],
     SetWorkoutPlans(:final json) => ['workoutPlans', json],
     ReplaceWorkspace(:final snapshot) => ['replace', snapshotFields(snapshot)],

@@ -1,11 +1,26 @@
 part of 'main.dart';
 
+const _pendingMealPhotoPrefix = 'easy.nutrition.pending-photo.v1/';
+
 extension _WorkspaceMealPhotoRecovery on _WorkspaceState {
   Future<NutritionData> _commitNutritionMeal(
     NutritionMeal? previous,
     NutritionMeal? updated,
   ) async {
-    final id = (previous ?? updated)!.id;
+    if (previous == null) {
+      final meal = updated!;
+      if (!meal.draft || meal.photo == null) return _insertNutritionMeal(meal);
+      final key = '$_pendingMealPhotoPrefix${meal.id}';
+      try {
+        await _legacyPreferences.setString(key, jsonEncode(meal.toJson()));
+      } on Object {
+        // The workspace can still accept the draft if preferences are unavailable.
+      }
+      final saved = await _insertNutritionMeal(meal);
+      await _clearPendingMealPhoto(key);
+      return saved;
+    }
+    final id = previous.id;
     for (var attempt = 0; attempt < 3; attempt++) {
       if (!await _refreshSavedWorkspace() ||
           !_allows(EasyFeature.nutrition) ||
@@ -17,7 +32,7 @@ extension _WorkspaceMealPhotoRecovery on _WorkspaceState {
       final current = saved.meals.where((meal) => meal.id == id).firstOrNull;
       final encoded = jsonEncode(current?.toJson());
       if (encoded == jsonEncode(updated?.toJson())) return saved;
-      if (encoded != jsonEncode(previous?.toJson())) {
+      if (encoded != jsonEncode(previous.toJson())) {
         throw const FormatException(
           'This meal changed in another window. Your edits are still here.',
         );
@@ -27,29 +42,103 @@ extension _WorkspaceMealPhotoRecovery on _WorkspaceState {
           : _upsert(saved.meals, updated, (meal) => meal.id);
       final next = saved.copyWith(meals: meals);
       try {
-        final previousRevision = _persistedRevision;
         await _commitReviewedData(
           workspace,
           workspace.withSection(_nutritionKey, next.toJson()),
-          operationId: previous == null ? id : null,
         );
-        if (previous == null && _persistedRevision == previousRevision) {
-          // An acknowledged retry can return the head after a later deletion.
-          await _loadRevision(await _store!.read());
-          final durable = _nutritionData();
-          if (!durable.meals.any((meal) => meal.id == id)) {
-            throw const FormatException(
-              'This meal was removed in another window.',
-            );
-          }
-          return durable;
-        }
         return next;
       } on WorkspaceRevisionConflict {
         if (attempt == 2) rethrow;
       }
     }
     throw StateError('Could not save the meal.');
+  }
+
+  Future<NutritionData> _insertNutritionMeal(NutritionMeal meal) async {
+    if (_reviewSaving) await _pendingSave;
+    if (!mounted || _reviewSaving) throw StateError('The workspace is busy.');
+    _setWorkspaceState(() => _reviewSaving = true);
+    final operation = _pendingSave.then((_) async {
+      try {
+        if (!mounted ||
+            !_allows(EasyFeature.nutrition) ||
+            !identical(_data, _savedWorkspace) ||
+            !identical(_gymSessions, _savedGymSessions) ||
+            !identical(_workoutPlans, _savedWorkoutPlans)) {
+          throw StateError('The workspace is busy.');
+        }
+        final saved = await _store!.save(
+          WorkspaceMutation.addNutritionMeal(meal.toJson()),
+          operationId: 'meal-add/${meal.id}',
+        );
+        final document =
+            jsonDecode(saved.snapshot.workspaceJson) as Map<String, dynamic>;
+        final raw = document[_nutritionKey] as Map<String, dynamic>?;
+        final data = raw == null
+            ? NutritionData()
+            : NutritionData.fromJson(raw);
+        if (mounted && saved.revision != _persistedRevision) {
+          try {
+            await _loadRevision(saved);
+          } on Object {
+            if (mounted)
+              _inform('Meal saved. Reopen Easy to refresh the workspace.');
+          }
+        }
+        return data;
+      } finally {
+        if (mounted) _setWorkspaceState(() => _reviewSaving = false);
+      }
+    });
+    _pendingSave = operation.then<void>((_) {}, onError: (Object _) {});
+    return operation;
+  }
+
+  Future<void> _clearPendingMealPhoto(String key) async {
+    try {
+      await _legacyPreferences.remove(key);
+    } on Object {
+      // Replaying the same store operation cannot recreate an already-saved meal.
+    }
+  }
+
+  Future<NutritionMeal?> _recoverPendingMealPhotos() async {
+    final Set<String> keys;
+    try {
+      keys = await _legacyPreferences.getKeys();
+    } on Object {
+      return null;
+    }
+    NutritionMeal? latest;
+    for (final key in keys.where(
+      (key) => key.startsWith(_pendingMealPhotoPrefix),
+    )) {
+      if (!mounted || !_allows(EasyFeature.nutrition)) break;
+      try {
+        final raw = await _legacyPreferences.getString(key);
+        if (raw == null) continue;
+        final meal = NutritionMeal.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>,
+        );
+        if (key != '$_pendingMealPhotoPrefix${meal.id}' ||
+            !meal.draft ||
+            meal.photo == null) {
+          continue;
+        }
+        final data = await _insertNutritionMeal(meal);
+        await _clearPendingMealPhoto(key);
+        final restored = data.meals
+            .where((entry) => entry.id == meal.id && entry.draft)
+            .firstOrNull;
+        if (restored != null &&
+            (latest == null || restored.eatenAt.isAfter(latest.eatenAt))) {
+          latest = restored;
+        }
+      } on Object {
+        // Leave each incomplete journal entry available on a later visit.
+      }
+    }
+    return latest;
   }
 
   bool get _canRecoverMealPhoto =>

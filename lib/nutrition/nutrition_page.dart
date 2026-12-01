@@ -138,6 +138,11 @@ class _NutritionPageState extends State<NutritionPage> {
     if (widget.onCommitMeal case final commit?) {
       final saved = await commit(previous, edit.removed ? null : edit.record);
       if (mounted) setState(() => _data = saved);
+      if (!edit.removed &&
+          !edit.record.draft &&
+          !saved.meals.any((meal) => meal.id == edit.record.id)) {
+        throw const FormatException('This meal was removed in another window.');
+      }
       return;
     }
     _publish(
@@ -248,7 +253,16 @@ class _NutritionPageState extends State<NutritionPage> {
       await _applyMeal(null, (record: draft, removed: false));
       if (!mounted) return;
       setState(() => _pendingPhoto = null);
-      await _editMeal(meal: draft);
+      final saved = _data.meals
+          .where((meal) => meal.id == draft.id)
+          .firstOrNull;
+      if (saved == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This meal photo draft was removed.')),
+        );
+        return;
+      }
+      await _editMeal(meal: saved);
     } catch (_) {
       if (mounted && _pendingPhoto == null) {
         ScaffoldMessenger.of(context).showSnackBar(

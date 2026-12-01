@@ -41,6 +41,8 @@ sealed class WorkspaceMutation {
     Map<String, Object?> original,
     Map<String, Object?> series,
   ) = AddWorkspaceCalendarSeries;
+  factory WorkspaceMutation.addNutritionMeal(Map<String, Object?> meal) =
+      AddWorkspaceNutritionMeal;
 
   WorkspaceSnapshot apply(WorkspaceSnapshot current);
 }
@@ -48,6 +50,7 @@ sealed class WorkspaceMutation {
 enum WorkspaceRecordCollection { events, tasks, notes }
 
 const workspaceCalendarSeriesSection = 'recurringEvents';
+const workspaceNutritionSection = 'nutrition';
 
 /// Inserts one independently captured record into the current snapshot inside
 /// the storage transaction. An occupied identity is always a conflict.
@@ -127,6 +130,37 @@ final class AddWorkspaceCalendarSeries extends WorkspaceMutation {
           jsonDecode(originalJson),
         ],
         workspaceCalendarSeriesSection: [...masters, jsonDecode(seriesJson)],
+      }),
+    ).apply(current);
+  }
+}
+
+/// Inserts a meal without replacing unrelated workspace or nutrition records.
+final class AddWorkspaceNutritionMeal extends WorkspaceMutation {
+  AddWorkspaceNutritionMeal(Map<String, Object?> meal)
+    : id = AddWorkspaceRecord._identity(meal),
+      json = jsonEncode(meal);
+
+  final String id;
+  final String json;
+
+  @override
+  WorkspaceSnapshot apply(WorkspaceSnapshot current) {
+    final workspace = jsonDecode(current.workspaceJson) as Map<String, Object?>;
+    final nutrition =
+        workspace[workspaceNutritionSection] as Map<String, Object?>? ??
+        <String, Object?>{'version': 1, 'foods': const [], 'meals': const []};
+    final meals = nutrition['meals'] as List;
+    if (meals.any((record) => (record as Map)['id'] == id)) {
+      throw const WorkspaceStoreException('A meal already has this identity.');
+    }
+    return SetWorkspace(
+      jsonEncode({
+        ...workspace,
+        workspaceNutritionSection: {
+          ...nutrition,
+          'meals': [...meals, jsonDecode(json)],
+        },
       }),
     ).apply(current);
   }

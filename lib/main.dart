@@ -259,7 +259,7 @@ const _gymStorageKey = 'easy.gym-sessions.v1';
 const _workoutPlansKey = 'easy.workout-plans.v1';
 const _focusProfilesKey = 'focusProfiles';
 const _calendarPreferencesKey = 'calendarPreferences';
-const _nutritionKey = 'nutrition';
+const _nutritionKey = workspaceNutritionSection;
 const _activitiesKey = 'activities';
 const _voiceSettingsKey = 'easy.voice-transcription.v1';
 const _localCalendarAccount = 'easy-local';
@@ -372,6 +372,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   final _heldVoiceOverlay = HeldVoiceCaptureOverlay();
   var _openingGym = false;
   var _mealReviewGeneration = 0;
+  var _openingNutrition = false;
   var _reviewingMealPhoto = false;
   Future<void> _pendingSave = Future.value();
   late WorkspaceData _data;
@@ -1913,8 +1914,16 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
   }
 
-  void _openNutrition({DateTime? day, String? initialMealId}) {
-    if (!_allows(EasyFeature.nutrition)) return;
+  Future<void> _openNutrition({DateTime? day, String? initialMealId}) async {
+    if (_openingNutrition || !_allows(EasyFeature.nutrition)) return;
+    _openingNutrition = true;
+    final NutritionMeal? recovered;
+    try {
+      recovered = await _recoverPendingMealPhotos();
+    } finally {
+      _openingNutrition = false;
+    }
+    if (!mounted || !_allows(EasyFeature.nutrition)) return;
     final NutritionData nutrition;
     try {
       nutrition = _nutritionData();
@@ -1925,7 +1934,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => NutritionPage(
-          day: day,
+          day: day ?? (initialMealId == null ? recovered?.eatenAt : null),
           initialMealId: initialMealId,
           foods: nutrition.foods,
           meals: nutrition.meals,
