@@ -1,7 +1,5 @@
 part of 'main.dart';
 
-const _searchPreferencesKey = 'easy.search.v1';
-
 typedef _SearchNoteSource = ({List<NoteItem> records, int? revision});
 
 List<NoteItem> _decodeSearchNotes(String workspaceJson) =>
@@ -19,30 +17,34 @@ NoteItem? _findSearchNote(List<NoteItem> notes, String id) =>
 
 extension _WorkspaceSearch on _WorkspaceState {
   Future<SearchPreferences> _readSearchPreferences() async {
+    await _searchPreferenceWrites;
     try {
-      final value = await _legacyPreferences.getString(_searchPreferencesKey);
-      if (value != null) {
-        return SearchPreferences.fromJson(
-          jsonDecode(value) as Map<String, dynamic>,
-        );
-      }
+      final current = await SearchPreferencesStore(_legacyPreferences).read();
+      _searchPreferences = Future.value(current);
+      return current;
     } catch (_) {
-      // Local search remains available with fresh preferences.
+      // Keep the in-memory preferences if storage is unavailable.
+      return await _searchPreferences ?? SearchPreferences();
     }
-    return SearchPreferences();
   }
 
-  void _saveSearchPreferences(SearchPreferences preferences) {
-    _searchPreferences = Future.value(preferences);
-    final encoded = jsonEncode(preferences.toJson());
-    _searchPreferenceWrites = _searchPreferenceWrites.then((_) async {
+  void _updateSearchPreferences(
+    SearchPreferences Function(SearchPreferences) apply,
+  ) {
+    final previous = _searchPreferences;
+    final updated = _searchPreferenceWrites.then((_) async {
       try {
-        await _legacyPreferences.setString(_searchPreferencesKey, encoded);
+        return await SearchPreferencesStore(_legacyPreferences).update(apply);
       } catch (_) {
-        // Preference storage does not block opening a recent result.
+        return apply(await previous ?? SearchPreferences());
       }
     });
+    _searchPreferences = updated;
+    _searchPreferenceWrites = updated.then<void>((_) {});
   }
+
+  void _recordSearchResult(SearchKey key) =>
+      _updateSearchPreferences((current) => current.opened(key));
 
   Iterable<CalendarEvent> _searchableEvents() sync* {
     yield* _standaloneEvents(_data.events);
@@ -213,8 +215,7 @@ extension _WorkspaceSearch on _WorkspaceState {
     if (_searchOpen || _loading || _reviewSaving) return;
     _searchOpen = true;
     try {
-      final preferences = await (_searchPreferences ??=
-          _readSearchPreferences());
+      final preferences = await _readSearchPreferences();
       final notes = await _searchNoteSource();
       if (!mounted || _reviewSaving) return;
       if (notes == null) {
@@ -238,7 +239,9 @@ extension _WorkspaceSearch on _WorkspaceState {
           builder: (context, _) => WorkspaceSearchDialog(
             index: _workspaceSearchIndex(notes),
             preferences: preferences,
-            onPreferencesChanged: _saveSearchPreferences,
+            onFavouriteChanged: (key, selected) => _updateSearchPreferences(
+              (current) => current.withFavourite(key, selected),
+            ),
           ),
         ),
       );
@@ -295,12 +298,14 @@ extension _WorkspaceSearch on _WorkspaceState {
         _inform('This workout is no longer available.');
       } else {
         _openGymHistorySession(Navigator.of(context), session);
+        _recordSearchResult(key);
       }
       return;
     }
     if (key.kind == SearchRecordKind.meal) {
       if (_searchableMeals().any((meal) => meal.id == key.id)) {
         _openNutrition(initialMealId: key.id);
+        _recordSearchResult(key);
       } else {
         _inform('This meal is no longer available.');
       }
@@ -309,6 +314,7 @@ extension _WorkspaceSearch on _WorkspaceState {
     if (key.kind == SearchRecordKind.activity) {
       if (_searchableActivities().any((activity) => activity.id == key.id)) {
         _openActivities(initialRecordId: key.id);
+        _recordSearchResult(key);
       } else {
         _inform('This activity is no longer available.');
       }
@@ -335,6 +341,7 @@ extension _WorkspaceSearch on _WorkspaceState {
     }
     if (!await _navigate(destination) || !mounted) return;
     if (record is CalendarEvent) _changeDate(record.start);
+    _recordSearchResult(key);
     await _openRecord(record);
   }
 }

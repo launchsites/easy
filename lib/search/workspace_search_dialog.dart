@@ -30,6 +30,7 @@ class WorkspaceSearchDialog extends StatefulWidget {
     required this.index,
     required this.preferences,
     this.onPreferencesChanged,
+    this.onFavouriteChanged,
     this.allowedCategories,
     this.initialQuery = '',
     super.key,
@@ -38,6 +39,7 @@ class WorkspaceSearchDialog extends StatefulWidget {
   final Future<SearchIndex> index;
   final SearchPreferences preferences;
   final ValueChanged<SearchPreferences>? onPreferencesChanged;
+  final void Function(SearchKey key, bool selected)? onFavouriteChanged;
 
   /// Supply only feature-visible records to the index. This optional scope
   /// narrows visible results further without discarding saved favourites.
@@ -162,7 +164,9 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
   }
 
   void _open(SearchDocument document) {
-    _applyPreferences(_preferences.opened(document.key));
+    if (widget.onPreferencesChanged != null) {
+      _applyPreferences(_preferences.opened(document.key));
+    }
     _inputFocus.unfocus();
     Navigator.pop(context, document);
   }
@@ -738,9 +742,13 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
                 size: 19,
                 color: colors.primary,
               ),
-              onPressed: () => _applyPreferences(
-                _preferences.withFavourite(document.key, !favourite),
-              ),
+              onPressed: () {
+                final selected = !favourite;
+                _applyPreferences(
+                  _preferences.withFavourite(document.key, selected),
+                );
+                widget.onFavouriteChanged?.call(document.key, selected);
+              },
             ),
           ],
         ),

@@ -113,6 +113,10 @@ void main() {
       await tester.tap(find.text(stored.title).hitTestable());
       await tester.pumpAndSettle();
       expect(find.text('This result is no longer available.'), findsOneWidget);
+      final searchPreferences = SearchPreferencesStore(
+        SharedPreferencesAsync(),
+      );
+      expect((await searchPreferences.read()).recent, isEmpty);
       expect(
         tester.widget<TextField>(editorFields.first).controller!.text,
         editing.title,
@@ -139,6 +143,9 @@ void main() {
         tester.widget<TextField>(editorFields.first).controller!.text,
         newNote.title,
       );
+      expect((await searchPreferences.read()).recent, [
+        SearchKey(SearchRecordKind.note, newNote.id),
+      ]);
       final remembered = (await drafts.read()).drafts.singleWhere(
         (draft) => draft.note.id == editing.id,
       );
