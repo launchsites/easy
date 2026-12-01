@@ -118,8 +118,19 @@ void main() {
       );
     }
     final points = await store.listHistory();
-    expect(points, hasLength(7));
+    final recent = points.take(6);
+    expect(recent.map((point) => point.revision), [27, 26, 25, 24, 23, 22]);
+    expect(points.last.revision, 1);
     expect(points.last.name, 'Before planning');
+    // A fast sequence can still cross a UTC five-minute bucket boundary.
+    // Any extra automatic points must cover a bucket the recent ones miss.
+    int bucket(WorkspaceHistoryPoint point) =>
+        point.recordedAt.millisecondsSinceEpoch ~/
+        const Duration(minutes: 5).inMilliseconds;
+    final covered = recent.map(bucket).toSet();
+    for (final point in points.skip(6).where((point) => point.name == null)) {
+      expect(covered.add(bucket(point)), isTrue);
+    }
     final db = sqlite3.open(path);
     try {
       final shared =
