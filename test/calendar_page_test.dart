@@ -42,6 +42,45 @@ void main() {
     );
   }
 
+  testWidgets('Mobile timed calendar buttons have their own accessible label', (
+    tester,
+  ) async {
+    final date = DateTime(2026, 1, 19);
+    final visit = _event('Early studio visit', date, 9, 0, 50);
+    CalendarEvent? opened;
+    await _mountCalendar(
+      tester,
+      width: 320,
+      height: 568,
+      date: date,
+      events: [visit],
+      onEventTap: (event) => opened = event,
+    );
+    await tester.pumpAndSettle();
+
+    const label = 'Early studio visit, 9:00 AM–9:50 AM';
+    final button = find.bySemanticsLabel(label);
+    expect(button, findsOneWidget);
+    final eventSemantics = tester.getSemantics(button).getSemanticsData();
+    expect(eventSemantics.flagsCollection.isButton, isTrue);
+    expect(eventSemantics.hasAction(SemanticsAction.tap), isTrue);
+    expect(
+      find.semantics.byAction(SemanticsAction.scrollUp).evaluate(),
+      isNotEmpty,
+    );
+    expect(
+      find.semantics.byAction(SemanticsAction.scrollDown).evaluate(),
+      isNotEmpty,
+    );
+    tester.semantics.tap(find.semantics.byLabel(label));
+    await tester.pump();
+    expect(opened, same(visit));
+    tester.state<ScrollableState>(find.byType(Scrollable)).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    final heading = tester.getSemantics(find.bySemanticsLabel('Mon, Jan 19'));
+    expect(heading.getSemanticsData().flagsCollection.isHeader, isTrue);
+  });
+
   for (final (width, use24Hour) in [
     (320.0, false),
     (320.0, true),
@@ -456,8 +495,11 @@ void main() {
         final scrollBack = hours == 23 ? 335.0 : 440.0;
         await _wheel(tester, -scrollBack);
         expect(selected.value, date);
-        final span = find.byTooltip('${across.title}, $expectedRange');
+        final span = _card(across.title);
         expect(span, findsOneWidget);
+        final eventLabel = '${across.title}, $expectedRange';
+        expect(tester.widget<Tooltip>(span).message, eventLabel);
+        expect(find.bySemanticsLabel(eventLabel), findsOneWidget);
         final minuteHeight = (tester.getSize(span).height + 4) / 59;
         final daySurface = find
             .ancestor(of: span, matching: find.byType(Material))
@@ -622,10 +664,11 @@ void main() {
       await _wheel(tester, -400);
       expect(find.text('1:30 AM').hitTestable(), findsOneWidget);
       expect(find.text('2 AM').hitTestable(), findsOneWidget);
-      final span = find.byTooltip(
-        'Half-hour change, 1:55 AM UTC+11:00 – 2:24 AM UTC+10:30',
-      );
+      const label = 'Half-hour change, 1:55 AM UTC+11:00 – 2:24 AM UTC+10:30';
+      final span = _card(cross.title);
       expect(span, findsOneWidget);
+      expect(tester.widget<Tooltip>(span).message, label);
+      expect(find.bySemanticsLabel(label), findsOneWidget);
       expect(
         tester.getSize(span).height,
         closeTo(tester.getSize(_card(guide.title)).height, .5),

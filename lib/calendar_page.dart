@@ -443,6 +443,7 @@ class _CalendarPageState extends State<CalendarPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 3, 0, 10),
             child: Semantics(
+              container: true,
               header: true,
               child: Text(
                 MaterialLocalizations.of(context).formatMediumDate(date),
@@ -997,7 +998,6 @@ class _CalendarPageState extends State<CalendarPage> {
         onLongPress: onAdjust,
         focusColor: compact ? colors.accent.withValues(alpha: .16) : null,
         child: ExcludeSemantics(
-          excluding: compact,
           child: Container(
             padding: compact
                 ? const EdgeInsetsDirectional.fromSTEB(7, 0, 5, 0)
@@ -1055,18 +1055,24 @@ class _CalendarPageState extends State<CalendarPage> {
     );
     final described = Tooltip(
       message: label,
-      excludeFromSemantics: compact,
-      child: compact ? Semantics(label: label, child: tile) : tile,
+      excludeFromSemantics: true,
+      child: Semantics(
+        container: !compact,
+        button: compact ? null : true,
+        label: label,
+        customSemanticsActions: onAdjust == null
+            ? null
+            : {
+                const CustomSemanticsAction(label: 'Adjust event time'):
+                    onAdjust,
+              },
+        child: tile,
+      ),
     );
     if (onAdjust == null) return described;
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.f2): onAdjust},
-      child: Semantics(
-        customSemanticsActions: {
-          const CustomSemanticsAction(label: 'Adjust event time'): onAdjust,
-        },
-        child: described,
-      ),
+      child: described,
     );
   }
 
