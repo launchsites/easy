@@ -26,6 +26,33 @@ void main() {
     expect(result.end, DateTime(2026, 11, 23, 11));
   });
 
+  testWidgets(
+    'a typed category overrides focus without trimming earlier slashes',
+    (tester) async {
+      final capture = await _setup(tester, RecordKind.task, category: 'gym');
+      await tester.enterText(_field, 'Review / send feedback /Work');
+      await _submit(tester);
+      final result = capture.result as TaskItem;
+      expect(result.title, 'Review / send feedback');
+      expect(result.category, 'work');
+    },
+  );
+
+  testWidgets('a typed event category survives both guided time fields', (
+    tester,
+  ) async {
+    final capture = await _setup(tester, RecordKind.event, category: 'work');
+    await tester.enterText(_field, 'Mobility check /Gym');
+    await _submit(tester);
+    await tester.enterText(_field, '17:30');
+    await _submit(tester);
+    await tester.enterText(_field, '18:15');
+    await _submit(tester);
+    final result = capture.result as CalendarEvent;
+    expect(result.title, 'Mobility check');
+    expect(result.category, 'gym');
+  });
+
   testWidgets('One keyboard field collects only missing event values', (
     tester,
   ) async {

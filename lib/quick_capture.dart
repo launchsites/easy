@@ -118,9 +118,35 @@ class _QuickCaptureState extends State<QuickCapture> {
       ? widget.categories.keys
       : spaceColors.keys;
 
+  CaptureCategoryTarget _readCategoryTarget(String input) {
+    if (!input.contains('/')) {
+      return (text: input, category: null, ambiguous: false);
+    }
+    final palette = WorkspaceCategoryPalette.maybeOf(context);
+    final ids = _categoryIds;
+    return parseCaptureCategoryTarget(
+      input,
+      {
+        '': 'General',
+        for (final id in ids) id: widget.categories[id] ?? spaceName(id),
+      },
+      paths: {
+        if (palette != null)
+          for (final id in ids) id: palette.pathLabelFor(id),
+      },
+    );
+  }
+
+  String? get _typedCategory => switch (_kind) {
+    RecordKind.note => null,
+    RecordKind.event when _step != _CaptureStep.text => _event?.typedCategory,
+    _ => _readCategoryTarget(_text.text).category,
+  };
+
   String get _category => _categoryChosen
       ? _selectedCategory ?? ''
-      : (_kind == RecordKind.task
+      : _typedCategory ??
+            (_kind == RecordKind.task
                 ? taskCategoryHint(_text.text, {..._categoryIds})
                 : null) ??
             (_kind == RecordKind.task ? widget.initialTaskCategory : null) ??
@@ -349,9 +375,14 @@ class _QuickCaptureState extends State<QuickCapture> {
       _setError('Enter a ${_kind.name}.');
       return;
     }
+    final target = _kind == RecordKind.note ? null : _readCategoryTarget(input);
+    if (target?.ambiguous == true && !_categoryChosen) {
+      _setError('Choose a category, or type its full path after the slash.');
+      return;
+    }
     switch (_kind) {
       case RecordKind.task:
-        final task = _parseTask(input);
+        final task = _parseTask(target!.text);
         if (task.error case final error?) {
           _setError(error);
           return;
@@ -372,7 +403,7 @@ class _QuickCaptureState extends State<QuickCapture> {
           ),
         );
       case RecordKind.event:
-        final parsed = _parseEvent(input);
+        final parsed = _parseEvent(target!.text);
         if (parsed.error case final error?) {
           _setError(error);
           return;
@@ -382,7 +413,7 @@ class _QuickCaptureState extends State<QuickCapture> {
           return;
         }
         _eventText = _text.text;
-        _event = _EventDraft(parsed);
+        _event = _EventDraft(parsed, typedCategory: target.category);
         _advanceEvent();
       case RecordKind.note:
         _finish(_note(input));
@@ -718,13 +749,16 @@ class _QuickCaptureState extends State<QuickCapture> {
     final mobile = width < 720;
     final horizontalPadding = width < 360 ? 14.0 : (mobile ? 18.0 : 21.0);
     final input = _text.text.trim();
+    final titleInput = _kind == RecordKind.note
+        ? input
+        : _readCategoryTarget(input).text;
     final event =
         _event ??
-        (_kind == RecordKind.event && input.isNotEmpty
-            ? _EventDraft(_parseEvent(input))
+        (_kind == RecordKind.event && titleInput.isNotEmpty
+            ? _EventDraft(_parseEvent(titleInput))
             : null);
-    final task = _kind == RecordKind.task && input.isNotEmpty
-        ? _parseTask(input)
+    final task = _kind == RecordKind.task && titleInput.isNotEmpty
+        ? _parseTask(titleInput)
         : null;
     final dueAt = task?.dueAt;
     final dueDate = task == null || task.error != null
@@ -939,7 +973,7 @@ String _newCaptureId() {
 }
 
 class _EventDraft {
-  _EventDraft(EventCaptureText parsed)
+  _EventDraft(EventCaptureText parsed, {this.typedCategory})
     : title = parsed.title,
       date = parsed.date,
       start = parsed.start,
@@ -952,6 +986,7 @@ class _EventDraft {
   final DateTime date;
   final Duration? duration;
   final String? location;
+  final String? typedCategory;
   bool allDay;
   DateTime? start;
   DateTime? end;

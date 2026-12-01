@@ -34,6 +34,55 @@ class TaskCaptureText {
   final String? error;
 }
 
+typedef CaptureCategoryTarget = ({
+  String text,
+  String? category,
+  bool ambiguous,
+});
+
+final _categorySlash = RegExp(r'(?<!\S)/(?!/)');
+final _categoryPathSpacing = RegExp(r'\s*/\s*');
+final _categorySpacing = RegExp(r'\s+');
+
+String _categoryKey(String value) => value
+    .trim()
+    .toLowerCase()
+    .replaceAll(_categoryPathSpacing, '/')
+    .replaceAll(_categorySpacing, ' ');
+
+/// Only a known category at the end of the input is treated as a destination.
+/// Earlier slashes, quoted text and unknown names remain part of the entry.
+CaptureCategoryTarget parseCaptureCategoryTarget(
+  String text,
+  Map<String, String> labels, {
+  Map<String, String> paths = const {},
+}) {
+  if (labels.isNotEmpty) {
+    for (final marker in _categorySlash.allMatches(text)) {
+      if (_quoted(text, marker)) continue;
+      final key = _categoryKey(text.substring(marker.end));
+      if (key.isEmpty) continue;
+      final ids = labels.keys.where((id) => _categoryKey(id) == key).toList();
+      final matches = ids.isNotEmpty
+          ? ids
+          : [
+              for (final entry in labels.entries)
+                if (_categoryKey(entry.value) == key ||
+                    _categoryKey(paths[entry.key] ?? '') == key)
+                  entry.key,
+            ];
+      if (matches.isNotEmpty) {
+        return (
+          text: text.substring(0, marker.start).trimRight(),
+          category: matches.singleOrNull,
+          ambiguous: matches.length > 1,
+        );
+      }
+    }
+  }
+  return (text: text, category: null, ambiguous: false);
+}
+
 /// Reads explicitly supplied scheduling details and preserves missing times.
 /// Relative phrases use [now] when provided. [date] anchors an undated entry.
 EventCaptureText parseEventCapture(

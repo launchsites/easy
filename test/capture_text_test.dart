@@ -4,6 +4,53 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final monday = DateTime(2026, 11, 23);
 
+  test('a recognized slash suffix selects a category without changing literal slashes', () {
+    const categories = {'work': 'Work', 'side': 'Side project'};
+    expect(
+      parseCaptureCategoryTarget('Review / send feedback /work', categories),
+      (text: 'Review / send feedback', category: 'work', ambiguous: false),
+    );
+    expect(parseCaptureCategoryTarget('Review / Side Project', categories), (
+      text: 'Review',
+      category: 'side',
+      ambiguous: false,
+    ));
+    for (final input in [
+      'Review / Unknown',
+      'Read https://host/work',
+      'Read “Guide /work”',
+    ]) {
+      expect(parseCaptureCategoryTarget(input, categories), (
+        text: input,
+        category: null,
+        ambiguous: false,
+      ));
+    }
+  });
+
+  test('a qualified path resolves duplicate category labels safely', () {
+    const categories = {
+      'work-projects': 'Projects',
+      'personal-projects': 'Projects',
+    };
+    const paths = {
+      'work-projects': 'Work / Projects',
+      'personal-projects': 'Personal / Projects',
+    };
+    expect(
+      parseCaptureCategoryTarget('Review /Projects', categories, paths: paths),
+      (text: 'Review', category: null, ambiguous: true),
+    );
+    expect(
+      parseCaptureCategoryTarget(
+        'Review /Personal/Projects',
+        categories,
+        paths: paths,
+      ),
+      (text: 'Review', category: 'personal-projects', ambiguous: false),
+    );
+  });
+
   group('Event capture', () {
     test('reads a relative date and shares the range meridiem', () {
       final event = parseEventCapture(
