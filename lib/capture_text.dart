@@ -65,27 +65,50 @@ CaptureCategoryTarget parseCaptureCategoryTarget(
   Map<String, String> labels, {
   Map<String, String> paths = const {},
 }) {
-  if (labels.isNotEmpty) {
-    for (final marker in _categorySlash.allMatches(text)) {
-      if (_quoted(text, marker)) continue;
-      final key = _categoryKey(text.substring(marker.end));
-      if (key.isEmpty) continue;
-      final ids = labels.keys.where((id) => _categoryKey(id) == key).toList();
-      final matches = ids.isNotEmpty
-          ? ids
-          : [
-              for (final entry in labels.entries)
-                if (_categoryKey(entry.value) == key ||
-                    _categoryKey(paths[entry.key] ?? '') == key)
-                  entry.key,
-            ];
-      if (matches.isNotEmpty) {
-        return (
-          text: text.substring(0, marker.start).trimRight(),
-          category: matches.singleOrNull,
-          ambiguous: matches.length > 1,
-        );
-      }
+  if (labels.isEmpty || !_categorySlash.hasMatch(text)) {
+    return (text: text, category: null, ambiguous: false);
+  }
+  final ids = <String, List<String>>{};
+  final names = <String, List<String>>{};
+  var maxSlashes = 0;
+  void addKey(Map<String, List<String>> lookup, String key, String id) {
+    (lookup[key] ??= []).add(id);
+    final slashes = '/'.allMatches(key).length;
+    if (slashes > maxSlashes) maxSlashes = slashes;
+  }
+
+  for (final entry in labels.entries) {
+    addKey(ids, _categoryKey(entry.key), entry.key);
+    for (final key in {
+      _categoryKey(entry.value),
+      if (paths[entry.key] case final path?) _categoryKey(path),
+    }) {
+      addKey(names, key, entry.key);
+    }
+  }
+
+  // A normalized category retains every slash. Only the final path-sized
+  // suffix can match a catalog entry.
+  var tailStart = text.length;
+  for (
+    var remaining = maxSlashes;
+    remaining >= 0 && tailStart > 0;
+    remaining--
+  ) {
+    final slash = text.lastIndexOf('/', tailStart - 1);
+    tailStart = slash < 0 ? 0 : slash;
+  }
+  for (final marker in _categorySlash.allMatches(text, tailStart)) {
+    if (_quoted(text, marker)) continue;
+    final key = _categoryKey(text.substring(marker.end));
+    if (key.isEmpty) continue;
+    final matches = ids[key] ?? names[key];
+    if (matches != null) {
+      return (
+        text: text.substring(0, marker.start).trimRight(),
+        category: matches.singleOrNull,
+        ambiguous: matches.length > 1,
+      );
     }
   }
   return (text: text, category: null, ambiguous: false);

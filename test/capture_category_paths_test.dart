@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:easy/ai/ai_runtime.dart';
 import 'package:easy/capture/capture_interpreter.dart';
 import 'package:easy/capture/capture_review_sheet.dart';
+import 'package:easy/capture_text.dart';
 import 'package:easy/categories/workspace_categories.dart';
 import 'package:easy/main.dart';
 import 'package:easy/storage/workspace_store.dart';
@@ -26,6 +27,8 @@ const _paths = {
   'work-projects': 'Work / Projects',
   'personal-projects': 'Personal / Projects',
 };
+final _referenceBody = List.filled(700, 'guide / section').join(' ');
+String get _referenceCapture => 'Note: Reference guide\n$_referenceBody';
 
 CaptureInput _input(String text, {Map<String, String> paths = _paths}) =>
     CaptureInput(
@@ -42,6 +45,48 @@ CaptureInput _input(String text, {Map<String, String> paths = _paths}) =>
     );
 
 void main() {
+  test('a long literal note preserves its separators in a large catalog', () {
+    final labels = {
+      ..._labels,
+      for (var i = 0; i < 1024; i++) 'catalog-$i': 'Category $i',
+    };
+    final literal = '$_referenceBody “Reference / Work”';
+    expect(parseCaptureCategoryTarget(literal, labels, paths: _paths), (
+      text: literal,
+      category: null,
+      ambiguous: false,
+    ));
+    expect(
+      parseCaptureCategoryTarget(
+        '$literal /Work / Projects',
+        labels,
+        paths: _paths,
+      ),
+      (text: literal, category: 'work-projects', ambiguous: false),
+    );
+    expect(
+      parseCaptureCategoryTarget('$literal /Projects', labels, paths: _paths),
+      (text: literal, category: null, ambiguous: true),
+    );
+
+    final input = CaptureInput(
+      id: 'long-reference',
+      revision: 1,
+      text: _referenceCapture,
+      context: CaptureContext(
+        anchor: DateTime(2026, 12, 1),
+        categories: labels,
+        categoryPaths: _paths,
+      ),
+    );
+    final review = interpretCapture(input);
+    final draft = review.proposals.single.draft as CaptureNoteDraft;
+    expect(draft.title, 'Reference guide');
+    expect(draft.body, _referenceBody);
+    expect(draft.category, isNull);
+    expect(captureEnrichmentChoices(input), isEmpty);
+  });
+
   test('review resolves named paths and keeps duplicate leaves ambiguous', () {
     final input = _input(
       'Go for a run / Work/Projects; '
@@ -176,6 +221,26 @@ void main() {
           ),
           AiSettingsSaveStatus.saved,
         );
+        if (!includeMetadata) {
+          final literal = _input(_referenceCapture);
+          final localOnly = await runtime.runCapture(
+            input: literal,
+            currentRevision: (id) => id == literal.id
+                ? (
+                    sourceRevision: literal.revision,
+                    contextRevision: literal.context.revision,
+                  )
+                : null,
+            authorize: (_) async =>
+                throw StateError('Literal note must stay on device.'),
+          );
+          expect(localOnly.source, AiRoute.offline);
+          expect(requests, isEmpty);
+          expect(
+            (localOnly.value!.proposals.single.draft as CaptureNoteDraft).body,
+            _referenceBody,
+          );
+        }
         final before = requests.length;
         final reviewed = await runtime.runCapture(
           input: input,
@@ -311,6 +376,31 @@ void main() {
       );
       expect(saved.tasks.single.title, 'Go for a run');
       expect(saved.tasks.single.category, 'work-projects');
+
+      await tap(find.byTooltip('Add item'));
+      await tap(find.byTooltip('Open capture review'));
+      await tester.enterText(
+        find.descendant(of: sheet, matching: find.byType(TextField)),
+        _referenceCapture,
+      );
+      await tap(find.widgetWithText(FilledButton, 'Review'));
+      expect(find.text('Review with AI'), findsNothing);
+      final checking = WorkspaceData.decode(
+        (await observer.read()).snapshot.workspaceJson,
+      );
+      expect(checking.notes, isEmpty);
+      await tap(find.widgetWithText(FilledButton, 'Add 1 item'));
+      final finalData = WorkspaceData.decode(
+        (await observer.read()).snapshot.workspaceJson,
+      );
+      expect(finalData.notes.single.title, 'Reference guide');
+      expect(finalData.notes.single.body, _referenceBody);
+      expect(
+        finalData.captures.any(
+          (capture) => capture.applied && capture.text == _referenceCapture,
+        ),
+        isTrue,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
