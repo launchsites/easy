@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       ios_eventkit_smoke:
-        description: Verify EventKit reads on disposable local simulator calendars
+        description: Verify EventKit reads and reviewed writes on disposable local simulator calendars
         type: boolean
         default: false
       macos_app_smoke:
@@ -90,7 +90,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Read synthetic EventKit calendars on an iPhone simulator
+      - name: Verify EventKit reads and reviewed writes on an iPhone simulator
         if: ${{ inputs.ios_eventkit_smoke }}
         timeout-minutes: 20
         run: |

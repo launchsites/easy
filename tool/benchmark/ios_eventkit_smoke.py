@@ -60,7 +60,7 @@ def verify_device(device, repository, derived, result):
     simctl("install", device, str(app), timeout=120)
     result["calendar_grant_service"] = grant_calendar_access(device, bundle_id)
 
-    result["stage"] = "verify full EventKit permission, local sources and bridge reads"
+    result["stage"] = "verify full EventKit permission, isolated local reads and reviewed writes"
     test = subprocess.run(
         ["xcodebuild", "test-without-building", "-xctestrun", str(test_runs[0]),
          *destination, "-only-testing:RunnerTests/EventKitSimulatorReadTests"],
@@ -79,6 +79,11 @@ def verify_device(device, repository, derived, result):
     if (outcome.get("permission") != "full" or outcome.get("localCalendars") != 2
             or outcome.get("fixtureUnchanged") is not True):
         raise RuntimeError("The native EventKit result did not verify a full read.")
+    if (outcome.get("configuredCalendarAccounts") != 0
+            or not all(outcome.get(key) is True for key in (
+                "reviewedCreateVerified", "reviewedUpdateVerified",
+                "writeReplayVerified", "otherFixtureEventsUnchanged"))):
+        raise RuntimeError("The native EventKit result did not verify the isolated reviewed writes.")
     result["stage"] = "complete"
 
 

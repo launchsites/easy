@@ -510,9 +510,14 @@ private struct CalendarEventSnapshot: Sendable {
     self.end = end
     allDay = event.isAllDay
     timeZoneID = event.timeZone?.identifier
-    recurring = event.hasRecurrenceRules || event.isDetached || event.occurrenceDate != nil
+    let occurrence = event.occurrenceDate
+    // EventKit can supply the event's start as an occurrence date for a
+    // standalone local calendar item. Explicit recurrence and detachment still
+    // take precedence, and other occurrence markers stay conservative.
+    let markerMatchesLocalStart = calendar.source?.sourceType == .local && occurrence == start
+    recurring = event.hasRecurrenceRules || event.isDetached || (occurrence != nil && !markerMatchesLocalStart)
     availability = event.availability.rawValue
-    recurrenceID = recurring ? String(Self.milliseconds(event.occurrenceDate ?? start)) : nil
+    recurrenceID = recurring ? String(Self.milliseconds(occurrence ?? start)) : nil
     switch event.status {
     case .confirmed: status = "confirmed"
     case .tentative: status = "tentative"
