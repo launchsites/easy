@@ -503,8 +503,7 @@ final _unresolvedEventDate = RegExp(
 );
 
 bool _hasUnresolvedEventDate(String text, {required bool hasSchedulingCue}) =>
-    _unresolvedEventDate.allMatches(text).any((match) {
-      if (_quoted(text, match)) return false;
+    _unquotedMatches(_unresolvedEventDate, text).any((match) {
       final before = text.substring(0, match.start);
       final after = text.substring(match.end);
       return _dateQualifier.hasMatch(before) ||
@@ -519,8 +518,7 @@ bool _hasUnresolvedEventDate(String text, {required bool hasSchedulingCue}) =>
   bool spokenRelativeDay = false,
 }) {
   final matches = <({int start, int end, String token})>[];
-  for (final match in _dates.allMatches(text)) {
-    if (_quoted(text, match)) continue;
+  for (final match in _unquotedMatches(_dates, text)) {
     final token = match[0]!;
     final before = text.substring(0, match.start);
     final after = text.substring(match.end);
@@ -694,10 +692,7 @@ final _duration = RegExp(
 final _durationValues = RegExp(_durationPart, caseSensitive: false);
 
 ({String text, Duration? value, String? error}) _takeDuration(String text) {
-  final matches = _duration
-      .allMatches(text)
-      .where((match) => !_quoted(text, match))
-      .toList();
+  final matches = _unquotedMatches(_duration, text).toList();
   if (matches.isEmpty) return (text: text, value: null, error: null);
   if (matches.length > 1) {
     return (
@@ -733,8 +728,7 @@ final _allDay = RegExp(r'\ball[ -]+day\b', caseSensitive: false);
   DateTime reference, {
   bool allowLeading = false,
 }) {
-  for (final match in _allDay.allMatches(text)) {
-    if (_quoted(text, match)) continue;
+  for (final match in _unquotedMatches(_allDay, text)) {
     final before = text.substring(0, match.start).trim();
     final after = text.substring(match.end).trim();
     if (after.isEmpty ||
@@ -776,11 +770,12 @@ final _approximateClock = RegExp(
   caseSensitive: false,
 );
 
-bool _isUnresolvedZone(String text) =>
-    [_zoneAfterClock, _zoneAfterDate, _isoDateTime, _explicitZoneSuffix].any(
-      (pattern) =>
-          pattern.allMatches(text).any((match) => !_quoted(text, match)),
-    );
+bool _isUnresolvedZone(String text) => [
+  _zoneAfterClock,
+  _zoneAfterDate,
+  _isoDateTime,
+  _explicitZoneSuffix,
+].any((pattern) => _unquotedMatches(pattern, text).isNotEmpty);
 
 final _clock = RegExp(
   r'^(\d{1,2})(?::(\d{2}))?(?:[ \t]*([ap])\.?m\.?)?$',
@@ -1055,6 +1050,25 @@ bool _isOvernight(int start, int end) =>
 bool _quoted(String text, RegExpMatch match) => _doubleQuotes
     .allMatches(text)
     .any((quote) => match.start >= quote.start && match.end <= quote.end);
+
+Iterable<RegExpMatch> _unquotedMatches(RegExp pattern, String text) sync* {
+  final matches = pattern.allMatches(text).iterator;
+  if (!matches.moveNext()) return;
+  // Both streams are ordered. Ignore only matches fully inside a quote.
+  final quotes = _doubleQuotes.allMatches(text).iterator;
+  var hasQuote = quotes.moveNext();
+  do {
+    final match = matches.current;
+    while (hasQuote && quotes.current.end < match.start) {
+      hasQuote = quotes.moveNext();
+    }
+    if (!hasQuote ||
+        match.start < quotes.current.start ||
+        match.end > quotes.current.end) {
+      yield match;
+    }
+  } while (matches.moveNext());
+}
 
 String _remove(String text, int start, int end) {
   final before = text.substring(0, start).trimRight();
