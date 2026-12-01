@@ -366,6 +366,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   Timer? _todayFitTimer;
   Object? _todayFitSource;
   _TodayFitResult? _todayFit;
+  var _todayFitVerification = 0;
   var _todayFitChecking = false;
   var _todayFitQueued = false;
   var _planningDay = false;
@@ -575,7 +576,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
     if (!_loading && state == AppLifecycleState.resumed) {
       _queueAutomationCalendarCheck();
-      _queueTodayFit();
+      _recheckTodayFit();
       unawaited(_refreshExternalCalendars(force: true));
       if (_reminderWorkspace case final saved?) {
         _queueReminderSync(saved, force: true);
@@ -3100,7 +3101,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       _inspected = null;
       _inspectedReturnDestination = null;
     });
-    _queueTodayFit();
+    _recheckTodayFit();
     return true;
   }
 

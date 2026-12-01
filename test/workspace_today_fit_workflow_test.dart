@@ -112,4 +112,112 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final resume in [false, true]) {
+    testWidgets(
+      'Today withdraws a fit after ${resume ? 'resuming' : 'returning'} to a newer saved workspace',
+      (tester) async {
+        final previous = SharedPreferencesAsyncPlatform.instance;
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.empty();
+        addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(1440, 900);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final now = DateTime.now();
+        final day = dateOnly(now);
+        if (plusDays(day, 1).difference(now) <=
+            const Duration(minutes: 1, seconds: 4)) {
+          markTestSkipped('The fixture needs an open minute before midnight.');
+          return;
+        }
+        final workspace = WorkspaceData(
+          events: [],
+          tasks: [
+            TaskItem(
+              id: 'follow-up',
+              title: 'Send follow-up',
+              category: 'work',
+              date: day,
+              estimatedMinutes: 1,
+            ),
+          ],
+          notes: [],
+          sections: {
+            'schedulingSettings': SchedulingSettings(
+              availability: [
+                WeeklyAvailability(
+                  id: 'working-time',
+                  weekdays: [day.weekday],
+                  startMinute: 0,
+                  endMinute: 1440,
+                  categories: ['work'],
+                ),
+              ],
+            ).toJson(),
+          },
+        );
+        final preferences = SharedPreferencesAsync();
+        await preferences.setString('easy.workspace.v1', workspace.encode());
+        await tester.pumpWidget(
+          const EasyApp(openStore: openPreferenceWorkspaceStore),
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+        expect(find.text('Fits now'), findsOneWidget);
+
+        if (resume) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+        } else {
+          await tester.tap(find.bySemanticsLabel('Tasks').hitTestable().first);
+        }
+        await tester.pumpAndSettle();
+
+        final otherWindow = await openPreferenceWorkspaceStore(
+          preferences: preferences,
+          readLegacy: () async =>
+              throw StateError('Expected the saved fixture'),
+        );
+        final before = await otherWindow.read();
+        final booked = workspace.copyWith(
+          events: [
+            CalendarEvent(
+              id: 'call',
+              title: 'Newly booked call',
+              start: now.subtract(const Duration(minutes: 1)),
+              end: now.add(const Duration(minutes: 15)),
+              category: 'work',
+            ),
+          ],
+        );
+        final latest = await otherWindow.save(
+          WorkspaceMutation.workspace(booked.encode()),
+          expectedRevision: before.revision,
+        );
+
+        if (resume) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        } else {
+          await tester.tap(find.bySemanticsLabel('Today').hitTestable().first);
+        }
+        await tester.pump();
+        expect(find.text('Fits now'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 150));
+        await tester.pumpAndSettle();
+        expect(find.text('Send follow-up'), findsOneWidget);
+        expect(find.text('Fits now'), findsNothing);
+        expect((await otherWindow.read()).revision, latest.revision);
+        await otherWindow.close();
+        await tester.pumpWidget(const SizedBox());
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

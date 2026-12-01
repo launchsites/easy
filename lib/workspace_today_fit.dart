@@ -134,6 +134,8 @@ _TodayFitResult _projectTodayFit(_TodayFitInput input) {
 
 extension _WorkspaceTodayFit on _WorkspaceState {
   Object get _todayFitRevision => (
+    _todayFitVerification,
+    _persistedRevision,
     _reviewAvailabilityRevision,
     _data.tasks,
     _data.sections[recurringTasksSection],
@@ -222,6 +224,26 @@ extension _WorkspaceTodayFit on _WorkspaceState {
     );
   }
 
+  void _withdrawTodayFit() {
+    if (_todayFit != null) _changeWorkspaceView(() => _todayFit = null);
+  }
+
+  void _recheckTodayFit() {
+    if (_destination == _Destination.today) {
+      _todayFitVerification++;
+      _withdrawTodayFit();
+    }
+    _queueTodayFit();
+  }
+
+  Future<int?> _readTodayFitRevision() async {
+    final store = _store!;
+    if (store is WorkspaceHistoryStore) {
+      return (await store.listHistory()).firstOrNull?.revision;
+    }
+    return (await store.read().timeout(const Duration(seconds: 5))).revision;
+  }
+
   Future<void> _updateTodayFit() async {
     if (!_maySuggestTodayFit) return;
     if (_todayFitChecking) {
@@ -289,6 +311,14 @@ extension _WorkspaceTodayFit on _WorkspaceState {
           ? await compute(_projectTodayFit, input)
           : _projectTodayFit(input);
       if (!_maySuggestTodayFit || source != _todayFitRevision) return;
+      if (next.id != null) {
+        final savedRevision = await _readTodayFitRevision();
+        if (!_maySuggestTodayFit || source != _todayFitRevision) return;
+        if (savedRevision == null || savedRevision != _persistedRevision) {
+          _withdrawTodayFit();
+          return;
+        }
+      }
       _changeWorkspaceView(() {
         _todayFit = next;
         _todayFitSource = source;
@@ -298,7 +328,7 @@ extension _WorkspaceTodayFit on _WorkspaceState {
         delay.isNegative ? const Duration(milliseconds: 100) : delay,
       );
     } on Object {
-      if (mounted) _changeWorkspaceView(() => _todayFit = null);
+      if (source == _todayFitRevision) _withdrawTodayFit();
     } finally {
       _todayFitChecking = false;
       if (_todayFitQueued) {
