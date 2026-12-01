@@ -146,6 +146,7 @@ part 'workspace_note_photos.dart';
 part 'workspace_note_recovery.dart';
 part 'workspace_note_selection.dart';
 part 'workspace_note_trash.dart';
+part 'workspace_record_deletion.dart';
 part 'workspace_repeating_tasks.dart';
 part 'workspace_category_views.dart';
 part 'workspace_search.dart';
@@ -348,6 +349,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   int? _persistedRevision;
   var _openingStore = false;
   var _reviewSaving = false;
+  var _recordDeletionOpen = false;
   var _activityActionOpen = false;
   var _futureRemovalOpen = false;
   var _manualSyncOpen = false;
@@ -3210,78 +3212,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       await _skipRepeatingTask(row);
       return;
     }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete ${_recordKind(record).name}?'),
-        content: Text(_recordTitle(record)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    if (_inspected == record) _clearRecordSelection();
-    final id = _recordId(record);
-    final detached = {
-      if (record is TaskItem)
-        for (final child in _data.tasks)
-          if (child.parentId == id) child.id: child.withParent(null),
-    };
-    _update(
-      _data.copyWith(
-        events: record is CalendarEvent
-            ? _data.events.where((item) => item.id != id).toList()
-            : _data.events,
-        tasks: record is TaskItem
-            ? [
-                for (final task in _data.tasks)
-                  if (task.id != id) detached[task.id] ?? task,
-              ]
-            : _data.tasks,
-      ),
-    );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${spaceName(_recordKind(record).name)} deleted'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            if (record is TaskItem) {
-              _restoreTask(record, detached);
-            } else {
-              _saveRecord(record);
-            }
-          },
-        ),
-      ),
-    );
-  }
-
-  void _restoreTask(TaskItem saved, Map<String, TaskItem> detached) {
-    if (_data.tasks.any((task) => task.id == saved.id)) return;
-    final restored =
-        taskParentIssue(_data.tasks, saved.id, saved.parentId) == null
-        ? saved
-        : saved.withParent(null);
-    final candidates = [..._data.tasks, restored];
-    final hierarchy = TaskHierarchy(candidates);
-    final tasks = [
-      for (final task in candidates)
-        if (identical(detached[task.id], task) &&
-            hierarchy.parentIssue(task.id, restored.id) == null)
-          task.withParent(restored.id)
-        else
-          task,
-    ];
-    _update(_data.copyWith(tasks: tasks));
+    await _confirmLocalRecordDeletion(record);
   }
 
   NoteItem? _homeNote() {
