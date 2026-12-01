@@ -208,6 +208,32 @@ void main() {
     expect(current.snapshot.workoutPlanJson, isEmpty);
   });
 
+  test('a current WAL workspace opens during another write', () async {
+    final first = await open();
+    final before = await first.read();
+    final writer = sqlite3.open(path);
+    late final WorkspaceStore reopened;
+    try {
+      expect(writer.select('PRAGMA journal_mode').single.values.single, 'wal');
+      writer.execute('BEGIN IMMEDIATE');
+      reopened = await open(
+        legacy: () async =>
+            throw StateError('The workspace is already seeded.'),
+      );
+      final read = await reopened.read();
+      expect(read.revision, before.revision);
+      expect(read.snapshot.workspaceJson, before.snapshot.workspaceJson);
+    } finally {
+      if (!writer.autocommit) writer.execute('ROLLBACK');
+      writer.close();
+    }
+    final after = await reopened.save(
+      WorkspaceMutation.workspace(_workspace('after the other writer')),
+      expectedRevision: before.revision,
+    );
+    expect(after.revision, before.revision + 1);
+  });
+
   test('separate openers do not overwrite an already migrated store', () async {
     final stores = await Future.wait([
       open(legacy: () async => _seed('first seed')),

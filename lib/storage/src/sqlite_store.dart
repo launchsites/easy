@@ -334,13 +334,22 @@ class _SqliteDatabase {
     }
   }
 
-  bool _ensureSchema() => _transaction(() {
-    final id = _database.select('PRAGMA application_id').single.values.single;
-    final version = _database
-        .select('PRAGMA user_version')
-        .single
-        .values
-        .single;
+  (int, int) _schemaIdentity() => (
+    _database.select('PRAGMA application_id').single.values.single as int,
+    _database.select('PRAGMA user_version').single.values.single as int,
+  );
+
+  bool _ensureSchema() {
+    // A current WAL workspace can open while a different connection writes.
+    if (_readTransaction(_schemaIdentity) == (_applicationId, _schemaVersion)) {
+      return false;
+    }
+    return _transaction(_installOrMigrateSchema);
+  }
+
+  bool _installOrMigrateSchema() {
+    final (id, version) = _schemaIdentity();
+    // Another opener may have migrated after the read-only check.
     if (id == _applicationId && version == _schemaVersion) return false;
     if (id == _applicationId && version == 1) {
       _installHistorySchema();
@@ -385,7 +394,7 @@ class _SqliteDatabase {
     ''');
     _installHistorySchema();
     return false;
-  });
+  }
 
   void _installHistorySchema() {
     SqliteDocuments.migrate(_database);
