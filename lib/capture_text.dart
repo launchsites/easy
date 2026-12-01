@@ -311,6 +311,12 @@ TaskCaptureText parseTaskCapture(
   DateTime? now,
 }) {
   final text = input.trim();
+  if (taskEntryUsesRepeat(text)) {
+    return TaskCaptureText(
+      title: text,
+      error: 'Open Capture review for this repeat, or set Repeat on a saved task.',
+    );
+  }
   final reference = _day(now?.toLocal() ?? date);
   // A task clock belongs to a deadline only when it directly follows a date.
   // A single bare hour in that position uses the device's 24-hour clock.

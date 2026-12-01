@@ -68,6 +68,7 @@ _CaptureClause _classifyClause(
       scope.issues.isEmpty &&
       text.isNotEmpty &&
       text.length <= 3000 &&
+      !taskEntryUsesRepeat(text) &&
       !_unsafeEnrichment.hasMatch(text);
   final choices = <String>[];
   if (safe &&

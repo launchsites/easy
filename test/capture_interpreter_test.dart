@@ -2,6 +2,65 @@ import 'package:easy/capture/capture_interpreter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('one explicit weekday becomes a separately reviewed repeating task', () {
+    for (final text in [
+      'Call Grandma every Thursday',
+      'Task: Call Grandma every Thursday',
+      'Task: every Thursday call Grandma',
+      'Every Thursday call Grandma',
+      'Call Grandma on every Thursday',
+    ]) {
+      final input = _input(text);
+      final review = interpretCapture(input);
+      final proposal = review.proposals.single;
+      final task = proposal.draft as CaptureTaskDraft;
+      expect(task.title.toLowerCase(), 'call grandma', reason: text);
+      expect(task.dueDate!.weekday, DateTime.thursday);
+      expect(task.repeatWeekday, DateTime.thursday);
+      expect(proposal.isReady, isTrue, reason: text);
+      expect(proposal.requiresManualSelection, isTrue);
+      expect(proposal.span.textFrom(input.text), text);
+      expect(captureEnrichmentChoices(input), isEmpty);
+    }
+  });
+
+  test(
+    'relative dates, times and multiple repeat rules keep the task unresolved',
+    () {
+      for (final text in [
+        'Call Grandma every Thursday at 6 p.m.',
+        'Call Grandma at 6 every Thursday',
+        'Call Grandma at six every Thursday',
+        'Call Grandma every other Thursday',
+        'Call Grandma every Thursday and Saturday',
+        'Call Grandma every month',
+        'Call Grandma every Thursday for 10 minutes',
+        'Call Grandma 2026-11-05 every Thursday',
+        'Call Grandma tomorrow every Thursday',
+        'Call Grandma every Thursday @UTC',
+        'Call Grandma each Thursday',
+        'Call Grandma every single Thursday',
+      ]) {
+        final input = _input(text, voiceTranscript: true);
+        final proposal = interpretCapture(input).proposals.single;
+        final task = proposal.draft as CaptureTaskDraft;
+        expect(task.title, text);
+        expect(task.dueDate, isNull);
+        expect(task.repeatWeekday, isNull);
+        expect(proposal.isReady, isFalse, reason: text);
+        expect(proposal.issues.single.code, CaptureIssueCode.invalidSchedule);
+        expect(captureEnrichmentChoices(input), isEmpty);
+      }
+
+      final mixed = interpretCapture(
+        _input('Task: Call Grandma every Thursday and Task: Send the brief'),
+      );
+      expect(mixed.proposals.first.requiresManualSelection, isTrue);
+      expect(mixed.proposals.last.draft.title, 'Send the brief');
+      expect(mixed.proposals.last.requiresManualSelection, isFalse);
+    },
+  );
+
   test('review retains explicit Calendar timing while model choices stay local to eligible clauses', () {
     final input = _input(
       'Event: every Tuesday 6–7pm Boxing @UTC; '

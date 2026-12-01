@@ -3960,17 +3960,34 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       }
       switch (draft) {
         case CaptureTaskDraft():
-          tasks.add(
-            TaskItem(
-              id: id,
-              title: draft.title,
-              category:
-                  draft.category ?? _reviewDefaultCategory(proposal) ?? '',
-              date:
-                  draft.dueDate ?? _captureDefaults.dateFor(source.capturedAt),
-              schedulingHold: taskSchedulingHoldHint(draft.title),
-            ),
+          final task = TaskItem(
+            id: id,
+            title: draft.title,
+            category: draft.category ?? _reviewDefaultCategory(proposal) ?? '',
+            date: draft.dueDate ?? _captureDefaults.dateFor(source.capturedAt),
+            schedulingHold: taskSchedulingHoldHint(draft.title),
           );
+          if (draft.repeatWeekday case final weekday?) {
+            final first = draft.dueDate;
+            if (_taskSeriesUnreadable ||
+                first == null ||
+                first.weekday != weekday ||
+                _taskFeed.ids.contains(id) ||
+                repeats.containsKey(id)) {
+              return 'Review this repeating task before adding it.';
+            }
+            repeats[id] = RecurringTaskSeries(
+              id: id,
+              task: task,
+              rule: InternalRecurrenceRule(
+                frequency: InternalRecurrenceFrequency.weekly,
+                weekdays: [weekday],
+              ),
+              startDate: first,
+              timeZoneId: _planningPreferences()?.timeZoneId,
+            );
+          }
+          tasks.add(task);
         case CaptureEventDraft():
           final start = draft.start;
           final end = draft.end;
@@ -4133,9 +4150,15 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       updated = updated.withSection(_nutritionKey, nutrition.toJson());
     }
     if (repeats.isNotEmpty) {
-      updated = _withTaskSeries(updated, [
+      final series = [
         for (final series in _taskFeed.series) repeats[series.id] ?? series,
-      ]);
+        for (final entry in repeats.entries)
+          if (!_taskFeed.ids.contains(entry.key)) entry.value,
+      ];
+      if (_taskSeriesUnreadable || series.length > maximumTaskSeries) {
+        return 'The repeating tasks could not be saved.';
+      }
+      updated = _withTaskSeries(updated, series);
     }
     List<InternalRecurringEvent>? calendarSeries;
     if (eventRepeats.isNotEmpty) {

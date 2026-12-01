@@ -3,6 +3,7 @@ import 'package:easy/calendar_sources/internal_workspace_feed.dart';
 import 'package:easy/capture/capture_review_sheet.dart';
 import 'package:easy/main.dart';
 import 'package:easy/storage/workspace_store.dart';
+import 'package:easy/tasks/task_workspace_feed.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,37 +15,75 @@ const _key = 'easy.test.calendar-capture-review';
 const _repeat = 'Event in Work: every Tuesday 19:00 Boxing @America/New_York';
 const _single = 'Event: 2026-11-05 19:00–20:00 Check-in @UTC';
 const _task = 'Task: Send the brief';
+const _weeklyTask = 'Task in Personal: Call Grandma every Thursday';
 final _sheet = find.byType(CaptureReviewSheet);
 
 void main() {
   testWidgets(
-    'a mixed review adds only the explicitly selected scheduled rows in one transaction',
+    'a mixed review creates explicitly selected task and event series in one transaction',
     (tester) async {
-      final store = await _open(tester, '$_task; $_repeat; $_single');
+      final store = await _open(
+        tester,
+        '$_task; $_repeat; $_single; $_weeklyTask',
+      );
       final before = await store.read();
       final staged = WorkspaceData.decode(before.snapshot.workspaceJson);
       expect(staged.events, isEmpty);
       expect(staged.tasks, isEmpty);
       expect(staged.captures.single.applied, isFalse);
+      expect(readTaskSeries(staged.sections[recurringTasksSection]), isEmpty);
 
       final repeat = find.widgetWithText(CheckboxListTile, 'Boxing');
       final named = find.widgetWithText(CheckboxListTile, 'Check-in');
       final task = find.widgetWithText(CheckboxListTile, 'Send the brief');
+      final weeklyTask = find.widgetWithText(CheckboxListTile, 'Call Grandma');
       expect(tester.widget<CheckboxListTile>(task).value, isTrue);
       expect(tester.widget<CheckboxListTile>(repeat).value, isFalse);
       expect(tester.widget<CheckboxListTile>(named).value, isFalse);
+      expect(tester.widget<CheckboxListTile>(weeklyTask).value, isFalse);
       expect(find.textContaining('Every Tuesday'), findsOneWidget);
       expect(find.textContaining(' · America/New_York'), findsOneWidget);
       expect(find.textContaining(' · UTC'), findsOneWidget);
+      expect(find.textContaining('Every Thursday · First'), findsOneWidget);
 
       await _tap(tester, repeat);
       await _tap(tester, named);
-      await _tap(tester, find.widgetWithText(FilledButton, 'Add 3 items'));
+      await _tap(tester, weeklyTask);
+      await _tap(tester, find.widgetWithText(FilledButton, 'Add 4 items'));
       expect(_sheet, findsNothing);
       final saved = await store.read();
       expect(saved.revision, before.revision + 1);
       final data = WorkspaceData.decode(saved.snapshot.workspaceJson);
-      expect(data.tasks.single.title, 'Send the brief');
+      final tasks = readTaskSeries(data.sections[recurringTasksSection]);
+      final stored = data.tasks.singleWhere(
+        (task) => task.title == 'Call Grandma',
+      );
+      final weekly = tasks.single;
+      expect(weekly.id, stored.id);
+      expect(stored.category, 'personal');
+      expect(stored.date!.weekday, DateTime.thursday);
+      final first = DateTime.utc(
+        stored.date!.year,
+        stored.date!.month,
+        stored.date!.day,
+      );
+      final upcoming = weekly.occurrences(
+        windowStart: first,
+        windowEnd: first.add(const Duration(days: 14)),
+      );
+      expect(upcoming.map((row) => row.identityDate), [
+        first,
+        first.add(const Duration(days: 7)),
+      ]);
+      expect(upcoming.map((row) => row.task.title), [
+        'Call Grandma',
+        'Call Grandma',
+      ]);
+      expect(upcoming.first.rule.weekdays, [DateTime.thursday]);
+      expect(
+        TaskWorkspaceFeed(tasks).standalone(data.tasks).single.title,
+        'Send the brief',
+      );
       expect(data.captures.single.applied, isTrue);
       final trail = readInternalSeries(
         data.sections[workspaceCalendarSeriesSection],
@@ -70,9 +109,10 @@ void main() {
   );
 
   testWidgets(
-    'a stale reviewed calendar batch cannot create an event or series',
+    'a stale reviewed batch cannot create a repeating task or calendar event',
     (tester) async {
-      final store = await _open(tester, '$_task; $_repeat');
+      final store = await _open(tester, '$_weeklyTask; $_repeat');
+      await _tap(tester, find.widgetWithText(CheckboxListTile, 'Call Grandma'));
       await _tap(tester, find.widgetWithText(CheckboxListTile, 'Boxing'));
       final concurrent = await store.save(
         WorkspaceMutation.addRecord(WorkspaceRecordCollection.tasks, {
@@ -91,6 +131,7 @@ void main() {
       final data = WorkspaceData.decode(after.snapshot.workspaceJson);
       expect(data.tasks.single.id, 'another-window');
       expect(data.events, isEmpty);
+      expect(readTaskSeries(data.sections[recurringTasksSection]), isEmpty);
       expect(
         readInternalSeries(data.sections[workspaceCalendarSeriesSection]),
         isEmpty,

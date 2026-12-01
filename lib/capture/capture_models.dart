@@ -153,9 +153,15 @@ sealed class CaptureDraft {
 }
 
 class CaptureTaskDraft extends CaptureDraft {
-  const CaptureTaskDraft({required super.title, super.category, this.dueDate});
+  const CaptureTaskDraft({
+    required super.title,
+    super.category,
+    this.dueDate,
+    this.repeatWeekday,
+  });
 
   final DateTime? dueDate;
+  final int? repeatWeekday;
 
   @override
   CaptureIntentKind get kind => CaptureIntentKind.task;
@@ -285,6 +291,7 @@ class CaptureProposal {
   bool get requiresManualSelection =>
       requiresSelection ||
       switch (draft) {
+        CaptureTaskDraft(:final repeatWeekday) => repeatWeekday != null,
         CaptureEventDraft(:final usesRepeatOrTimeZone) => usesRepeatOrTimeZone,
         _ => false,
       };

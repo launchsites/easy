@@ -111,6 +111,11 @@ final _clockCue = RegExp(
   r'\b(?:\d{1,2}:\d{2}|\d{1,2}\s*[ap]\.?m\.?|at\s+(?:noon|midnight))\b',
   caseSensitive: false,
 );
+final _taskRepeatClock = RegExp(
+  r'\b(?:at|by|before|after|around|about)\s+(?:\d{1,2}|one|two|three|four|five|'
+  r'six|seven|eight|nine|ten|eleven|twelve|noon|midnight)\b',
+  caseSensitive: false,
+);
 final _uncertainTime = RegExp(
   r'\b(?:daylight\s+saving|clocks\s+(?:go|move)\s+(?:back|forward)|DST)\b'
   r'|\b(?:\d{1,2}:\d{2}|\d{1,2}\s*[ap]\.?m\.?)\s+(?:UTC|GMT|BST|EST|EDT|CET|CEST|PST|PDT)\b',
@@ -458,6 +463,12 @@ _Lead? _readLead(
           null) {
     return _Lead(CaptureIntentKind.task, body);
   }
+  if (readTaskEntryRepeat(text) case (text: final title, weekday: final int _)
+      when impliedEvent &&
+          _taskVerb.hasMatch(title) &&
+          _unquotedMatch(_clockCue, title) == null) {
+    return _Lead(CaptureIntentKind.task, body);
+  }
   if (_meetingPhrase.hasMatch(text) ||
       (impliedEvent && _clockCue.hasMatch(text))) {
     return _Lead(CaptureIntentKind.event, body);
@@ -706,6 +717,47 @@ Object _makeProposal(
   CaptureDraft draft;
   switch (lead.kind!) {
     case CaptureIntentKind.task:
+      if (readTaskEntryRepeat(text) case final repeat?) {
+        var weekday = repeat.weekday;
+        if (_unquotedMatch(_dateEnrichment, repeat.text) != null ||
+            _unquotedMatch(_dateCue, repeat.text) != null ||
+            _unquotedMatch(_clockCue, repeat.text) != null ||
+            _unquotedMatch(_taskRepeatClock, repeat.text) != null) {
+          weekday = null;
+        }
+        DateTime? first;
+        if (weekday != null) {
+          final anchorDay = DateTime.utc(anchor.year, anchor.month, anchor.day);
+          final civil = anchorDay.add(
+            Duration(days: (weekday - anchorDay.weekday) % 7),
+          );
+          final local = DateTime(civil.year, civil.month, civil.day);
+          if (local.year == civil.year &&
+              local.month == civil.month &&
+              local.day == civil.day) {
+            first = local;
+          }
+        }
+        if (first == null) {
+          issues.add(
+            CaptureIssue(
+              CaptureIssueCode.invalidSchedule,
+              'Use Repeat to set this task’s dates and times.',
+              span: body.span,
+            ),
+          );
+        } else {
+          addEvidence('dueDate', CaptureProvenance.derived);
+          addEvidence('repeatWeekday', CaptureProvenance.explicit);
+        }
+        draft = CaptureTaskDraft(
+          title: first == null ? text : _title(repeat.text),
+          category: category,
+          dueDate: first,
+          repeatWeekday: first == null ? null : weekday,
+        );
+        break;
+      }
       final parsed = parseTaskCapture(text, date: anchor, now: anchor);
       var due = parsed.dueDate;
       if (_hasUnresolvedNumericDate(text) ||

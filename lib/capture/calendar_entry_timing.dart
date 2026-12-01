@@ -73,10 +73,9 @@ readCalendarEntryTiming(String input) {
       calendarEntryUsesRepeat(following)) {
     return (text: text, weekday: null, zone: zone, error: _invalidRepeat);
   }
-  final day = repeat[1]!.toLowerCase().substring(0, 3);
   return (
     text: following.replaceFirst(_repeatPunctuation, ''),
-    weekday: _weekdays.indexOf(day) + 1,
+    weekday: _weekdayNumber(repeat[1]!),
     zone: zone,
     error: null,
   );
@@ -86,11 +85,44 @@ readCalendarEntryTiming(String input) {
 /// one-time event.
 bool calendarEntryUsesRepeat(String text) =>
     _repeatPrefix.hasMatch(text.trimLeft()) ||
-    _repeatAnywhere
-        .allMatches(text)
-        .any((match) => !_quoted(text, match.start));
+    _containsUnquotedRepeat(_repeatAnywhere, text);
 
 bool calendarEntryUsesNamedZone(String text) => _explicitZones(text).isNotEmpty;
+
+bool taskEntryUsesRepeat(String text) =>
+    _containsUnquotedRepeat(_repeatAnywhere, text) ||
+    _containsUnquotedRepeat(_taskRepeatVariants, text);
+
+bool _containsUnquotedRepeat(RegExp pattern, String text) =>
+    pattern.allMatches(text).any((match) => !_quoted(text, match.start));
+
+/// A single weekly task date can follow the title or lead it. A null weekday
+/// retains an explicit cadence that needs the Repeat editor.
+({String text, int? weekday})? readTaskEntryRepeat(String text) {
+  if (!taskEntryUsesRepeat(text)) return null;
+  if (calendarEntryUsesNamedZone(text)) return (text: text, weekday: null);
+  if (_weeklyPrefix.firstMatch(text) case final prefix?) {
+    final rest = text.substring(prefix.end);
+    if (!_additionalWeekday.hasMatch(rest) && !taskEntryUsesRepeat(rest)) {
+      final title = rest.replaceFirst(_repeatPunctuation, '').trim();
+      if (title.isNotEmpty) {
+        return (text: title, weekday: _weekdayNumber(prefix[1]!));
+      }
+    }
+  }
+  if (_weeklyTaskSuffix.firstMatch(text) case final suffix?) {
+    final title = text.substring(0, suffix.start).trim();
+    if (title.isNotEmpty &&
+        !_quoted(text, suffix.start) &&
+        !taskEntryUsesRepeat(title)) {
+      return (text: title, weekday: _weekdayNumber(suffix[1]!));
+    }
+  }
+  return (text: text, weekday: null);
+}
+
+int _weekdayNumber(String name) =>
+    _weekdays.indexOf(name.toLowerCase().substring(0, 3)) + 1;
 
 Iterable<RegExpMatch> _explicitZones(String text) =>
     _zoneToken.allMatches(text).where((match) {
@@ -156,10 +188,19 @@ final _weeklyPrefix = RegExp(
   '^every[ \\t]+($_weekday)\\.?(?=\\s|[,/:&]|\$)',
   caseSensitive: false,
 );
+final _weeklyTaskSuffix = RegExp(
+  '\\s+(?:on[ \\t]+)?every[ \\t]+($_weekday)[.!?]?\$',
+  caseSensitive: false,
+);
 final _repeatAnywhere = RegExp(
   '(?<!\\w)every[ \\t]+(?:(?:other|second|third|\\d+)[ \\t]+)?'
   '(?:$_weekday|weekdays?|weekends?|days?|weeks?|months?|years?|'
   'mornings?|afternoons?|evenings?)\\b',
+  caseSensitive: false,
+);
+final _taskRepeatVariants = RegExp(
+  '(?<!\\w)(?:each|every[ \\t]+(?:single|alternate|first|fourth|fifth))[ \\t]+'
+  '(?:$_weekday|weekdays?|weekends?|days?|weeks?|months?|years?)\\b',
   caseSensitive: false,
 );
 final _additionalWeekday = RegExp(

@@ -2,6 +2,28 @@ import 'package:easy/capture_text.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('one-shot task capture keeps explicit repeat text intact', () {
+    for (final text in [
+      'Call Grandma every Thursday',
+      'Call Grandma every Thursday at 6 p.m.',
+      'Call Grandma every other Thursday',
+      'Call Grandma each Thursday',
+      'Call Grandma every single Thursday',
+    ]) {
+      final task = parseTaskCapture(text, date: DateTime(2026, 12, 1));
+      expect(task.title, text);
+      expect(task.error, contains('Capture review'));
+      expect(task.dueDate, isNull);
+      expect(task.dueAt, isNull);
+    }
+    final ordinary = parseTaskCapture(
+      'Every hour counts',
+      date: DateTime(2026, 12, 1),
+    );
+    expect(ordinary.title, 'Every hour counts');
+    expect(ordinary.error, isNull);
+  });
+
   final monday = DateTime(2026, 11, 23);
 
   test('a recognized slash suffix selects a category without changing literal slashes', () {

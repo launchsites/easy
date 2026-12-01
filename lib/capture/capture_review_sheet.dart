@@ -625,6 +625,8 @@ class _ProposalTile extends StatelessWidget {
         ? anchor
         : defaultTaskDate!(anchor);
     final detail = switch (draft) {
+      CaptureTaskDraft(:final dueDate?, :final repeatWeekday?) =>
+        'Every ${calendarWeekdayLabel(repeatWeekday)} · First ${date(dueDate)}',
       CaptureTaskDraft(:final dueDate) =>
         dueDate == null
             ? (preferred == null ? 'Inbox' : '${date(preferred)} (default)')
