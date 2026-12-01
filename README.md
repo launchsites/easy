@@ -31,6 +31,8 @@ python3 -m http.server 3000 --bind 127.0.0.1 --directory build/web
 
 [Open the local browser build](http://127.0.0.1:3000/)
 
+Use Command+N on macOS or Ctrl+N on Linux to create an item in the current desktop view. If your browser handles the shortcut itself, use Easy’s **New** button.
+
 On Debian-based Linux, the build uses Clang, CMake, Ninja, GTK 3, GStreamer and libsecret development packages. Audio playback uses GStreamer plugins. The microphone adapter uses PulseAudio-compatible tools and FFmpeg.
 
 ```sh

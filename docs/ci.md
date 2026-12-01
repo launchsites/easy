@@ -22,7 +22,11 @@ The workflows request read-only repository contents and use GitHub's checkout ac
 
 | Hosted check | Revision | Result |
 | --- | --- | --- |
+| Linux review | `b0db2ec` | The full suite passed 1,224 Dart tests, both daylight-saving suites, the browser checks and both release builds. The exact extracted package passed 38 native checks. The public archive matched the checksum when downloaded without credentials. [Build](https://github.com/launchsites/easy/actions/runs/46577340625) · [Package smoke](https://github.com/launchsites/easy/actions/runs/46577412104) · [Public download verification](https://github.com/launchsites/easy/actions/runs/46578922435) |
+| Linux review | `9b49c1c` | Analysis, 1,217 Dart tests, browser storage and TLS media, daylight-saving transitions, and web and Linux builds passed. The extracted archive passed 38 native checks, and a separate unauthenticated download matched its checksum. [Build](https://github.com/launchsites/easy/actions/runs/46572718228) · [Package smoke](https://github.com/launchsites/easy/actions/runs/46574393387) · [Public download verification](https://github.com/launchsites/easy/actions/runs/46574759030) |
 | Linux review | `fc188ee` | Analysis, 1,172 Dart tests, browser storage and TLS media, New York and Lord Howe, and web and Linux builds passed. The extracted archive passed 38 desktop, mobile, onboarding, workout, and reopen checks. An unauthenticated download matched the package checksum. [Build](https://github.com/launchsites/easy/actions/runs/46565971656) · [Package smoke](https://github.com/launchsites/easy/actions/runs/46566376386) · [Public download verification](https://github.com/launchsites/easy/actions/runs/46567890386) |
+| Android review | `aff641a` | ARM64, ARMv7 and x86-64 packages passed release lint, signature, alignment and compiled-policy checks. An independent runner checked all uploaded package hashes, installed the original x86-64 APK on AOSP 36 and completed a touch navigation and Calendar save. [Packages](https://github.com/launchsites/easy/actions/runs/46575180084) · [Uploaded APK smoke](https://github.com/launchsites/easy/actions/runs/46575252189) |
+| Apple runtime | `aff641a` | The macOS release and iPhone 17 simulator launched and verified private SQLite. The iPhone granted EventKit access and the native bridge verified two unchanged disposable local calendars. [Apple SDK check](https://github.com/launchsites/easy/actions/runs/46574812490) |
 | Apple and Android runtime | `0775b90` | The Mac app and iPhone simulator verified first-launch private storage. A separate iPhone check read two disposable EventKit calendars. Android verified photo recovery across two cold starts and a touch journey from navigation through Calendar save. [Apple](https://github.com/launchsites/easy/actions/runs/46565906980) · [Android](https://github.com/launchsites/easy/actions/runs/46565907202) |
 | Linux | `dd7d40d` | Analysis, Python checks, the full Flutter suite, both DST runs, release compilation, and archive extraction passed. [Run](https://github.com/launchsites/easy/actions/runs/45374941201) |
 | Linux package startup | `dd7d40d` | The downloadable package passed checksum, source, and library checks and launched in disposable X11 profiles for the native smoke suite. [Run](https://github.com/launchsites/easy/actions/runs/45375530947) |
@@ -36,12 +40,12 @@ The workflows request read-only repository contents and use GitHub's checkout ac
 
 ## Review builds
 
-The public Linux review build comes from `fc188ee` and includes a SHA-256 checksum. Extract the archive and run `./easy` from the extracted `easy` directory. The Android ZIPs come from `477594a`, require GitHub sign-in, and contain development-signed APKs.
+The public Linux review build comes from `b0db2ec` and includes a SHA-256 checksum. Extract the archive and run `./easy` from the extracted `easy` directory. The Android ZIPs come from `aff641a`, require GitHub sign-in, and contain development-signed APKs.
 
-- [Linux x86-64](https://github.com/launchsites/easy/releases/download/linux-review-fc188ee/easy-linux-x64.tar.gz) · [SHA-256 checksum](https://github.com/launchsites/easy/releases/download/linux-review-fc188ee/SHA256SUMS)
-- [Android ARM64](https://github.com/launchsites/easy/actions/runs/45363351696/artifacts/14906785512)
-- [Android ARMv7](https://github.com/launchsites/easy/actions/runs/45363351696/artifacts/14906246598)
-- [Android x86-64](https://github.com/launchsites/easy/actions/runs/45363351696/artifacts/14906331419)
+- [Linux x86-64](https://github.com/launchsites/easy/releases/download/linux-review-b0db2ec/easy-linux-x64.tar.gz) · [SHA-256 checksum](https://github.com/launchsites/easy/releases/download/linux-review-b0db2ec/SHA256SUMS)
+- [Android ARM64](https://github.com/launchsites/easy/actions/runs/46575180084/artifacts/15451989330)
+- [Android ARMv7](https://github.com/launchsites/easy/actions/runs/46575180084/artifacts/15453025030)
+- [Android x86-64](https://github.com/launchsites/easy/actions/runs/46575180084/artifacts/15452273984)
 
 ## Run the checks locally
 
