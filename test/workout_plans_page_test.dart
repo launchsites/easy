@@ -18,6 +18,7 @@ void main() {
     List<WorkoutPlan> saved = [];
     await _showPlans(tester, onChanged: (plans) => saved = plans);
     await _tap(tester, 'New workout');
+    expect(_inputHasFocus(tester, 'Workout name'), isFalse);
     await _enter(tester, 'Workout name', 'Upper body');
     await _tap(tester, 'Date');
     final now = DateTime.now();
@@ -31,6 +32,7 @@ void main() {
     await _tap(tester, 'OK');
 
     await _tap(tester, 'Add exercise');
+    expect(_inputHasFocus(tester, 'Exercise name'), isFalse);
     await _enter(tester, 'Exercise name', 'Bench press');
     await _tap(tester, 'Rest after logging · Off');
     await _tap(tester, '90 sec');
@@ -370,6 +372,15 @@ void main() {
         }
         expect(_backHasFocus(tester), isTrue);
 
+        final create = find.text('New workout');
+        _focusOf(tester, create).requestFocus();
+        await tester.pump();
+        await _key(tester, LogicalKeyboardKey.enter);
+        expect(_inputHasFocus(tester, 'Workout name'), isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+        await _key(tester, LogicalKeyboardKey.escape);
+        expect(_focusOf(tester, create).hasPrimaryFocus, isTrue);
+
         final plan = find.text('Upper body');
         await _tap(tester, 'Upper body');
         expect(_backHasFocus(tester), isTrue);
@@ -401,6 +412,8 @@ void main() {
         final addExercise = find.text('Add exercise');
         expect(_focusOf(tester, addExercise).hasPrimaryFocus, isTrue);
         await _key(tester, LogicalKeyboardKey.enter);
+        expect(_inputHasFocus(tester, 'Exercise name'), isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
         await _enter(tester, 'Exercise name', 'Cable press');
         await _tap(tester, 'Save exercise');
         expect(_focusOf(tester, addExercise).hasPrimaryFocus, isTrue);
@@ -428,6 +441,16 @@ FocusNode _focusOf(WidgetTester tester, Finder finder) =>
 
 bool _backHasFocus(WidgetTester tester) =>
     _focusOf(tester, find.byType(BackButtonIcon)).hasPrimaryFocus;
+
+bool _inputHasFocus(WidgetTester tester, String label) => tester
+    .widget<EditableText>(
+      find.descendant(
+        of: find.widgetWithText(TextFormField, label),
+        matching: find.byType(EditableText),
+      ),
+    )
+    .focusNode
+    .hasPrimaryFocus;
 
 Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);

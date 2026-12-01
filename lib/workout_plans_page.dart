@@ -246,6 +246,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
   final _form = GlobalKey<FormState>();
   final _saveStatus = GlobalKey();
   final _saveFocus = FocusNode(debugLabel: 'Save workout');
+  final _nameFocus = FocusNode(debugLabel: 'Workout name');
   final _exerciseTrigger = FocusNode(debugLabel: 'Workout exercise trigger');
   late final _id = widget.plan?.id ?? newWorkoutId();
   late String _name = widget.plan?.name ?? '';
@@ -268,6 +269,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
 
   bool get _hasUnsavedChanges =>
       _dirty || (_exerciseDraft?.key.currentState?._dirty ?? false);
+  bool get _focusNameOnEntry => widget.workspace != null && widget.plan == null;
 
   void requestBack() {
     if (_saving) return;
@@ -279,7 +281,14 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    if (_focusNameOnEntry) _nameFocus.requestFocus();
+  }
+
+  @override
   void dispose() {
+    _nameFocus.dispose();
     _saveFocus.dispose();
     _exerciseTrigger.dispose();
     super.dispose();
@@ -518,7 +527,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
       child: _PlanPage(
         title: plan == null ? 'New workout' : 'Edit workout',
         back: workspace == null ? null : ('Back to workout plans', requestBack),
-        autofocusBack: !hasExerciseTrigger,
+        autofocusBack: !hasExerciseTrigger && !_focusNameOnEntry,
         saving: _saving,
         sidebar: workspace == null || workspace.plans.isEmpty
             ? null
@@ -570,6 +579,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
               ),
             ),
           TextFormField(
+            focusNode: _nameFocus,
             initialValue: _name,
             decoration: _field('Workout name'),
             textCapitalization: TextCapitalization.sentences,
@@ -732,6 +742,7 @@ class _WorkoutExerciseEditor extends StatefulWidget {
 
 class _WorkoutExerciseEditorState extends State<_WorkoutExerciseEditor> {
   final _form = GlobalKey<FormState>();
+  final _nameFocus = FocusNode(debugLabel: 'Exercise name');
   late final _id = widget.exercise?.id ?? newWorkoutId();
   late String _name = widget.exercise?.name ?? '';
   late WorkoutExerciseKind _kind =
@@ -751,13 +762,23 @@ class _WorkoutExerciseEditorState extends State<_WorkoutExerciseEditor> {
   WorkoutWeightUnit _weightUnit = WorkoutWeightUnit.kilograms;
   bool _selectedWeightUnit = false;
 
+  bool get _focusNameOnEntry =>
+      widget.workspace != null && widget.exercise == null;
+
   @override
   void initState() {
     super.initState();
+    if (_focusNameOnEntry) _nameFocus.requestFocus();
     if (widget.exercise == null && _kind == WorkoutExerciseKind.strength) {
       _sets.add(_SetDraft(WorkoutSet(id: newWorkoutId())));
     }
     _loadWeightUnit();
+  }
+
+  @override
+  void dispose() {
+    _nameFocus.dispose();
+    super.dispose();
   }
 
   Future<void> _loadWeightUnit() async {
@@ -856,6 +877,7 @@ class _WorkoutExerciseEditorState extends State<_WorkoutExerciseEditor> {
         back: workspace == null
             ? null
             : ('Back to workout editor', requestBack),
+        autofocusBack: !_focusNameOnEntry,
         sidebar: workspace == null
             ? null
             : _PlanContextPanel(
@@ -879,6 +901,7 @@ class _WorkoutExerciseEditorState extends State<_WorkoutExerciseEditor> {
         form: _form,
         children: [
           TextFormField(
+            focusNode: _nameFocus,
             initialValue: _name,
             decoration: _field('Exercise name'),
             textCapitalization: TextCapitalization.sentences,
