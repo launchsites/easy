@@ -151,6 +151,57 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final settled in [false, true]) {
+    testWidgets(
+      'Narrow Notes restores focus after an edited row moves ($settled)',
+      (tester) async {
+        await _openNotes(tester, width: 750);
+        final row = _row('Travel log');
+        final origin = Focus.of(tester.element(row));
+        expect(
+          tester.getTopLeft(row).dy,
+          greaterThan(tester.getTopLeft(_row('Project log')).dy),
+        );
+        origin.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+
+        const edited = 'Pack a charger — 東京 🌿';
+        final body = find
+            .descendant(of: _editor, matching: find.byType(TextField))
+            .last;
+        final hiddenSnippet = find.descendant(
+          of: find.byType(NotesPage, skipOffstage: false),
+          matching: find.text(edited, skipOffstage: false),
+          skipOffstage: false,
+        );
+        await tester.enterText(body, edited);
+        if (settled) {
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pumpAndSettle();
+          expect(hiddenSnippet, findsOneWidget);
+        } else {
+          expect(hiddenSnippet, findsNothing);
+        }
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(_editor, findsNothing);
+        expect(
+          tester.getTopLeft(row).dy,
+          lessThan(tester.getTopLeft(_row('Project log')).dy),
+        );
+        expect(origin.hasPrimaryFocus, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(body).controller!.text, edited);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
 
 Finder _row(String label) =>

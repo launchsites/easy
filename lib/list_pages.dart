@@ -725,6 +725,7 @@ class _NotesPageState extends State<NotesPage> {
   _NoteFilters _filters = const _NoteFilters();
   late List<NoteItem> _ordered;
   late List<NoteItem> _matching;
+  Map<String, int>? _matchingPositions;
   late List<String> _folders;
   late List<String> _tags;
   late bool _hasPinned;
@@ -806,6 +807,7 @@ class _NotesPageState extends State<NotesPage> {
         : _ordered;
     _matchedFilters = _filters;
     _matchedQuery = query;
+    _matchingPositions = null;
     if (query.isEmpty && !_filters.active) {
       _matching = _ordered;
       return;
@@ -823,6 +825,14 @@ class _NotesPageState extends State<NotesPage> {
                 note.tags.any((value) => value.toLowerCase().contains(query))))
           note,
     ];
+  }
+
+  int? _matchingPosition(Key key) {
+    if (key is! ValueKey<String>) return null;
+    final positions = _matchingPositions ??= {
+      for (final (index, note) in _matching.indexed) note.id: index,
+    };
+    return positions[key.value];
   }
 
   Future<void> _changeFilters() async {
@@ -945,6 +955,7 @@ class _NotesPageState extends State<NotesPage> {
           ),
         SliverList.separated(
           itemCount: notes.length,
+          findItemIndexCallback: _matchingPosition,
           separatorBuilder: (_, _) => const Divider(height: 1, color: line),
           itemBuilder: (context, index) {
             final note = notes[index];
