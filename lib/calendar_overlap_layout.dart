@@ -77,7 +77,7 @@ extension _CalendarOverlapLayout on _CalendarPageState {
           width: math.max(0.0, summaryWidth - 2 * tileInset),
           top: top,
           height: math.min(50.0, height),
-          child: _OverlapSummary(
+          child: _CalendarGroupSummary(
             key: ValueKey(('calendar-overlap', axis.date, first.event.id)),
             colors: colors,
             hidden: hidden,
@@ -91,12 +91,13 @@ extension _CalendarOverlapLayout on _CalendarPageState {
   }
 }
 
-class _OverlapSummary extends StatelessWidget {
-  const _OverlapSummary({
+class _CalendarGroupSummary extends StatelessWidget {
+  const _CalendarGroupSummary({
     required this.colors,
     required this.hidden,
     required this.total,
     required this.onOpen,
+    this.itemLabel = 'overlapping events',
     super.key,
   });
 
@@ -104,11 +105,12 @@ class _OverlapSummary extends StatelessWidget {
   final int hidden;
   final int total;
   final VoidCallback onOpen;
+  final String itemLabel;
 
   @override
   Widget build(BuildContext context) {
     final count = MaterialLocalizations.of(context).formatDecimal(total);
-    final label = 'Browse $count overlapping events';
+    final label = 'Browse $count $itemLabel';
     const radius = BorderRadius.all(Radius.circular(6));
     return Semantics(
       button: true,

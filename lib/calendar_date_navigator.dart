@@ -20,6 +20,7 @@ class _CalendarDateNavigator extends StatelessWidget {
     required this.navigationStep,
     required this.colors,
     required this.snapshot,
+    required this.groupTitle,
     this.groupEventIds,
   });
 
@@ -27,6 +28,7 @@ class _CalendarDateNavigator extends StatelessWidget {
   final int navigationStep;
   final _CalendarColors colors;
   final ValueNotifier<_CalendarAgendaSnapshot> snapshot;
+  final String groupTitle;
   final Set<String>? groupEventIds;
 
   void _select(BuildContext context, DateTime date, {CalendarEvent? event}) =>
@@ -138,7 +140,7 @@ class _CalendarDateNavigator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final group = groupEventIds;
-    final title = group == null ? '14-day agenda' : 'Overlapping events';
+    final title = group == null ? '14-day agenda' : groupTitle;
     return Semantics(
       scopesRoute: true,
       namesRoute: true,

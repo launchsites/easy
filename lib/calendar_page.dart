@@ -196,6 +196,7 @@ class _CalendarPageState extends State<CalendarPage> {
     int navigationStep, {
     DateTime? groupDate,
     Set<String>? groupEventIds,
+    String groupTitle = 'Overlapping events',
   }) async {
     if (_agendaOpen) return;
     _agendaOpen = true;
@@ -206,6 +207,7 @@ class _CalendarPageState extends State<CalendarPage> {
       colors: _CalendarColors.of(context),
       snapshot: _agenda,
       groupEventIds: groupEventIds,
+      groupTitle: groupTitle,
     );
     final animation = MediaQuery.disableAnimationsOf(context)
         ? AnimationStyle.noAnimation
@@ -278,7 +280,7 @@ class _CalendarPageState extends State<CalendarPage> {
               : null;
           final allDay = week != null
               ? const <CalendarEvent>[]
-              : _eventsOn(_date).where((event) => event.allDay);
+              : _eventsOn(_date).where((event) => event.allDay).toList();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -303,7 +305,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 96),
                     child: SingleChildScrollView(
-                      child: _allDayStrip(colors, allDay),
+                      child: _allDayStrip(colors, _date, allDay),
                     ),
                   ),
                 ),
@@ -464,7 +466,11 @@ class _CalendarPageState extends State<CalendarPage> {
     );
   }
 
-  Widget _allDayStrip(_CalendarColors colors, Iterable<CalendarEvent> events) {
+  Widget _allDayStrip(
+    _CalendarColors colors,
+    DateTime date,
+    List<CalendarEvent> events,
+  ) {
     return _calendarSurface(
       colors,
       Padding(
@@ -484,15 +490,47 @@ class _CalendarPageState extends State<CalendarPage> {
               child: Wrap(
                 spacing: 6,
                 runSpacing: 5,
-                children: events
-                    .map((event) => _eventChip(colors, event))
-                    .toList(),
+                children: _allDayCards(colors, date, events),
               ),
             ),
           ],
         ),
       ),
     );
+  }
+
+  List<Widget> _allDayCards(
+    _CalendarColors colors,
+    DateTime date,
+    List<CalendarEvent> events, {
+    bool week = false,
+  }) {
+    final grouped = events.length > 3;
+    final visible = grouped ? events.take(2) : events;
+    final cards = [
+      for (final event in visible) _eventChip(colors, event, week: week),
+    ];
+    if (!grouped) return cards;
+
+    final summary = SizedBox(
+      key: ValueKey(('calendar-all-day-group', date)),
+      width: week ? null : 58,
+      height: week ? 32 : 44,
+      child: _CalendarGroupSummary(
+        colors: colors,
+        hidden: events.length - cards.length,
+        total: events.length,
+        itemLabel: 'all-day events',
+        onOpen: () => _openDateNavigator(
+          MediaQuery.sizeOf(context).width < 720,
+          1,
+          groupDate: date,
+          groupEventIds: {for (final event in events) event.id},
+          groupTitle: 'All-day events',
+        ),
+      ),
+    );
+    return week ? [...cards, summary] : [summary, ...cards];
   }
 
   Widget _timeline(
@@ -593,17 +631,22 @@ class _CalendarPageState extends State<CalendarPage> {
                   ),
                 ),
               ),
-              for (final events in allDay)
+              for (final (index, events) in allDay.indexed)
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(3, 5, 3, 6),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final event in events)
+                        for (final card in _allDayCards(
+                          colors,
+                          days[index],
+                          events,
+                          week: true,
+                        ))
                           Padding(
                             padding: const EdgeInsets.only(bottom: 3),
-                            child: _eventChip(colors, event, week: true),
+                            child: card,
                           ),
                       ],
                     ),
