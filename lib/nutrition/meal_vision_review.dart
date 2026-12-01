@@ -27,6 +27,11 @@ class MealVisionMatch {
   final NutritionPortion? portion;
   final NutritionFood? identifiedFood;
   final MealVisionMatchIssue? issue;
+
+  String? get _photoEstimateFood =>
+      portion?.estimateSource == mealPhotoEstimateSource
+      ? portion!.food.id
+      : null;
 }
 
 List<MealVisionMatch> matchMealVisionFoods(
@@ -76,7 +81,7 @@ MealVisionMatch _match(
         minimumAmount: grams.minimum,
         maximumAmount: grams.maximum,
         estimated: true,
-        estimateSource: 'Photo estimate',
+        estimateSource: mealPhotoEstimateSource,
       ),
     );
   } on FormatException {
@@ -88,13 +93,27 @@ Map<Nutrient, NutrientTotal> mealVisionNutritionTotals(
   Iterable<MealVisionMatch> matches,
 ) {
   final items = matches.toList();
-  final portions = [for (final item in items) ?item.portion];
+  final estimates = _photoEstimateCounts(items);
+  final portions = [
+    for (final item in items)
+      if ((estimates[item._photoEstimateFood] ?? 0) < 2) ?item.portion,
+  ];
   return Map.unmodifiable(
     nutritionTotals(
       portions,
       unresolvedPortions: items.length - portions.length,
     ),
   );
+}
+
+Map<String, int> _photoEstimateCounts(Iterable<MealVisionMatch> matches) {
+  final counts = <String, int>{};
+  for (final match in matches) {
+    if (match._photoEstimateFood case final id?) {
+      counts.update(id, (count) => count + 1, ifAbsent: () => 1);
+    }
+  }
+  return counts;
 }
 
 Future<bool> showMealVisionTransmissionDialog(
@@ -186,6 +205,23 @@ class _MealSuggestionDialogState extends State<_MealSuggestionDialog> {
     );
   }
 
+  bool _canSelect(int index, MealVisionMatch match) {
+    final food = match._photoEstimateFood;
+    return food == null ||
+        !_selected.any(
+          (other) =>
+              other != index && _matchAt(other)._photoEstimateFood == food,
+        );
+  }
+
+  void _select(int index, bool selected) {
+    if (selected && _canSelect(index, _matchAt(index))) {
+      _selected.add(index);
+    } else {
+      _selected.remove(index);
+    }
+  }
+
   Future<void> _editMatch(int index) async {
     final match = _matchAt(index);
     final range = match.candidate.grams;
@@ -202,15 +238,20 @@ class _MealSuggestionDialogState extends State<_MealSuggestionDialog> {
     if (result == null || !mounted) return;
     setState(() {
       _overrides[index] = result;
-      _selected.add(index);
+      _select(index, true);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final selected = [
+    final matches = [
       for (var index = 0; index < widget.matches.length; index++)
-        if (_selected.contains(index)) _matchAt(index),
+        _matchAt(index),
+    ];
+    final estimates = _photoEstimateCounts(matches);
+    final selected = [
+      for (var index = 0; index < matches.length; index++)
+        if (_selected.contains(index)) matches[index],
     ];
     final totals = mealVisionNutritionTotals(selected);
     return AlertDialog(
@@ -221,8 +262,13 @@ class _MealSuggestionDialogState extends State<_MealSuggestionDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (widget.matches.isEmpty) const Text('No foods were identified.'),
-          for (var index = 0; index < widget.matches.length; index++)
-            _candidateRow(index, _matchAt(index)),
+          for (var index = 0; index < matches.length; index++)
+            _candidateRow(
+              index,
+              matches[index],
+              alternative:
+                  (estimates[matches[index]._photoEstimateFood] ?? 0) > 1,
+            ),
           if (selected.isNotEmpty) ...[
             const SizedBox(height: 14),
             const Text('Selected nutrition', style: sectionHeadingStyle),
@@ -257,7 +303,11 @@ class _MealSuggestionDialogState extends State<_MealSuggestionDialog> {
     );
   }
 
-  Widget _candidateRow(int index, MealVisionMatch match) {
+  Widget _candidateRow(
+    int index,
+    MealVisionMatch match, {
+    required bool alternative,
+  }) {
     final candidate = match.candidate;
     final interval = candidate.grams;
     final portion = match.portion;
@@ -288,6 +338,13 @@ class _MealSuggestionDialogState extends State<_MealSuggestionDialog> {
         onTap: () => _editMatch(index),
       );
     }
+    final canSelect = _canSelect(index, match);
+    final title = alternative ? candidate.label : portion.food.name;
+    final details = [
+      if (alternative) portion.food.name,
+      description,
+      if (!canSelect) 'Another estimate for this food is selected',
+    ].join('\n');
     return Row(
       children: [
         Expanded(
@@ -295,20 +352,16 @@ class _MealSuggestionDialogState extends State<_MealSuggestionDialog> {
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
             value: _selected.contains(index),
-            title: Text(portion.food.name),
-            subtitle: Text(description),
-            onChanged: (checked) => setState(() {
-              if (checked == true) {
-                _selected.add(index);
-              } else {
-                _selected.remove(index);
-              }
-            }),
+            title: Text(title),
+            subtitle: Text(details),
+            onChanged: canSelect
+                ? (checked) => setState(() => _select(index, checked == true))
+                : null,
           ),
         ),
         IconButton(
           icon: const Icon(Icons.edit_outlined),
-          tooltip: 'Edit ${portion.food.name}',
+          tooltip: 'Edit $title',
           onPressed: () => _editMatch(index),
         ),
       ],

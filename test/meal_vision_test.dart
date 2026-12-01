@@ -141,6 +141,62 @@ void main() {
     },
   );
 
+  test('ambiguous photo foods leave nutrition unknown', () {
+    final review = MealVisionReview([
+      const MealVisionCandidate(label: 'Rice', grams: _interval),
+      const MealVisionCandidate(label: 'Salmon', grams: _interval),
+      const MealVisionCandidate(label: 'Mixed dish', grams: _interval),
+      const MealVisionCandidate(label: 'Grilled salmon'),
+    ]);
+    final matches = matchMealVisionFoods(review, []);
+    expect(matches.map((match) => match.issue), [
+      MealVisionMatchIssue.foodAmbiguous,
+      MealVisionMatchIssue.foodAmbiguous,
+      MealVisionMatchIssue.foodMissing,
+      MealVisionMatchIssue.portionUnknown,
+    ]);
+    final energy = mealVisionNutritionTotals(matches)[Nutrient.energy]!;
+    expect(energy.amount, isNull);
+    expect(energy.partial, isTrue);
+    expect(energy.reportedPortions, 0);
+  });
+
+  test(
+    'alternate estimates stay unresolved and weighed portions stay exact',
+    () {
+      final matches = matchMealVisionFoods(_riceAlternatives(), []);
+      final food = matches.first.portion!.food;
+      expect(food.id, 'usda:sr-legacy:169757');
+      expect(matches.last.portion!.food.id, food.id);
+      final unresolved = mealVisionNutritionTotals(matches)[Nutrient.energy]!;
+      expect(unresolved.amount, isNull);
+      expect(unresolved.partial, isTrue);
+      final weighed = [
+        for (final amount in [120.0, 40.0])
+          MealVisionMatch(
+            candidate: matches.first.candidate,
+            portion: NutritionPortion(
+              food: food,
+              unit: NutritionUnit.grams,
+              amount: amount,
+            ),
+          ),
+      ];
+      final energy = mealVisionNutritionTotals(weighed)[Nutrient.energy]!;
+      expect(energy.amount, 208);
+      expect(energy.estimated, isFalse);
+      expect(energy.partial, isFalse);
+      expect(energy.reportedPortions, 2);
+      final partial = mealVisionNutritionTotals([
+        weighed.first,
+        ...matches,
+      ])[Nutrient.energy]!;
+      expect(partial.amount, 156);
+      expect(partial.partial, isTrue);
+      expect(partial.reportedPortions, 1);
+    },
+  );
+
   test(
     'loopback requires per-image consent and fences changed sources',
     () async {
@@ -323,12 +379,93 @@ void main() {
     expect(result!.single.minimumAmount, 80);
     expect(result!.single.maximumAmount, 120);
   });
+
+  testWidgets('alternate aliases are exclusive and weighed portions remain', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    List<NutritionPortion>? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await showMealVisionReview(
+                  context,
+                  _riceAlternatives(),
+                  [],
+                );
+              },
+              child: const Text('Open review'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target.hitTestable());
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('Open review'));
+    final first = find.widgetWithText(CheckboxListTile, 'cooked white rice');
+    final second = find.widgetWithText(CheckboxListTile, 'boiled white rice');
+    await tap(first);
+    expect(tester.widget<CheckboxListTile>(second).onChanged, isNull);
+    expect(
+      find.textContaining('Another estimate for this food'),
+      findsOneWidget,
+    );
+    expect(find.text('Energy 104–156 kcal'), findsOneWidget);
+    await tap(first);
+    await tap(second);
+    expect(tester.widget<CheckboxListTile>(first).onChanged, isNull);
+    expect(find.text('Energy 182–208 kcal'), findsOneWidget);
+
+    await tap(find.byTooltip('Edit cooked white rice'));
+    final measured = find.widgetWithText(TextField, 'Amount eaten');
+    await tester.ensureVisible(measured);
+    await tester.enterText(measured, '92');
+    await tester.pumpAndSettle();
+    await tap(find.text('Estimated portion'));
+    await tap(find.text('Save portion'));
+    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    expect(
+      tester.widgetList<CheckboxListTile>(find.byType(CheckboxListTile)),
+      everyElement(
+        isA<CheckboxListTile>().having((tile) => tile.value, 'value', true),
+      ),
+    );
+    await tap(find.text('Use selected'));
+    expect(result, hasLength(2));
+    expect(result!.first.amount, 92);
+    expect(result!.first.estimated, isFalse);
+    expect(result!.last.estimateSource, mealPhotoEstimateSource);
+    expect(result!.last.minimumAmount, 140);
+    expect(result!.last.maximumAmount, 160);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 const _privateMarker = 'private source GPS marker';
 const _key = 'fake-vision-key';
 const _privateSourceId = 'private-photo-record-id';
 const _interval = MealGramInterval(minimum: 80, maximum: 120);
+
+MealVisionReview _riceAlternatives() => MealVisionReview([
+  const MealVisionCandidate(label: 'cooked white rice', grams: _interval),
+  const MealVisionCandidate(
+    label: 'boiled white rice',
+    grams: MealGramInterval(minimum: 140, maximum: 160),
+  ),
+]);
 
 DateTime _clock() => DateTime.utc(2026, 11, 24);
 

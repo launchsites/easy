@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import '../storage/attachment_store.dart';
 
+const mealPhotoEstimateSource = 'Photo estimate';
+
 enum NutritionUnit {
   grams('g', 'Grams', _UnitKind.mass, 1),
   kilograms('kg', 'Kilograms', _UnitKind.mass, 1000),

@@ -237,6 +237,56 @@ void main() {
       expect(find.text('Daily totals'), findsNothing);
     },
   );
+
+  testWidgets(
+    'meal applies reviewed weights and skips repeat photo estimates',
+    (tester) async {
+      NutritionData? latest;
+      final photo = AttachmentRef(
+        id: 'b' * 64,
+        format: AttachmentFormat.png,
+        byteLength: 128,
+      );
+      final food = _fruit();
+      final estimate = NutritionPortion(
+        food: food,
+        amount: 130,
+        unit: NutritionUnit.grams,
+        estimated: true,
+        minimumAmount: 110,
+        maximumAmount: 150,
+        estimateSource: mealPhotoEstimateSource,
+      );
+      final weighed = [
+        for (final amount in [82.0, 40.0])
+          NutritionPortion(
+            food: food,
+            amount: amount,
+            unit: NutritionUnit.grams,
+          ),
+      ];
+      var reviews = 0;
+      await _mount(
+        tester,
+        onChanged: (data) => latest = data,
+        attach: () async => photo,
+        review: (_, _, _) async => ++reviews == 1
+            ? [weighed.first, estimate, weighed.last]
+            : [estimate],
+      );
+      await _tap(tester, 'Attach photo');
+      await _tap(tester, 'Suggest foods from photo');
+      await _tap(tester, 'Suggest foods from photo');
+      expect(find.textContaining('skipped repeat estimates'), findsOneWidget);
+      await _tap(tester, 'Save meal');
+      final portions = latest!.meals.single.portions;
+      expect(portions.map((item) => item.amount), [82, 130, 40]);
+      expect(portions.map((item) => item.estimated), [false, true, false]);
+      expect(portions[1].estimateSource, mealPhotoEstimateSource);
+      expect(latest!.meals.single.draft, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<void> _mount(
@@ -244,6 +294,7 @@ Future<void> _mount(
   required ValueChanged<NutritionData> onChanged,
   Future<AttachmentRef?> Function()? attach,
   Future<void> Function(AttachmentRef)? view,
+  ReviewMealPhoto? review,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(320, 720);
@@ -259,6 +310,7 @@ Future<void> _mount(
         clock: () => _day,
         onAttachPhoto: attach,
         onViewPhoto: view,
+        onReviewPhoto: review,
       ),
     ),
   );

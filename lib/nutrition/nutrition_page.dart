@@ -659,6 +659,7 @@ class _MealEditorState extends State<_MealEditor> {
   late final _foods = [...widget.foods];
   late DateTime _eatenAt = widget.meal?.eatenAt.toLocal() ?? widget.date;
   String? _error;
+  String? _photoNotice;
   var _reviewingPhoto = false;
 
   Future<void> _reviewPhoto() async {
@@ -668,15 +669,24 @@ class _MealEditorState extends State<_MealEditor> {
     setState(() {
       _reviewingPhoto = true;
       _error = null;
+      _photoNotice = null;
     });
     try {
       final portions = await review(context, meal!, _foods);
       if (!mounted || portions == null) return;
       setState(() {
         final existing = _portions.map((portion) => portion.food.id).toSet();
-        _portions.addAll(
-          portions.where((portion) => existing.add(portion.food.id)),
-        );
+        final estimates = <String>{};
+        for (final portion in portions) {
+          final id = portion.food.id;
+          if (portion.estimateSource != mealPhotoEstimateSource ||
+              (!existing.contains(id) && estimates.add(id))) {
+            _portions.add(portion);
+          } else {
+            _photoNotice =
+                'Kept existing portions and skipped repeat estimates.';
+          }
+        }
       });
     } catch (_) {
       if (mounted) {
@@ -854,6 +864,11 @@ class _MealEditorState extends State<_MealEditor> {
               ),
             ),
           ),
+        if (_photoNotice case final notice?)
+          Semantics(
+            liveRegion: true,
+            child: Text(notice, style: contentMetadataStyle),
+          ),
         const SizedBox(height: 20),
         const _Heading('Foods'),
         ..._portionRows(
@@ -953,7 +968,7 @@ class _PortionEditorState extends State<_PortionEditor> {
           ? widget.photoRange
           : null;
       _estimated = range != null;
-      _estimateSource = range == null ? null : 'Photo estimate';
+      _estimateSource = range == null ? null : mealPhotoEstimateSource;
       _minimum.clear();
       _maximum.clear();
       if (range != null) {
