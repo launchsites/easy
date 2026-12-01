@@ -471,6 +471,16 @@ class _CalendarPageState extends State<CalendarPage> {
     DateTime date,
     List<CalendarEvent> events,
   ) {
+    final grouped = events.length > _maximumInlineAllDay;
+    // Leave room for one full preview and the group control at large sizes.
+    final largeText =
+        MediaQuery.textScalerOf(context).scale(_allDayChipTextSize) > 17;
+    final cards = _allDayCards(
+      colors,
+      date,
+      events,
+      previewCount: largeText ? 1 : 2,
+    );
     return _calendarSurface(
       colors,
       Padding(
@@ -487,11 +497,22 @@ class _CalendarPageState extends State<CalendarPage> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 5,
-                children: _allDayCards(colors, date, events),
-              ),
+              child: grouped
+                  ? Row(
+                      spacing: 6,
+                      children: [
+                        cards.first,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 5,
+                            children: cards.skip(1).toList(),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Wrap(spacing: 6, runSpacing: 5, children: cards),
             ),
           ],
         ),
@@ -499,14 +520,18 @@ class _CalendarPageState extends State<CalendarPage> {
     );
   }
 
+  static const _maximumInlineAllDay = 3;
+  static const _allDayChipTextSize = 11.0;
+
   List<Widget> _allDayCards(
     _CalendarColors colors,
     DateTime date,
     List<CalendarEvent> events, {
     bool week = false,
+    int previewCount = 2,
   }) {
-    final grouped = events.length > 3;
-    final visible = grouped ? events.take(2) : events;
+    final grouped = events.length > _maximumInlineAllDay;
+    final visible = grouped ? events.take(previewCount) : events;
     final cards = [
       for (final event in visible) _eventChip(colors, event, week: week),
     ];
@@ -1066,7 +1091,7 @@ class _CalendarPageState extends State<CalendarPage> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: tone.ink,
-              fontSize: 11,
+              fontSize: _allDayChipTextSize,
               fontWeight: FontWeight.w600,
             ),
           ),

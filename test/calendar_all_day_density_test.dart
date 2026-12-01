@@ -77,6 +77,8 @@ void main() {
 
       expect(tester.getSize(_group).height, 44);
       expect(_group.hitTestable(), findsOneWidget);
+      expect(find.text('+79'), findsOneWidget);
+      expect(find.text(events[1].title), findsNothing);
       expect(_timedCard().hitTestable(), findsOneWidget);
       await tester.tap(_group);
       await tester.pumpAndSettle();
@@ -104,6 +106,47 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final (width, scale, visible) in const [
+    (320.0, 1.0, 2),
+    (390.0, 1.0, 2),
+    (390.0, 2.0, 1),
+  ]) {
+    testWidgets('long all-day previews fit at $width px and $scale text', (
+      tester,
+    ) async {
+      final events = List.generate(
+        8,
+        (index) => _allDay(index, longTitle: true),
+      );
+      await _show(
+        tester,
+        [...events, _timed()],
+        onOpen: (_) {},
+        viewport: Size(width, 568),
+        textScale: scale,
+      );
+      expect(_group.hitTestable(), findsOneWidget);
+      expect(_timedCard().hitTestable(), findsOneWidget);
+      expect(find.text('+${events.length - visible}'), findsOneWidget);
+      final strip = find.ancestor(
+        of: _group,
+        matching: find.byType(SingleChildScrollView),
+      );
+      final bounds = tester.getRect(strip);
+      expect(bounds.height, lessThanOrEqualTo(96));
+      for (final event in events.take(visible)) {
+        final chip = find.ancestor(
+          of: find.text(event.title),
+          matching: find.byType(InkWell),
+        );
+        final row = tester.getRect(chip);
+        expect(row.top, greaterThanOrEqualTo(bounds.top));
+        expect(row.bottom, lessThanOrEqualTo(bounds.bottom));
+      }
+      expect(find.text(events[visible].title), findsNothing);
+    });
+  }
 }
 
 Finder _timedCard() => find.byWidgetPredicate(
@@ -115,11 +158,13 @@ Finder _timedCard() => find.byWidgetPredicate(
 Finder _agendaText(String title) =>
     find.descendant(of: find.byKey(_agendaKey), matching: find.text(title));
 
-CalendarEvent _allDay(int index, {DateTime? date}) {
+CalendarEvent _allDay(int index, {DateTime? date, bool longTitle = false}) {
   final start = date ?? _date;
   return CalendarEvent(
     id: 'all-day-$index',
-    title: 'All-day fixture $index',
+    title: longTitle
+        ? 'All-day fixture $index from an imported workspace'
+        : 'All-day fixture $index',
     start: start,
     end: DateUtils.addDaysToDate(start, 1),
     category: 'work',
