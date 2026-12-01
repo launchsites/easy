@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../ai/ai_runtime_settings.dart' show formatPoundsMicros;
 import '../ai/vision/meal_vision.dart';
 import '../ui_theme.dart';
 import 'nutrition_model.dart';
@@ -115,52 +114,6 @@ Map<String, int> _photoEstimateCounts(Iterable<MealVisionMatch> matches) {
   }
   return counts;
 }
-
-Future<bool> showMealVisionTransmissionDialog(
-  BuildContext context,
-  MealVisionTransmission preview,
-) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Send meal photo?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 230),
-              child: Image.memory(
-                preview.image.bytes,
-                fit: BoxFit.contain,
-                semanticLabel: 'Image prepared for this request',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text('${preview.image.width} × ${preview.image.height} PNG'),
-            SelectableText(preview.endpoint.toString()),
-            Text(preview.model, style: const TextStyle(color: muted)),
-            if (preview.reserveMicros case final reserve?)
-              Text('Reserve ${formatPoundsMicros(reserve)}'),
-            const SizedBox(height: 8),
-            const Text('Fields sent', style: sectionHeadingStyle),
-            const Text('This image and a temporary request ID'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Send'),
-          ),
-        ],
-      ),
-    ) ??
-    false;
 
 Future<List<NutritionPortion>?> showMealVisionReview(
   BuildContext context,

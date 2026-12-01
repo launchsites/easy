@@ -2,7 +2,6 @@ import 'package:easy/capture/capture_archive.dart';
 import 'package:easy/capture/capture_review_sheet.dart';
 import 'package:easy/main.dart';
 import 'package:easy/preferences/feature_preferences.dart';
-import 'package:easy/settings_page.dart';
 import 'package:easy/storage/attachment_store.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/workspace_data.dart';
@@ -12,8 +11,8 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
-  for (final width in [320.0, 390.0]) {
-    testWidgets('saved capture is readable at ${width.toInt()} px', (
+  for (final width in [320.0, 390.0, 1280.0]) {
+    testWidgets('workspace opens saved captures at ${width.toInt()} px', (
       tester,
     ) async {
       final previousPrefs = SharedPreferencesAsyncPlatform.instance;
@@ -62,7 +61,7 @@ void main() {
         captures: [voice, typed, draft],
         sections: {
           'features': FeaturePreferences()
-              .withValue(EasyFeature.captureMedia, width == 390)
+              .withValue(EasyFeature.captureMedia, width >= 390)
               .toJson(),
         },
       );
@@ -89,14 +88,20 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(find.text('Mode'));
-      await tap(find.widgetWithText(MenuItemButton, 'Settings'));
-      final inbox = find.text('Capture inbox').hitTestable();
-      for (var i = 0; i < 8 && inbox.evaluate().isEmpty; i++) {
-        await tester.drag(find.byType(SettingsPage), const Offset(0, -420));
-        await tester.pumpAndSettle();
+      if (width < 720) {
+        await tap(find.byTooltip('Add item'));
+        expect(
+          find.text(width >= 390 ? 'Meal photo' : 'Meal log'),
+          findsOneWidget,
+        );
+      } else {
+        await tap(find.widgetWithText(TextButton, 'Capture'));
+        expect(
+          find.widgetWithText(MenuItemButton, 'Meal photo'),
+          findsOneWidget,
+        );
       }
-      await tap(inbox);
+      await tap(find.text('Capture inbox').hitTestable());
       await tap(find.text('Saved captures'));
       expect(find.text('Saved drafts'), findsOneWidget);
       expect(find.text(draft.text), findsNothing);
@@ -119,7 +124,7 @@ void main() {
 
       await tap(find.widgetWithText(ListTile, voice.text));
       expect(savedText(voice.text), findsOneWidget);
-      expect(playback, width == 390 ? findsOneWidget : findsNothing);
+      expect(playback, width >= 390 ? findsOneWidget : findsNothing);
       expect(
         find.descendant(of: dialog, matching: find.text('Review')),
         findsNothing,
@@ -136,6 +141,7 @@ void main() {
       );
       expect(tester.widget<TextField>(input).controller?.text, isEmpty);
       await tester.enterText(input, clause);
+      await tester.pump();
       await tap(find.widgetWithText(FilledButton, 'Review'));
       final reviewed = WorkspaceData.decode(
         (await store.read()).snapshot.workspaceJson,

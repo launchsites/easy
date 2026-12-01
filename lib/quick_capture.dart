@@ -32,6 +32,7 @@ class QuickCapture extends StatefulWidget {
     this.noteToSelf = false,
     this.allowReview = false,
     this.allowVoice = false,
+    this.mealAction,
     this.categories = const {},
     this.onSave,
     this.onNoteDraftChanged,
@@ -48,6 +49,7 @@ class QuickCapture extends StatefulWidget {
   final bool noteToSelf;
   final bool allowReview;
   final bool allowVoice;
+  final QuickCaptureMealAction? mealAction;
   final Map<String, String> categories;
 
   /// Returns a visible error while keeping the capture open, or null when saved.
@@ -61,6 +63,8 @@ class QuickCapture extends StatefulWidget {
 }
 
 enum _CaptureStep { text, start, end }
+
+enum QuickCaptureMealAction { photo, log }
 
 class VoiceCaptureRequest {
   const VoiceCaptureRequest(this.text);
@@ -261,7 +265,8 @@ class _QuickCaptureState extends State<QuickCapture> {
     final save = widget.onSave;
     if (save == null ||
         record is CaptureReviewRequest ||
-        record is VoiceCaptureRequest) {
+        record is VoiceCaptureRequest ||
+        record is QuickCaptureMealAction) {
       _pop(record);
     } else {
       unawaited(_save(record, save));
@@ -816,10 +821,13 @@ class _QuickCaptureState extends State<QuickCapture> {
         ? 'Retry saving capture'
         : submitAction;
     final stepShortcut = _stepShortcut();
+    final showCaptureActions = mobile && _step == _CaptureStep.text;
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.allowVoice && _step == _CaptureStep.text)
+        if (!showCaptureActions &&
+            widget.allowVoice &&
+            _step == _CaptureStep.text)
           IconButton(
             tooltip: 'Record voice',
             onPressed: _busy
@@ -827,7 +835,9 @@ class _QuickCaptureState extends State<QuickCapture> {
                 : () => _finish(VoiceCaptureRequest(_text.text)),
             icon: const Icon(Icons.mic_none_rounded, color: muted),
           ),
-        if (widget.allowReview && _step == _CaptureStep.text)
+        if (!showCaptureActions &&
+            widget.allowReview &&
+            _step == _CaptureStep.text)
           IconButton(
             tooltip: 'Open capture review',
             onPressed: _busy
@@ -842,6 +852,40 @@ class _QuickCaptureState extends State<QuickCapture> {
         ),
       ],
     );
+    final mealAction = widget.mealAction;
+    final captureActions =
+        showCaptureActions &&
+            (widget.allowVoice || widget.allowReview || mealAction != null)
+        ? Wrap(
+            spacing: 4,
+            children: [
+              if (widget.allowVoice)
+                _captureAction(
+                  label: 'Voice note',
+                  tooltip: 'Record voice',
+                  icon: Icons.mic_none_rounded,
+                  onPressed: () => _finish(VoiceCaptureRequest(_text.text)),
+                ),
+              if (widget.allowReview)
+                _captureAction(
+                  label: 'Capture inbox',
+                  tooltip: 'Open capture review',
+                  icon: Icons.inbox_outlined,
+                  onPressed: () => _finish(CaptureReviewRequest(_text.text)),
+                ),
+              if (mealAction != null)
+                _captureAction(
+                  label: mealAction == QuickCaptureMealAction.photo
+                      ? 'Meal photo'
+                      : 'Meal log',
+                  icon: mealAction == QuickCaptureMealAction.photo
+                      ? Icons.add_a_photo_outlined
+                      : Icons.restaurant_outlined,
+                  onPressed: input.isEmpty ? () => _finish(mealAction) : null,
+                ),
+            ],
+          )
+        : null;
     final header = widget.noteToSelf || widget.lockKind
         ? Row(
             children: [
@@ -936,6 +980,7 @@ class _QuickCaptureState extends State<QuickCapture> {
                         const SizedBox(height: 9),
                         field,
                       ],
+                      ?captureActions,
                       if (_saving) ...[
                         const SizedBox(height: 7),
                         const LinearProgressIndicator(
@@ -997,6 +1042,29 @@ class _QuickCaptureState extends State<QuickCapture> {
       },
       child: content,
     );
+  }
+
+  Widget _captureAction({
+    required String label,
+    required IconData icon,
+    String? tooltip,
+    VoidCallback? onPressed,
+  }) {
+    final button = TextButton.icon(
+      onPressed: _busy ? null : onPressed,
+      icon: Icon(icon, size: 17),
+      label: Text(label),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 7),
+      ),
+    );
+    return tooltip == null
+        ? button
+        : Tooltip(
+            message: tooltip,
+            triggerMode: TooltipTriggerMode.manual,
+            child: button,
+          );
   }
 }
 

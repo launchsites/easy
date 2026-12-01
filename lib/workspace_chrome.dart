@@ -152,10 +152,23 @@ class _ChromeIconPainter extends CustomPainter {
 }
 
 class _DesktopHeader extends StatelessWidget {
-  const _DesktopHeader({required this.onSearch, required this.onCapture});
+  const _DesktopHeader({
+    required this.onSearch,
+    required this.onNew,
+    required this.onCapture,
+    required this.onRecord,
+    required this.onMealPhoto,
+    required this.mealPhotoUsesAi,
+    required this.onMealLog,
+  });
 
   final VoidCallback onSearch;
+  final VoidCallback onNew;
   final VoidCallback onCapture;
+  final VoidCallback? onRecord;
+  final VoidCallback? onMealPhoto;
+  final bool mealPhotoUsesAi;
+  final VoidCallback? onMealLog;
 
   @override
   Widget build(BuildContext context) {
@@ -245,21 +258,71 @@ class _DesktopHeader extends StatelessWidget {
               ),
             ),
           ),
-          trailing: FilledButton.icon(
-            onPressed: onCapture,
-            icon: const Icon(Icons.add_rounded, size: 17),
-            label: Semantics(
-              hint: mac ? 'Command N' : 'Control N',
-              child: const Text('New'),
-            ),
-            style: FilledButton.styleFrom(
-              backgroundColor: chrome.accentForeground,
-              foregroundColor: chrome.background,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              minimumSize: const Size(72, 36),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              shape: buttonShape,
-            ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              MenuAnchor(
+                builder: (context, controller, child) => TextButton.icon(
+                  onPressed: () => controller.isOpen
+                      ? controller.close()
+                      : controller.open(),
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 19),
+                  iconAlignment: IconAlignment.end,
+                  label: const Text('Capture'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: chrome.foreground,
+                    shape: buttonShape,
+                  ),
+                ),
+                menuChildren: [
+                  MenuItemButton(
+                    leadingIcon: const Icon(Icons.inbox_outlined),
+                    onPressed: onCapture,
+                    child: const Text('Capture inbox'),
+                  ),
+                  if (onRecord case final record?)
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.mic_none_rounded),
+                      onPressed: record,
+                      child: const Text('Record voice note'),
+                    ),
+                  if (onMealPhoto case final photo?)
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.add_a_photo_outlined),
+                      onPressed: photo,
+                      child: Text(
+                        mealPhotoUsesAi ? 'Meal photo with AI' : 'Meal photo',
+                      ),
+                    ),
+                  if (onMealLog case final log?)
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.restaurant_outlined),
+                      onPressed: log,
+                      child: const Text('Meal log'),
+                    ),
+                ],
+              ),
+              FilledButton.icon(
+                onPressed: onNew,
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: Semantics(
+                  hint: mac ? 'Command N' : 'Control N',
+                  child: const Text('New'),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: chrome.accentForeground,
+                  foregroundColor: chrome.background,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  minimumSize: const Size(72, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: buttonShape,
+                ),
+              ),
+            ],
           ),
         ),
       ),

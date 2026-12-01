@@ -1,55 +1,28 @@
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../ui_theme.dart';
 import 'ai_runtime.dart';
 import 'local_model_connection_check.dart';
 
-Future<bool> showAiTransmissionDialog(
-  BuildContext context,
-  AiTransmissionPreview preview,
-) async {
-  final paid = preview.route == AiRoute.api;
-  return await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: Text(paid ? 'Send to API?' : 'Send to local runtime?'),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SelectableText(preview.endpoint.toString()),
-              const SizedBox(height: 4),
-              Text(preview.model, style: const TextStyle(color: muted)),
-              if (preview.reserveMicros case final reserve?) ...[
-                const SizedBox(height: 9),
-                Text('Reserve ${formatPoundsMicros(reserve)}'),
-              ],
-              const SizedBox(height: 16),
-              const Text('Fields sent', style: sectionHeadingStyle),
-              const SizedBox(height: 8),
-              SelectableText(
-                const JsonEncoder.withIndent('  ').convert(preview.fields),
-                style: const TextStyle(fontSize: 13),
-              ),
-            ],
+Future<bool> showLocalAiConfirmation(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Use local AI?'),
+        content: const Text('Easy will send this request to your local model.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Send'),
-            ),
-          ],
-        ),
-      ) ??
-      false;
-}
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 Future<bool> showAiAutomaticDialog(
   BuildContext context,
@@ -101,51 +74,6 @@ Future<bool> showAiAutomaticDialog(
       ),
     ) ??
     false;
-
-Future<bool> showAiCloudTranscriptionDialog(
-  BuildContext context,
-  AiVoiceTranscriptionPreview preview,
-) async {
-  final elapsed = preview.duration;
-  final seconds = elapsed.inMilliseconds / 1000;
-  final duration = seconds < 1
-      ? 'Under 1 second'
-      : '${elapsed.inMinutes}:${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}';
-  return await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: const Text('Send this recording?'),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('One saved voice recording'),
-              Text(duration, style: const TextStyle(color: muted)),
-              const SizedBox(height: 12),
-              SelectableText(preview.endpoint.toString()),
-              Text(preview.model, style: const TextStyle(color: muted)),
-              const SizedBox(height: 12),
-              Text(
-                'Count ${formatPoundsMicros(preview.reserveMicros)} '
-                'against this device’s AI allowance.',
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Send recording'),
-            ),
-          ],
-        ),
-      ) ??
-      false;
-}
 
 class AiSettingsPage extends StatefulWidget {
   const AiSettingsPage({required this.runtime, super.key});
@@ -612,6 +540,13 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
               style: TextStyle(color: muted),
             ),
           ],
+          if (api) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'When you use an AI action, Easy sends its input to this provider.',
+              style: TextStyle(color: muted),
+            ),
+          ],
           const SizedBox(height: 10),
           TextField(
             controller: api ? _apiModel : _localModel,
@@ -740,7 +675,9 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             contentPadding: EdgeInsets.zero,
             value: _mealVision,
             title: const Text('Meal photo suggestions'),
-            subtitle: const Text('Review the image before sending'),
+            subtitle: const Text(
+              'Use your configured AI on newly logged meal photos',
+            ),
             onChanged: (value) => setState(() => _mealVision = value),
           ),
         if (api && media && _mealVision)
@@ -758,7 +695,9 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             contentPadding: EdgeInsets.zero,
             value: _cloudTranscription,
             title: const Text('Cloud transcription'),
-            subtitle: const Text('Approve each recording before sending it'),
+            subtitle: const Text(
+              'Send new voice notes to your API when local transcription is unavailable',
+            ),
             onChanged: (value) => setState(() => _cloudTranscription = value),
           ),
         if (api && media && _cloudTranscription) ...[

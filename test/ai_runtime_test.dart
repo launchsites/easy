@@ -1262,8 +1262,14 @@ void main() {
     await tester.ensureVisible(confirmation);
     await tester.pumpAndSettle();
     await tester.tap(confirmation);
-    final save = find.text('Save settings');
-    await tester.scrollUntilVisible(save, 130, scrollable: outerScroll);
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, 'Save settings');
+    await tester.scrollUntilVisible(
+      save.hitTestable(),
+      130,
+      scrollable: outerScroll,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(runtime.settings.route, AiRoute.local);
@@ -1288,7 +1294,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(adaptive);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(save, 120, scrollable: outerScroll);
+    await tester.scrollUntilVisible(
+      save.hitTestable(),
+      120,
+      scrollable: outerScroll,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(find.text('Enable automatic estimates?'), findsOneWidget);

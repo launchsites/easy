@@ -266,7 +266,7 @@ void main() {
         NutritionPortion(food: _fruit(), amount: 90, unit: NutritionUnit.grams),
       ],
     );
-    await _tap(tester, 'Attach photo');
+    await _tap(tester, 'Log meal photo with AI');
     expect(find.text('Meal draft'), findsNothing);
     expect(find.text('Retry saving meal photo'), findsOneWidget);
     await _tap(tester, 'Retry saving meal photo');
@@ -276,7 +276,6 @@ void main() {
     expect(find.text('Meal draft'), findsOneWidget);
 
     await _enter(tester, 'Meal name', 'Recovery lunch');
-    await _tap(tester, 'Suggest foods from photo');
     await _tap(tester, 'Save meal');
     expect(find.textContaining('Your edits are still here'), findsOneWidget);
     expect(find.text('Recovery lunch'), findsOneWidget);
@@ -326,8 +325,8 @@ void main() {
             ? [weighed.first, estimate, weighed.last]
             : [estimate],
       );
-      await _tap(tester, 'Attach photo');
-      await _tap(tester, 'Suggest foods from photo');
+      await _tap(tester, 'Log meal photo with AI');
+      expect(reviews, 1);
       await _tap(tester, 'Suggest foods from photo');
       expect(find.textContaining('skipped repeat estimates'), findsOneWidget);
       await _tap(tester, 'Save meal');
@@ -339,11 +338,49 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a photo from capture is stored before AI and survives failure', (
+    tester,
+  ) async {
+    final photo = AttachmentRef(
+      id: 'd' * 64,
+      format: AttachmentFormat.png,
+      byteLength: 128,
+    );
+    NutritionData? latest;
+    var requests = 0;
+    await _mount(
+      tester,
+      initialPhoto: photo,
+      onChanged: (data) => latest = data,
+      review: (_, meal, _) async {
+        requests++;
+        expect(latest!.meals.single.draft, isTrue);
+        expect(latest!.meals.single.id, meal.id);
+        expect(meal.photo, same(photo));
+        throw StateError('Model unavailable');
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    expect(
+      find.textContaining('Suggestions could not be loaded'),
+      findsOneWidget,
+    );
+    expect(find.text('Suggest foods from photo'), findsOneWidget);
+    expect(latest!.meals.single.photo, same(photo));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Meal photo');
+    expect(requests, 1);
+    expect(find.text('Meal draft'), findsOneWidget);
+  });
 }
 
 Future<void> _mount(
   WidgetTester tester, {
   required ValueChanged<NutritionData> onChanged,
+  AttachmentRef? initialPhoto,
   Future<AttachmentRef?> Function()? attach,
   Future<NutritionData> Function(NutritionMeal?, NutritionMeal?)? commit,
   Future<void> Function(AttachmentRef)? view,
@@ -361,6 +398,7 @@ Future<void> _mount(
         meals: const [],
         onChanged: onChanged,
         clock: () => _day,
+        initialPhoto: initialPhoto,
         onCommitMeal: commit,
         onAttachPhoto: attach,
         onViewPhoto: view,

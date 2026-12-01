@@ -172,9 +172,8 @@ extension _WorkspaceTaskActions on _WorkspaceState {
       ),
       reviewedNotes: includeTaskNotes ? parent.notes : null,
       currentRevision: current,
-      authorize: (preview) async =>
-          sheetContext.mounted &&
-          await showAiTransmissionDialog(sheetContext, preview),
+      authorize: (preview) =>
+          _authorizeInteractiveAi(sheetContext, preview.route),
     );
     final message =
         result.message ??

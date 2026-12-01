@@ -81,10 +81,7 @@ void main() {
         }
         await tester.pumpAndSettle();
         final sheet = find.byType(CaptureReviewSheet);
-        expect(
-          find.byTooltip('Record voice'),
-          inWorkout ? findsOneWidget : findsNothing,
-        );
+        expect(find.byTooltip('Record voice'), findsOneWidget);
 
         final bench =
             '${explicitCompletion ? 'I did ' : ''}bench press 60kg x8,8,6';

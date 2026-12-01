@@ -253,9 +253,7 @@ test -s "$wave"
         await _tap(
           tester,
           find.text('Stop and save'),
-          waitFor: find.text(
-            setup ? 'Set up local transcription' : 'Transcribe locally',
-          ),
+          waitFor: find.text(setup ? 'Set up local transcription' : transcript),
         );
         final sheet = tester.widget<CaptureReviewSheet>(
           find.byType(CaptureReviewSheet),
@@ -265,16 +263,24 @@ test -s "$wave"
         final revision = await persisted();
         final saved = WorkspaceData.decode(revision.snapshot.workspaceJson);
         expect(saved.captures.last.audio, isNotNull);
-        expect(saved.captures.last.text, isEmpty);
-        expect(saved.captures.last.voiceTranscript, isFalse);
         if (setup) {
+          expect(saved.captures.last.text, isEmpty);
+          expect(saved.captures.last.voiceTranscript, isFalse);
           await setupTranscription(revision);
           await recoverTranscription(revision);
+          await _tap(
+            tester,
+            find.text('Transcribe locally'),
+            waitFor: find.text(transcript),
+          );
+        } else {
+          expect(saved.captures.last.text, transcript);
+          expect(saved.captures.last.voiceTranscript, isTrue);
         }
-        await _tap(
+        await _waitFor(
           tester,
-          find.text('Transcribe locally'),
-          waitFor: find.text(transcript),
+          () =>
+              find.byKey(const ValueKey('apply-capture')).evaluate().isNotEmpty,
         );
       }
 
@@ -291,7 +297,6 @@ test -s "$wave"
 
       await startRecording(pulse);
       await saveAndTranscribe(_speech, setup: true);
-      await _tap(tester, find.widgetWithText(FilledButton, 'Review'));
       expect(find.text('send the lead brief'), findsOneWidget);
       expect(find.text('coffee with Riley'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Add 2 items'), findsOneWidget);
@@ -328,7 +333,6 @@ test -s "$wave"
       speech(_ambiguousSpeech);
       await startRecording(Uint8List(8500));
       await saveAndTranscribe(_ambiguousSpeech);
-      await _tap(tester, find.widgetWithText(FilledButton, 'Review'));
       expect(
         find.textContaining('Use a named month or a full ISO date'),
         findsOneWidget,

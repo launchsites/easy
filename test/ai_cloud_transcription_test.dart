@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:easy/ai/ai_budget.dart';
 import 'package:easy/ai/ai_runtime.dart';
-import 'package:easy/ai/ai_settings_page.dart';
 import 'package:easy/ai/provider/voice_transcription.dart';
 import 'package:easy/capture/capture_archive.dart';
 import 'package:easy/capture/capture_interpreter.dart';
@@ -17,19 +16,10 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(
-    'recording review keeps local and explicitly approved API actions',
+    'recording drafts offer local and direct API transcription actions',
     (tester) async {
       final fixture = _Fixture();
-      final runtime = await fixture.open(_unexpected);
-      late AiVoiceTranscriptionPreview preview;
-      await fixture.transcribe(
-        runtime,
-        authorize: (value) async {
-          preview = value;
-          return false;
-        },
-      );
-      var approved = 0;
+      var transcriptions = 0;
       final draft = CaptureArchiveEntry(
         id: 'voice-draft',
         text: '',
@@ -53,11 +43,8 @@ void main() {
                   fail('Transcription should not create records.'),
               onTranscribe: (_) async =>
                   fail('Cloud action must not dispatch the local transcriber.'),
-              onCloudTranscribe: (context, draft) async {
-                if (!await showAiCloudTranscriptionDialog(context, preview)) {
-                  return (draft: null, message: null);
-                }
-                approved++;
+              onCloudTranscribe: (_, draft) async {
+                transcriptions++;
                 return (
                   draft: draft.revised('Pick up the parcel.'),
                   message: null,
@@ -72,18 +59,8 @@ void main() {
       expect(cloud, findsOneWidget);
       await tester.tap(cloud);
       await tester.pumpAndSettle();
-      expect(find.text('Send this recording?'), findsOneWidget);
-      expect(find.text('speech-test'), findsOneWidget);
-      expect(approved, 0);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(approved, 0);
-
-      await tester.tap(cloud);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Send recording'));
-      await tester.pumpAndSettle();
-      expect(approved, 1);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(transcriptions, 1);
       expect(
         tester.widget<EditableText>(find.byType(EditableText)).controller.text,
         'Pick up the parcel.',

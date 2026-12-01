@@ -68,6 +68,8 @@ class CaptureReviewSheet extends StatefulWidget {
     this.onInspectWorkout,
     this.offerVoice = false,
     this.showSavedCaptures = false,
+    this.autoProcessVoice = false,
+    this.useAiByDefault = false,
     this.disabledKinds = const {},
     super.key,
   });
@@ -97,6 +99,10 @@ class CaptureReviewSheet extends StatefulWidget {
   final bool offerVoice;
   final bool showSavedCaptures;
 
+  /// Starts transcription when opening a newly saved recording.
+  final bool autoProcessVoice;
+  final bool useAiByDefault;
+
   @override
   State<CaptureReviewSheet> createState() => _CaptureReviewSheetState();
 }
@@ -111,6 +117,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   var _working = false;
   var _usingAi = false;
   var _transcribing = false;
+  var _transcriptionCancelled = false;
   late var _transcribeLocally = widget.onTranscribe;
   VoidCallback? _stopTranscription;
   final _selected = <CaptureProposal>{};
@@ -121,6 +128,12 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   void initState() {
     super.initState();
     _selectedDraft = widget.initialDraft;
+    if (!widget.autoProcessVoice || _selectedDraft?.audio == null) return;
+    final useCloud = _transcribeLocally == null;
+    if (useCloud && widget.onCloudTranscribe == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _transcribe(cloud: useCloud);
+    });
   }
 
   @override
@@ -167,6 +180,8 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
               capturedAt: old?.capturedAt ?? review.input.context.anchor,
               revision: review.input.revision,
               audio: old?.audio,
+              voiceTranscript:
+                  review.input.voiceTranscript && old?.audio != null,
             );
         _review = review;
         _workouts = {
@@ -287,6 +302,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
     final draft = _selectedDraft;
     if (_working ||
         draft == null ||
+        draft.applied ||
         draft.audio == null ||
         (cloud
             ? widget.onCloudTranscribe == null
@@ -298,21 +314,24 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
     setState(() {
       _working = true;
       _transcribing = true;
+      _transcriptionCancelled = false;
       _stopTranscription = cloud
           ? widget.onCancelCloudTranscription
           : widget.onCancelTranscription;
       _error = null;
     });
+    var transcribed = false;
     try {
       final result = cloud
           ? await widget.onCloudTranscribe!(context, draft)
           : (draft: await _transcribeLocally!(draft), message: null);
       if (!mounted) return;
       setState(() {
-        _error = result.message;
+        if (!_transcriptionCancelled) _error = result.message;
         if (result.draft case final transcript?) {
           _selectedDraft = transcript;
           _controller.text = transcript.text;
+          transcribed = transcript.text.trim().isNotEmpty;
         }
       });
     } on LocalTranscriptionSetupException catch (error) {
@@ -323,7 +342,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && !_transcriptionCancelled) {
         setState(
           () =>
               _error = 'The recording is saved. Transcription did not finish.',
@@ -338,6 +357,17 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
         });
       }
     }
+    if (mounted &&
+        transcribed &&
+        !_transcriptionCancelled &&
+        widget.autoProcessVoice) {
+      await _reviewText(useAi: widget.onAiReview != null);
+    }
+  }
+
+  void _cancelTranscription() {
+    setState(() => _transcriptionCancelled = true);
+    _stopTranscription?.call();
   }
 
   @override
@@ -346,6 +376,11 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
     final mobile = MediaQuery.sizeOf(context).width < 720;
     final drafts = widget.drafts.reversed.where((entry) => !entry.applied);
     final selectedDraft = _selectedDraft;
+    final hasText = _controller.text.trim().isNotEmpty;
+    final useAiByDefault = widget.useAiByDefault && widget.onAiReview != null;
+    final canReview = !_working && (hasText || !useAiByDefault);
+    final canApply = !_working && _selected.isNotEmpty;
+    final reviewLabel = useAiByDefault ? 'Review with AI' : 'Review';
     final showLists =
         review == null && _controller.text.isEmpty && selectedDraft == null;
     final savedCaptures = widget.showSavedCaptures && showLists
@@ -423,10 +458,18 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                           ),
                         if (_transcribing)
                           TextButton(
-                            onPressed: _stopTranscription,
-                            child: const Text('Stop transcription'),
+                            onPressed:
+                                _transcriptionCancelled ||
+                                    _stopTranscription == null
+                                ? null
+                                : _cancelTranscription,
+                            child: Text(
+                              _transcriptionCancelled
+                                  ? 'Stopping…'
+                                  : 'Stop transcription',
+                            ),
                           )
-                        else if (_controller.text.trim().isEmpty) ...[
+                        else if (!hasText) ...[
                           if (_transcribeLocally != null)
                             TextButton(
                               onPressed: _working ? null : _transcribe,
@@ -597,8 +640,17 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                             child: const Text('Cancel AI'),
                           )
                         else if (!_working &&
-                            widget.onAiReview != null &&
-                            _controller.text.trim().isNotEmpty)
+                            hasText &&
+                            useAiByDefault &&
+                            review == null)
+                          TextButton(
+                            onPressed: _reviewText,
+                            child: const Text('Review on device'),
+                          )
+                        else if (!_working &&
+                            hasText &&
+                            !useAiByDefault &&
+                            widget.onAiReview != null)
                           OutlinedButton(
                             onPressed: () => _reviewText(useAi: true),
                             child: const Text('Review with AI'),
@@ -607,13 +659,11 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                           key: ValueKey(
                             review == null ? 'review-capture' : 'apply-capture',
                           ),
-                          onPressed: _working
-                              ? null
-                              : review == null
-                              ? _reviewText
-                              : _selected.isEmpty
-                              ? null
-                              : _addSelected,
+                          onPressed: review == null
+                              ? (canReview
+                                    ? () => _reviewText(useAi: useAiByDefault)
+                                    : null)
+                              : (canApply ? _addSelected : null),
                           child: Text(
                             _usingAi
                                 ? 'Reviewing…'
@@ -622,7 +672,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                                 : _working
                                 ? 'Saving…'
                                 : review == null
-                                ? 'Review'
+                                ? reviewLabel
                                 : _selected.length == 1
                                 ? 'Add 1 item'
                                 : 'Add ${_selected.length} items',

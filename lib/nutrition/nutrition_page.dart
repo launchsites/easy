@@ -53,6 +53,7 @@ class NutritionPage extends StatefulWidget {
     this.recipes = const [],
     this.day,
     this.initialMealId,
+    this.initialPhoto,
     this.clock,
     this.onCommitFood,
     this.onCommitMeal,
@@ -70,6 +71,7 @@ class NutritionPage extends StatefulWidget {
   final ValueChanged<NutritionData>? onChanged;
   final DateTime? day;
   final String? initialMealId;
+  final AttachmentRef? initialPhoto;
   final DateTime Function()? clock;
   final NutritionCommit<NutritionFood>? onCommitFood;
   final NutritionCommit<NutritionMeal>? onCommitMeal;
@@ -128,7 +130,13 @@ class _NutritionPageState extends State<NutritionPage> {
     _day = DateUtils.dateOnly(
       (initialMeal?.eatenAt ?? widget.day ?? _now).toLocal(),
     );
-    if (initialMeal != null) {
+    if (widget.initialPhoto case final photo?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+          _attachPhoto(initialPhoto: photo);
+        }
+      });
+    } else if (initialMeal != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
         final current = _data.meals
@@ -274,6 +282,7 @@ class _NutritionPageState extends State<NutritionPage> {
     NutritionMeal? meal,
     String? initialName,
     List<NutritionPortion> initialPortions = const [],
+    bool suggestFoods = false,
   }) async {
     final edit = await _push<_RecordEdit<NutritionMeal>>(
       context,
@@ -289,6 +298,7 @@ class _NutritionPageState extends State<NutritionPage> {
         onViewPhoto: widget.onViewPhoto,
         onReviewPhoto: widget.onReviewPhoto,
         onCancelPhotoReview: widget.onCancelPhotoReview,
+        suggestFoods: suggestFoods,
       ),
     );
     if (!mounted || edit == null) return;
@@ -297,14 +307,14 @@ class _NutritionPageState extends State<NutritionPage> {
     }
   }
 
-  Future<void> _attachPhoto() async {
+  Future<void> _attachPhoto({AttachmentRef? initialPhoto}) async {
     final attach = widget.onAttachPhoto;
-    if (attach == null || _attaching) return;
+    if (_attaching) return;
     final date = _defaultMealTime();
     setState(() => _attaching = true);
     try {
       if (_pendingPhoto == null) {
-        final photo = await attach();
+        final photo = initialPhoto ?? await attach?.call();
         if (!mounted || photo == null) return;
         _pendingPhoto = NutritionMeal(
           id: newNutritionId(),
@@ -327,7 +337,7 @@ class _NutritionPageState extends State<NutritionPage> {
         );
         return;
       }
-      await _editMeal(meal: saved);
+      await _editMeal(meal: saved, suggestFoods: widget.onReviewPhoto != null);
     } catch (_) {
       if (mounted && _pendingPhoto == null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -372,14 +382,15 @@ class _NutritionPageState extends State<NutritionPage> {
             icon: const Icon(Icons.add_rounded, size: 19),
             label: const Text('Add meal'),
           ),
-          if (widget.onAttachPhoto != null)
+          if (widget.onAttachPhoto != null || _pendingPhoto != null)
             OutlinedButton.icon(
               onPressed: _attaching ? null : _attachPhoto,
               icon: const Icon(Icons.add_a_photo_outlined, size: 18),
               label: _pendingPhoto == null
-                  ? const Text(
-                      'Attach photo',
-                      semanticsLabel: 'Attach meal photo',
+                  ? Text(
+                      widget.onReviewPhoto == null
+                          ? 'Attach photo'
+                          : 'Log meal photo with AI',
                     )
                   : const Text('Retry saving meal photo'),
             ),
@@ -791,6 +802,7 @@ class _MealEditor extends StatefulWidget {
     required this.onViewPhoto,
     required this.onReviewPhoto,
     required this.onCancelPhotoReview,
+    required this.suggestFoods,
   });
 
   final NutritionMeal? meal;
@@ -804,6 +816,7 @@ class _MealEditor extends StatefulWidget {
   final Future<void> Function(AttachmentRef)? onViewPhoto;
   final ReviewMealPhoto? onReviewPhoto;
   final VoidCallback? onCancelPhotoReview;
+  final bool suggestFoods;
 
   @override
   State<_MealEditor> createState() => _MealEditorState();
@@ -821,6 +834,18 @@ class _MealEditorState extends State<_MealEditor> {
   String? _photoNotice;
   var _reviewingPhoto = false;
   var _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.suggestFoods) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+          _reviewPhoto();
+        }
+      });
+    }
+  }
 
   Future<void> _reviewPhoto() async {
     final meal = widget.meal;
@@ -1012,27 +1037,39 @@ class _MealEditorState extends State<_MealEditor> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.photo_outlined, color: accent),
             title: const Text('Meal photo attached', style: contentTitleStyle),
-            onTap: widget.onViewPhoto == null ? null : () => _viewPhoto(photo),
+            onTap: _reviewingPhoto || widget.onViewPhoto == null
+                ? null
+                : () => _viewPhoto(photo),
             trailing: widget.onViewPhoto == null
                 ? null
                 : const Icon(Icons.chevron_right_rounded, color: muted),
           ),
-        if (widget.meal?.photo != null && widget.onReviewPhoto != null)
+        if (_reviewingPhoto)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: const Text(
+                  'Finding foods…',
+                  style: contentMetadataStyle,
+                ),
+              ),
+              if (widget.onCancelPhotoReview != null)
+                TextButton(
+                  onPressed: widget.onCancelPhotoReview,
+                  child: const Text('Cancel'),
+                ),
+            ],
+          )
+        else if (widget.meal?.photo != null && widget.onReviewPhoto != null)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
-              onPressed: _reviewingPhoto
-                  ? widget.onCancelPhotoReview
-                  : _reviewPhoto,
-              icon: Icon(
-                _reviewingPhoto
-                    ? Icons.close_rounded
-                    : Icons.auto_awesome_outlined,
-                size: 18,
-              ),
-              label: Text(
-                _reviewingPhoto ? 'Cancel request' : 'Suggest foods from photo',
-              ),
+              onPressed: _reviewPhoto,
+              icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+              label: const Text('Suggest foods from photo'),
             ),
           ),
         if (_photoNotice case final notice?)
