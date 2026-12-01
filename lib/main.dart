@@ -4609,9 +4609,12 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           );
         },
       );
-      if (!mounted || approved != true || !_canCopyToApple(event)) return;
-      if (!_data.events.any((current) => identical(current, event))) {
-        _inform('This event changed. Open its current details to copy it.');
+      if (!mounted || approved != true) return;
+      if (!await _verifyAppleReviewedSource(
+        event,
+        () => _canCopyToApple(event),
+      )) {
+        if (mounted) _reportUnverifiedAppleSource();
         return;
       }
       final result = await adapter.createReviewedEventWithReceipt(

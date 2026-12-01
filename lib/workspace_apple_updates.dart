@@ -24,7 +24,7 @@ Object? _savedAppleLink(Map<String, Object?> workspace, String id) {
   return links[id];
 }
 
-bool _sameAppleLink(Object? first, Object? second) =>
+bool _sameAppleFields(Object? first, Object? second) =>
     first == second ||
     (first is Map<String, Object?> &&
         second is Map<String, Object?> &&
@@ -34,16 +34,50 @@ bool _sameAppleLink(Object? first, Object? second) =>
               second.containsKey(entry.key) && second[entry.key] == entry.value,
         ));
 
+Map<String, Object?>? _savedAppleEvent(
+  Map<String, Object?> workspace,
+  String id,
+) => (workspace['events'] as List)
+    .whereType<Map<String, Object?>>()
+    .where((record) => record['id'] == id)
+    .singleOrNull;
+
 ({bool hasEvent, Object? link}) _appleLinkInSnapshot((String, String) input) {
   final (raw, id) = input;
   final workspace = jsonDecode(raw) as Map<String, Object?>;
-  final events = (workspace['events'] as List).where(
-    (row) => row is Map && row['id'] == id,
-  );
   return (
-    hasEvent: events.singleOrNull != null,
+    hasEvent: _savedAppleEvent(workspace, id) != null,
     link: _savedAppleLink(workspace, id),
   );
+}
+
+bool _appleReviewMatchesSnapshot(
+  ({String raw, String id, Map<String, Object?> event, Object? link}) review,
+) {
+  final workspace = jsonDecode(review.raw) as Map<String, Object?>;
+  final record = _savedAppleEvent(workspace, review.id);
+  if (record == null ||
+      !_sameAppleFields(_savedAppleLink(workspace, review.id), review.link)) {
+    return false;
+  }
+  final features = workspace[_featuresKey];
+  if (features != null &&
+      !FeaturePreferences.fromJson(features as Map<String, Object?>)
+          .allows(EasyFeature.externalCalendars)) {
+    return false;
+  }
+  final series = workspace[_recurringEventsKey] as List?;
+  if (series?.any((row) => (row as Map)['id'] == review.id) ?? false) {
+    return false;
+  }
+  final event = WorkspaceData.decode(
+    jsonEncode({
+      'events': [record],
+      'tasks': [],
+      'notes': [],
+    }),
+  ).events.single;
+  return _sameAppleFields(workspaceEventJson(event), review.event);
 }
 
 extension _WorkspaceAppleUpdates on _WorkspaceState {
@@ -55,6 +89,57 @@ extension _WorkspaceAppleUpdates on _WorkspaceState {
     CalendarEvent event when _canCopyToApple(event) => _AppleRecordAction.copy,
     _ => null,
   };
+
+  Future<bool> _verifyAppleReviewedSource(
+    CalendarEvent event,
+    bool Function() stillAllowed,
+  ) async {
+    final previous = _data;
+    final pending = _pendingSave;
+    final selection = _inspected;
+    final destination = _destination;
+    bool canSend() =>
+        mounted &&
+        !_reviewSaving &&
+        identical(_data, previous) &&
+        identical(_pendingSave, pending) &&
+        _destination == destination &&
+        identical(_inspected, selection) &&
+        ModalRoute.isCurrentOf(context) == true &&
+        stillAllowed() &&
+        identical(
+          _data.events.where((item) => item.id == event.id).singleOrNull,
+          event,
+        );
+
+    const timeout = Duration(seconds: 5);
+    try {
+      await pending.timeout(timeout);
+      final revision = _persistedRevision;
+      if (revision == null || !canSend()) return false;
+      final head = await _store!.read().timeout(timeout);
+      if (!canSend() || head.revision < revision) return false;
+      if (head.revision == revision && identical(previous, _savedWorkspace)) {
+        return true;
+      }
+      final input = (
+        raw: head.snapshot.workspaceJson,
+        id: event.id,
+        event: workspaceEventJson(event),
+        link: _savedAppleLink(previous.sections, event.id),
+      );
+      final verified = input.raw.length > 256 * 1024
+          ? await compute(_appleReviewMatchesSnapshot, input).timeout(timeout)
+          : _appleReviewMatchesSnapshot(input);
+      return verified && canSend();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _reportUnverifiedAppleSource() => _inform(
+    'The saved event could not be verified. Reopen Easy to review the current event.',
+  );
 
   Future<void> _appleRecordAction(
     CalendarEvent event,
@@ -154,8 +239,8 @@ extension _WorkspaceAppleUpdates on _WorkspaceState {
         : _appleLinkInSnapshot(input);
     if (!canInstall() || !hasEvent) return false;
     final originalLink = _savedAppleLink(before.sections, event.id);
-    if (!_sameAppleLink(link, originalLink) &&
-        !_sameAppleLink(link, _appleReceiptLink(receipt))) {
+    if (!_sameAppleFields(link, originalLink) &&
+        !_sameAppleFields(link, _appleReceiptLink(receipt))) {
       return false;
     }
 
@@ -197,7 +282,7 @@ extension _WorkspaceAppleUpdates on _WorkspaceState {
         return;
       }
       final saved = _savedAppleLink(_data.sections, event.id);
-      if (_sameAppleLink(saved, _appleReceiptLink(receipt))) {
+      if (_sameAppleFields(saved, _appleReceiptLink(receipt))) {
         _setWorkspaceState(() {
           _unsavedAppleCopies.remove(event.id);
           _appleCopyRevision++;
@@ -250,11 +335,14 @@ extension _WorkspaceAppleUpdates on _WorkspaceState {
         builder: (context) => _AppleCopyDiff(review: review),
       );
       if (!mounted || approved != true) return;
-      if (!_canUpdateAppleCopy(event) ||
-          _appleCopyFor(event.id) != id ||
-          _appleCopyVersionFor(event.id) != revision ||
-          !_data.events.any((value) => identical(value, event))) {
-        _inform('This event changed. Open it again to review the update.');
+      if (!await _verifyAppleReviewedSource(
+        event,
+        () =>
+            _canUpdateAppleCopy(event) &&
+            _appleCopyFor(event.id) == id &&
+            _appleCopyVersionFor(event.id) == revision,
+      )) {
+        if (mounted) _reportUnverifiedAppleSource();
         return;
       }
       final receipt = await adapter.updateReviewedEvent(

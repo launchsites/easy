@@ -114,7 +114,7 @@ void main() {
       (value, const Size(1440, 900)),
     (_PeerCalendarLink.unrelated, const Size(390, 844)),
   ]) {
-    testWidgets('Apple link retry checks ${peer.name} head at $viewport', (
+    testWidgets('Apple copy checks ${peer.name} head at $viewport', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -160,15 +160,19 @@ void main() {
         'calendarId': 'fake-calendar',
         'eventId': 'one-created-copy',
       };
+      final stoppingBeforeCreate =
+          peer == _PeerCalendarLink.movedSource ||
+          peer == _PeerCalendarLink.alreadyLinked;
       final peerLink = switch (peer) {
-        _PeerCalendarLink.unrelated => null,
+        _PeerCalendarLink.unrelated || _PeerCalendarLink.movedSource => null,
         _PeerCalendarLink.sameReceipt => receipt,
-        _PeerCalendarLink.conflicting => {
+        _PeerCalendarLink.conflicting || _PeerCalendarLink.alreadyLinked => {
           ...receipt,
           'eventId': 'different-apple-copy',
         },
       };
       var creates = 0;
+      Future<void> Function()? saveDuringCreate;
       messenger.setMockMethodCallHandler(bridge, (call) async {
         switch (call.method) {
           case 'accessStatus':
@@ -191,6 +195,7 @@ void main() {
               'confirmed': true,
             });
             creates++;
+            await saveDuringCreate?.call();
             return {...source, ...receipt};
           default:
             fail('Unexpected mock method ${call.method}');
@@ -235,18 +240,56 @@ void main() {
         updated: now,
       );
       final remote = workspace
-          .copyWith(notes: [note])
+          .copyWith(
+            notes: [note],
+            events: [
+              if (peer == _PeerCalendarLink.movedSource)
+                CalendarEvent(
+                  id: eventId,
+                  title: 'Updated appointment',
+                  category: 'work',
+                  start: now.add(const Duration(hours: 2)),
+                  end: now.add(const Duration(hours: 3)),
+                )
+              else
+                workspace.events.single,
+            ],
+          )
           .withSection(
             copiesKey,
             peerLink == null ? null : {eventId: peerLink},
           );
-      final peerHead = await other.save(
-        WorkspaceMutation.workspace(remote.encode()),
-        expectedRevision: initial.revision,
-      );
+      late WorkspaceRevision peerHead;
+      Future<void> savePeer() async {
+        peerHead = await other.save(
+          WorkspaceMutation.workspace(remote.encode()),
+          expectedRevision: initial.revision,
+        );
+      }
+
+      if (peer == _PeerCalendarLink.sameReceipt ||
+          peer == _PeerCalendarLink.conflicting) {
+        saveDuringCreate = savePeer;
+      } else {
+        await savePeer();
+      }
 
       await tester.tap(find.text('Add to calendar'));
       await tester.pumpAndSettle();
+      if (stoppingBeforeCreate) {
+        expect(creates, 0);
+        expect(find.text('Save calendar link'), findsNothing);
+        expect(
+          find.textContaining('The saved event could not be verified'),
+          findsOneWidget,
+        );
+        final stored = await other.read();
+        expect(stored.revision, peerHead.revision);
+        expect(stored.snapshot.workspaceJson, peerHead.snapshot.workspaceJson);
+        await other.close();
+        await tester.pumpWidget(const SizedBox());
+        return;
+      }
       expect(creates, 1);
       if (mobile) await openEvent();
       expect(find.text('Save calendar link'), findsOneWidget);
@@ -285,4 +328,10 @@ void main() {
   }
 }
 
-enum _PeerCalendarLink { unrelated, sameReceipt, conflicting }
+enum _PeerCalendarLink {
+  unrelated,
+  sameReceipt,
+  conflicting,
+  movedSource,
+  alreadyLinked,
+}

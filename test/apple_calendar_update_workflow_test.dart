@@ -5,6 +5,7 @@ import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -79,11 +80,11 @@ void main() {
               },
             };
           case 'updateReviewedEvent':
+            writes++;
             expect(call.arguments, {
               'reviewToken': 'review-1',
               'confirmed': true,
             });
-            writes++;
             return {...identity, 'revision': updated};
           default:
             fail('Unexpected Apple Calendar action ${call.method}');
@@ -158,6 +159,44 @@ void main() {
       final copies = state.sections['appleCalendarCopies'] as Map;
       expect((copies['local-event'] as Map)['revision'], updated);
       expect(state.events.single.description, note);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await preview();
+      final peer = await openPreferenceWorkspaceStore(
+        preferences: SharedPreferencesAsync(),
+        readLegacy: () async => throw StateError('Expected the saved fixture'),
+      );
+      final current = await peer.read();
+      final changed = state.copyWith(
+        events: [
+          CalendarEvent(
+            id: 'local-event',
+            title: 'Rescheduled by another window',
+            start: start.add(const Duration(hours: 2)),
+            end: end.add(const Duration(hours: 2)),
+            category: 'work',
+            location: 'Private room',
+            description: note,
+          ),
+        ],
+      );
+      final peerHead = await peer.save(
+        WorkspaceMutation.workspace(changed.encode()),
+        expectedRevision: current.revision,
+      );
+
+      await tester.tap(find.text('Update calendar'));
+      await tester.pumpAndSettle();
+      expect(writes, 1);
+      expect(
+        find.textContaining('The saved event could not be verified'),
+        findsOneWidget,
+      );
+      final saved = await peer.read();
+      expect(saved.revision, peerHead.revision);
+      expect(saved.snapshot.workspaceJson, peerHead.snapshot.workspaceJson);
+      await peer.close();
     },
   );
 }
