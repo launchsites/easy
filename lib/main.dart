@@ -3796,6 +3796,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       focusCategory: _preferredFocusCategory,
       selectedRecordId: _inspected == null ? null : _recordId(_inspected!),
       categories: _categories(),
+      categoryPaths: {
+        for (final category in _catalog.categories)
+          if (!category.archived && category.parentId != null)
+            category.id: _catalog.pathLabelFor(category.id),
+      },
       records: [
         for (final task in _captureTaskMatches(source.capturedAt))
           CaptureRecordRef(

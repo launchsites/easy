@@ -11,6 +11,7 @@ part 'capture_validation.dart';
 part 'capture_enrichment.dart';
 
 final _whitespace = RegExp(r'\s+');
+final _categoryPathSpacing = RegExp(r'\s*/\s*');
 final _separators = RegExp(
   r'[\r\n;•]+|(?:,\s*)?\s*\b(?:and\s+then|and|then|also|but)\b\s+|,\s+',
   caseSensitive: false,
@@ -133,7 +134,7 @@ CaptureReview interpretCapture(
       ],
     );
   }
-  final names = _CategoryNames(input.context.categories);
+  final names = _CategoryNames(input.context);
   final proposals = <CaptureProposal>[];
   final issues = <CaptureIssue>[];
   for (final clause in _split(input, source, names, matchesLiveWorkout)) {
@@ -201,19 +202,27 @@ class _Slice {
 }
 
 class _CategoryNames {
-  _CategoryNames(Map<String, String> categories) {
+  _CategoryNames(CaptureContext context)
+    : categories = context.categories,
+      paths = context.categoryPaths {
     for (final entry in categories.entries) {
-      for (final value in {_normalize(entry.key), _normalize(entry.value)}) {
-        if (value.isNotEmpty) {
-          (_ids[value] ??= {}).add(entry.key);
+      for (final value in {entry.key, entry.value, ?paths[entry.key]}) {
+        final key = _key(value);
+        if (key.isNotEmpty) {
+          (_ids[key] ??= {}).add(entry.key);
         }
       }
     }
   }
 
+  final Map<String, String> categories;
+  final Map<String, String> paths;
   final _ids = <String, Set<String>>{};
 
-  Set<String> resolve(String label) => _ids[_normalize(label)] ?? const {};
+  String _key(String label) =>
+      _normalize(label).replaceAll(_categoryPathSpacing, '/');
+
+  Set<String> resolve(String label) => _ids[_key(label)] ?? const {};
 }
 
 String _normalize(String text) =>
@@ -292,6 +301,19 @@ _Scope _readScope(_Slice clause, _CategoryNames names) {
 
   for (var index = 0; index < 2; index++) {
     final text = body.text;
+    if (text.contains('/')) {
+      final target = parseCaptureCategoryTarget(
+        text,
+        names.categories,
+        paths: names.paths,
+      );
+      if (target.category != null || target.ambiguous) {
+        final label = body.skip(target.text.length).skip(1);
+        marks.add((label: label.text, span: label.span));
+        body = body.take(target.text.length);
+        continue;
+      }
+    }
     final suffix = _hashtag.firstMatch(text) ?? _spaceSuffix.firstMatch(text);
     if (suffix != null && _outsideQuotes(text, suffix.start)) {
       addMark(suffix, 1);

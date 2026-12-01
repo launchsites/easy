@@ -521,6 +521,7 @@ class AiRuntime extends ChangeNotifier {
         timezone: input.context.timezone,
         focusCategory: input.context.focusCategory,
         categories: input.context.categories,
+        categoryPaths: input.context.categoryPaths,
         records: input.context.records,
         selectedRecordId: input.context.selectedRecordId,
       ),

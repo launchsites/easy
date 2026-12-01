@@ -38,7 +38,7 @@ List<Map<String, Object>> captureEnrichmentChoices(CaptureInput input) {
 
 List<_CaptureClause> _modelClauses(CaptureInput input, CaptureReview original) {
   final source = _Slice(input.text, 0, input.text.length).trim();
-  final names = _CategoryNames(input.context.categories);
+  final names = _CategoryNames(input.context);
   final proposals = {
     for (final proposal in original.proposals) proposal.span: proposal,
   };

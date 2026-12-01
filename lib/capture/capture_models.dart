@@ -31,10 +31,12 @@ class CaptureContext {
     this.revision = 0,
     this.focusCategory,
     Map<String, String>? categories,
+    Map<String, String> categoryPaths = const {},
     List<CaptureRecordRef> records = const [],
     this.selectedRecordId,
     this.timezone,
   }) : categories = Map.unmodifiable(categories ?? _defaultCategories),
+       categoryPaths = Map.unmodifiable(categoryPaths),
        records = List.unmodifiable(records);
 
   /// The capture's local wall-clock reading supplied by the caller.
@@ -45,6 +47,9 @@ class CaptureContext {
   final int revision;
   final String? focusCategory;
   final Map<String, String> categories;
+
+  /// Active category paths by ID, used only to resolve an explicit local scope.
+  final Map<String, String> categoryPaths;
   final List<CaptureRecordRef> records;
   final String? selectedRecordId;
 }
@@ -312,6 +317,10 @@ class CaptureReview {
         !_sameCategories(
           input.context.categories,
           current.context.categories,
+        ) ||
+        !_sameCategories(
+          input.context.categoryPaths,
+          current.context.categoryPaths,
         )) {
       return false;
     }
