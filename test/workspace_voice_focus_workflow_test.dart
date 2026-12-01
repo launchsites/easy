@@ -129,10 +129,17 @@ test -s "$wave"
 
       Future<void> bootWorkout() async {
         await tester.pumpWidget(const EasyApp());
+        final home = find.byType(MobileHome);
+        final loadError = find.text('Your workspace could not be opened.');
         await _waitFor(
           tester,
-          () => find.byType(MobileHome).evaluate().isNotEmpty,
+          () => home.evaluate().isNotEmpty || loadError.evaluate().isNotEmpty,
+          // Reopening SQLite uses a real background isolate. Under hosted
+          // parallel tests it can take longer than a widget transition.
+          attempts: 1000,
         );
+        expect(loadError, findsNothing);
+        expect(home, findsOneWidget);
         await _tap(tester, find.text('Mode'));
         await _tap(tester, find.widgetWithText(MenuItemButton, 'Gym'));
         await _tap(tester, find.text('Resume'));
@@ -475,8 +482,12 @@ Future<void> _tap(WidgetTester tester, Finder target, {Finder? waitFor}) async {
   }
 }
 
-Future<void> _waitFor(WidgetTester tester, bool Function() ready) async {
-  for (var step = 0; step < 200 && !ready(); step++) {
+Future<void> _waitFor(
+  WidgetTester tester,
+  bool Function() ready, {
+  int attempts = 200,
+}) async {
+  for (var step = 0; step < attempts && !ready(); step++) {
     await tester.pump(const Duration(milliseconds: 16));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
