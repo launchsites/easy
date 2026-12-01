@@ -89,6 +89,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(archiveSearch.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 330);
+      await tester.pumpAndSettle();
+      expect(archiveSearch.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       final tab = find.text('Recently Deleted');
@@ -105,6 +109,10 @@ void main() {
       await tester.tap(action.hitTestable());
       await tester.pumpAndSettle();
       expect(restored, isTrue);
+      expect(find.text('Note restored as a copy.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 270);
+      await tester.pumpAndSettle();
       expect(find.text('Note restored as a copy.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

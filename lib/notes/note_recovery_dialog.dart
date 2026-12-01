@@ -172,37 +172,58 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final room = constraints.maxHeight;
+              const paneSpace = 88.0;
+              final tabSpace = tabHeight + 4;
+              final showTabs = room >= tabSpace + paneSpace;
+              final chromeSpace =
+                  (room - paneSpace - (showTabs ? tabSpace : 0) - 2).clamp(
+                    0.0,
+                    room,
+                  );
+              final preferredHeaderSpace = media.textScaler.scale(58);
+              final messageSpace = _message != null && chromeSpace >= 54
+                  ? (chromeSpace - preferredHeaderSpace).clamp(
+                      54.0,
+                      chromeSpace,
+                    )
+                  : 0.0;
+              final headerSpace = chromeSpace - messageSpace;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (room >= 195)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        17,
-                        9,
-                        6,
-                        0,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                'Note recovery',
-                                style: theme.textTheme.titleLarge,
+                  if (headerSpace >= 58)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: headerSpace),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          17,
+                          9,
+                          6,
+                          0,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  'Note recovery',
+                                  style: theme.textTheme.titleLarge,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'Close note recovery',
-                            onPressed: () => Navigator.maybePop(context),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                        ],
+                            IconButton(
+                              tooltip: 'Close note recovery',
+                              onPressed: () => Navigator.maybePop(context),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  if (room >= 115)
+                  if (showTabs)
                     TabBar(
                       isScrollable: scrollTabs,
                       tabAlignment: scrollTabs ? TabAlignment.start : null,
@@ -233,14 +254,18 @@ class _NoteRecoveryDialogState extends State<NoteRecoveryDialog> {
                       ],
                     ),
                   if (_working) const LinearProgressIndicator(minHeight: 2),
-                  if (_message case final message? when room >= 195)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 9, 16, 2),
+                  if (_message case final message? when messageSpace > 0)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: messageSpace),
                       child: Semantics(
                         liveRegion: true,
-                        child: Text(
-                          message,
-                          style: TextStyle(color: colors.onSurfaceVariant),
+                        child: SingleChildScrollView(
+                          primary: false,
+                          padding: const EdgeInsets.fromLTRB(16, 9, 16, 2),
+                          child: Text(
+                            message,
+                            style: TextStyle(color: colors.onSurfaceVariant),
+                          ),
                         ),
                       ),
                     ),
