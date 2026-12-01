@@ -26,6 +26,7 @@ import 'ai/automatic_estimate_order.dart';
 import 'ai/duration_evidence_estimate.dart';
 import 'ai/task_estimates_page.dart';
 import 'ai/vision/vision_image.dart';
+import 'calendar_event_edit.dart';
 import 'calendar_page.dart';
 import 'calendar_sources/apple_calendar_feed.dart';
 import 'calendar_sources/calendar_directory.dart';
@@ -4192,16 +4193,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       await _editWorkspaceTask(existing);
       return;
     }
-    final result = await _showEditor(
-      RecordEditor(
-        date: _destination == _Destination.calendar ? _calendarDate : _today,
-        kind: _recordKind(existing),
-        event: existing is CalendarEvent ? existing : null,
-        task: existing is TaskItem ? existing : null,
-        taskItems: _data.tasks,
-      ),
-    );
-    if (result != null && mounted) _saveRecord(result);
+    if (existing is CalendarEvent) await _editLocalCalendarEvent(existing);
   }
 
   Future<void> _openHomeNote(NoteItem? note) async {

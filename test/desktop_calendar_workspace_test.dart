@@ -167,12 +167,14 @@ void main() {
   );
 
   testWidgets(
-    'a competing workspace save rejects an older event timing review',
+    'a competing timing save stays in the editor until specifically reviewed',
     (tester) async {
       final event = _savedFixture();
       final (store, day) = await _openCalendar(tester, events: [event]);
       final before = await store.read();
       await _reviewSavedMove(tester, day, event);
+      final editor = find.byType(RecordEditor);
+      final proposal = tester.widget<RecordEditor>(editor).event!;
 
       final later = event.withTiming(
         DateTimeRange(
@@ -193,10 +195,76 @@ void main() {
       final after = await store.read();
       expect(after.revision, before.revision + 1);
       expect(after.snapshot.workspaceJson, competing.encode());
+      expect(editor, findsOneWidget);
       expect(
-        find.textContaining('The event could not be saved'),
+        find.bySemanticsLabel(
+          'Some fields changed in another window. Your edits are still here.',
+        ),
         findsOneWidget,
       );
+      await tester.tap(find.text('Review changes').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Review event changes'), findsOneWidget);
+      expect(find.text('Dates and times'), findsOneWidget);
+      await tester.tap(find.text('Use my changes').hitTestable());
+      await tester.pumpAndSettle();
+      final accepted = await store.read();
+      expect(accepted.revision, after.revision + 1);
+      expect(editor, findsNothing);
+      final saved = WorkspaceData.decode(accepted.snapshot.workspaceJson)
+          .events
+          .single;
+      expect(saved.start, proposal.start);
+      expect(saved.end, proposal.end);
+      expect(saved.description, event.description);
+    },
+  );
+
+  testWidgets(
+    'an event title edit keeps independently saved precise times and metadata',
+    (tester) async {
+      final event = _savedFixture();
+      final (store, day) = await _openCalendar(tester, events: [event]);
+      final before = await store.read();
+      final card = find.byKey(
+        ValueKey(('calendar-saved-event', day, event.id)),
+      );
+      await tester.ensureVisible(card);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit').hitTestable());
+      await tester.pumpAndSettle();
+      final editor = find.byType(RecordEditor);
+      expect(editor, findsOneWidget);
+      await tester.enterText(
+        find.descendant(of: editor, matching: find.byType(TextFormField)).first,
+        'Workshop handoff',
+      );
+      final offset = const Duration(hours: 3, seconds: 18, microseconds: 123);
+      final later = event.withTiming(
+        DateTimeRange(
+          start: event.start.add(offset),
+          end: event.end.add(offset),
+        ),
+      );
+      final competing = WorkspaceData.decode(before.snapshot.workspaceJson)
+          .copyWith(events: [later]);
+      await store.save(
+        WorkspaceMutation.workspace(competing.encode()),
+        expectedRevision: before.revision,
+      );
+      await tester.tap(find.text('Save changes').hitTestable());
+      await tester.pumpAndSettle();
+      expect(editor, findsNothing);
+      final after = await store.read();
+      expect(after.revision, before.revision + 2);
+      final saved = WorkspaceData.decode(after.snapshot.workspaceJson)
+          .events
+          .single;
+      expect(workspaceEventJson(saved), {
+        ...workspaceEventJson(later),
+        'title': 'Workshop handoff',
+      });
     },
   );
 }

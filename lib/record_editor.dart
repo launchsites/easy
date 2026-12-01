@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'calendar_event_edit.dart';
 import 'calendar_page.dart';
 import 'categories/category_palette.dart';
 import 'list_pages.dart';
 import 'notes/note_drafts.dart';
 import 'notes/note_preview.dart';
+import 'record_edit.dart';
 import 'tasks/task_edit.dart';
 import 'ui_theme.dart' show accent, ink, line, muted, paper, raisedPaper;
 import 'workspace_data.dart' show spaceName;
@@ -29,6 +31,7 @@ class RecordEditor extends StatefulWidget {
     this.notePropertiesOnly = false,
     this.notePersistence,
     this.saveTaskEdit,
+    this.saveCalendarEdit,
     super.key,
   }) : assert(!notePropertiesOnly || (kind == RecordKind.note && note != null)),
        assert(
@@ -36,6 +39,10 @@ class RecordEditor extends StatefulWidget {
        ),
        assert(
          saveTaskEdit == null || (kind == RecordKind.task && task != null),
+       ),
+       assert(
+         saveCalendarEdit == null ||
+             (kind == RecordKind.event && event != null),
        );
 
   final DateTime date;
@@ -52,6 +59,7 @@ class RecordEditor extends StatefulWidget {
   final bool notePropertiesOnly;
   final NoteEditPersistence? notePersistence;
   final SaveTaskEdit? saveTaskEdit;
+  final SaveCalendarEdit? saveCalendarEdit;
 
   @override
   State<RecordEditor> createState() => _RecordEditorState();
@@ -83,14 +91,15 @@ class _RecordEditorState extends State<RecordEditor> {
   var _noteCheckpointFailed = false;
   var _noteCheckpointTicket = 0;
   NoteEditSaveResult? _noteSaveError;
-  var _taskSaving = false;
-  var _taskReviewing = false;
-  TaskEditResult? _taskSaveOutcome;
+  var _recordSaving = false;
+  var _recordReviewing = false;
+  RecordEditResult<Object>? _recordSaveOutcome;
   late bool _allowSplit;
   late RecordKind _kind;
   late String _category;
   late DateTime _startDate;
   late DateTime _endDate;
+  late final (DateTime, DateTime)? _initialAllDayDays;
   late TimeOfDay _startTime;
   late TimeOfDay _endTime;
   DateTime? _exactStart;
@@ -108,7 +117,7 @@ class _RecordEditorState extends State<RecordEditor> {
 
   bool get _editing =>
       widget.event != null || widget.task != null || widget.note != null;
-  bool get _saving => _noteSaving || _taskSaving;
+  bool get _saving => _noteSaving || _recordSaving;
 
   @override
   void initState() {
@@ -179,9 +188,8 @@ class _RecordEditorState extends State<RecordEditor> {
     final end =
         _exactEnd ?? event?.end ?? defaultStart.add(const Duration(hours: 1));
     _startDate = DateUtils.dateOnly(start);
-    _endDate = _allDay && end.isAfter(start) && end == DateUtils.dateOnly(end)
-        ? _shiftDay(end, -1)
-        : DateUtils.dateOnly(end);
+    _endDate = _displayEndDate(start, end, allDay: _allDay);
+    _initialAllDayDays = _allDay ? (_startDate, _endDate) : null;
     _startTime = _allDay
         ? const TimeOfDay(hour: 9, minute: 0)
         : TimeOfDay.fromDateTime(start);
@@ -206,6 +214,17 @@ class _RecordEditorState extends State<RecordEditor> {
 
   DateTime _shiftDay(DateTime day, int offset) =>
       DateTime(day.year, day.month, day.day + offset);
+
+  DateTime _displayEndDate(
+    DateTime start,
+    DateTime end, {
+    required bool allDay,
+  }) {
+    final day = DateUtils.dateOnly(end);
+    return allDay && end.isAfter(start) && end == day
+        ? _shiftDay(day, -1)
+        : day;
+  }
 
   DateTime _combine(DateTime day, TimeOfDay time) =>
       DateTime(day.year, day.month, day.day, time.hour, time.minute);
@@ -442,8 +461,8 @@ class _RecordEditorState extends State<RecordEditor> {
     return false;
   }
 
-  Future<void> _save({bool asCopy = false, bool reviewTask = false}) async {
-    if (_saving || _taskReviewing) return;
+  Future<void> _save({bool asCopy = false, bool reviewChanges = false}) async {
+    if (_saving || _recordReviewing) return;
     if (!_form.currentState!.validate()) {
       _titleFocus.requestFocus();
       return;
@@ -487,7 +506,19 @@ class _RecordEditorState extends State<RecordEditor> {
           schedulingHold: _schedulingHold,
         );
         if (widget.saveTaskEdit case final save?) {
-          await _saveTaskDraft(draft, save, review: reviewTask);
+          await _saveReviewedDraft<TaskItem, TaskEditConflict>(
+            draft,
+            save,
+            review: reviewChanges,
+            confirm: (conflict) => _reviewRecordChanges([
+              for (final field in conflict.fields)
+                (
+                  field.label,
+                  _taskEditValue(conflict.saved, field, conflict),
+                  _taskEditValue(draft, field, conflict),
+                ),
+            ]),
+          );
         } else {
           Navigator.of(context).pop(draft);
         }
@@ -512,25 +543,51 @@ class _RecordEditorState extends State<RecordEditor> {
           );
           return;
         }
-        final location = _location.text.trim();
-        Navigator.of(context).pop(
-          CalendarEvent(
-            id: widget.event?.id ?? newId,
-            title: title,
-            start: start,
-            end: end,
-            category: _category,
-            allDay: _allDay,
-            blocksTime: widget.event?.blocksTime ?? true,
-            location: location.isEmpty ? null : location,
-            savedPlaceId: widget.event?.savedPlaceId,
-            plannedTaskId: widget.event?.plannedTaskId,
-            initialPlannedStart: widget.event?.initialPlannedStart,
-            initialPlannedEnd: widget.event?.initialPlannedEnd,
-            description: widget.event?.description,
-            color: widget.event?.color,
-          ),
+        final original = widget.event;
+        final savedEvent = widget.saveCalendarEdit == null ? null : original;
+        final location = _location.text;
+        final locationText = location.trim();
+        final sameAllDayDays =
+            savedEvent != null &&
+            _allDay &&
+            _initialAllDayDays == (_startDate, _endDate);
+        final draft = CalendarEvent(
+          id: original?.id ?? newId,
+          title: savedEvent?.title == _title.text ? savedEvent!.title : title,
+          start: sameAllDayDays ? savedEvent.start : start,
+          end: sameAllDayDays ? savedEvent.end : end,
+          category: _category,
+          allDay: _allDay,
+          blocksTime: original?.blocksTime ?? true,
+          location: savedEvent?.location == location
+              ? savedEvent!.location
+              : locationText.isEmpty
+              ? null
+              : locationText,
+          savedPlaceId: original?.savedPlaceId,
+          plannedTaskId: original?.plannedTaskId,
+          initialPlannedStart: original?.initialPlannedStart,
+          initialPlannedEnd: original?.initialPlannedEnd,
+          description: original?.description,
+          color: original?.color,
         );
+        if (widget.saveCalendarEdit case final save?) {
+          await _saveReviewedDraft<CalendarEvent, CalendarEditConflict>(
+            draft,
+            save,
+            review: reviewChanges,
+            confirm: (conflict) => _reviewRecordChanges([
+              for (final field in conflict.fields)
+                (
+                  field.label,
+                  _calendarEditValue(conflict.saved, field),
+                  _calendarEditValue(draft, field),
+                ),
+            ]),
+          );
+        } else {
+          Navigator.of(context).pop(draft);
+        }
       case RecordKind.note:
         final note = _noteRecord(id: newId, updated: now);
         if (widget.notePersistence case final persistence?) {
@@ -583,29 +640,31 @@ class _RecordEditorState extends State<RecordEditor> {
     });
   }
 
-  Future<void> _saveTaskDraft(
-    TaskItem draft,
-    SaveTaskEdit save, {
+  Future<void> _saveReviewedDraft<T, C extends Object>(
+    T draft,
+    Future<RecordEditResult<C>> Function(T draft, C? reviewed) save, {
     required bool review,
+    required Future<bool?> Function(C conflict) confirm,
   }) async {
-    final conflict = review ? _taskSaveOutcome?.conflict : null;
+    final previous = _recordSaveOutcome?.conflict;
+    final conflict = review && previous is C ? previous : null;
     if (conflict != null) {
-      _taskReviewing = true;
-      final confirmed = await _reviewTaskChanges(draft, conflict);
-      _taskReviewing = false;
+      _recordReviewing = true;
+      final confirmed = await confirm(conflict);
+      _recordReviewing = false;
       if (!mounted || confirmed != true) return;
     }
     FocusScope.of(context).unfocus();
     setState(() {
-      _taskSaving = true;
-      _taskSaveOutcome = null;
+      _recordSaving = true;
+      _recordSaveOutcome = null;
     });
-    TaskEditResult outcome;
+    RecordEditResult<C> outcome;
     try {
       outcome = await save(draft, conflict);
     } on Object {
-      outcome = const TaskEditResult.failed(
-        'The task could not be saved. Your edits are still here.',
+      outcome = RecordEditResult<C>.failed(
+        'The ${_kind.name} could not be saved. Your edits are still here.',
       );
     }
     if (!mounted) return;
@@ -614,31 +673,28 @@ class _RecordEditorState extends State<RecordEditor> {
       return;
     }
     setState(() {
-      _taskSaving = false;
-      _taskSaveOutcome = outcome;
+      _recordSaving = false;
+      _recordSaveOutcome = outcome;
     });
   }
 
-  Future<bool?> _reviewTaskChanges(TaskItem draft, TaskEditConflict conflict) =>
+  Future<bool?> _reviewRecordChanges(List<(String, String, String)> changes) =>
       showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Review task changes'),
+          title: Text('Review ${_kind.name} changes'),
           scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 6,
             children: [
-              for (final field in conflict.fields) ...[
-                Text(
-                  field.label,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
+              for (final (label, saved, edited) in changes) ...[
+                Text(label, style: Theme.of(context).textTheme.titleSmall),
                 const Text('Saved value'),
-                Text(_taskEditValue(conflict.saved, field, conflict)),
+                Text(saved),
                 const Text('Your edit'),
-                Text(_taskEditValue(draft, field, conflict)),
+                Text(edited),
                 const SizedBox(height: 6),
               ],
             ],
@@ -707,18 +763,46 @@ class _RecordEditorState extends State<RecordEditor> {
     };
   }
 
+  String _calendarEditValue(CalendarEvent event, CalendarEditField field) {
+    String timed(DateTime time) {
+      final local = time.toLocal();
+      final exact =
+          local.second != 0 || local.millisecond != 0 || local.microsecond != 0
+          ? ' · ${time.toUtc().toIso8601String().split('T').last}'
+          : '';
+      return '${_dateLabel(local)} ${_timeLabel(TimeOfDay.fromDateTime(local))} '
+          '${local.timeZoneName}$exact';
+    }
+
+    return switch (field) {
+      CalendarEditField.title => event.title,
+      CalendarEditField.timing when event.allDay =>
+        'All day\n${_dateLabel(event.start)} to '
+            '${_dateLabel(_displayEndDate(event.start, event.end, allDay: true))}',
+      CalendarEditField.timing =>
+        'Starts ${timed(event.start)}\nEnds ${timed(event.end)}',
+      CalendarEditField.category => WorkspaceCategoryPalette.labelFor(
+        context,
+        event.category,
+      ),
+      CalendarEditField.location => event.location ?? 'None',
+    };
+  }
+
   Future<void> _close() async {
-    if (_saving || _noteCheckpointPending || _taskReviewing) return;
-    if (_noteCheckpointFailed || _taskSaveOutcome?.message != null) {
-      final taskFailed = _taskSaveOutcome?.message != null;
+    if (_saving || _noteCheckpointPending || _recordReviewing) return;
+    if (_noteCheckpointFailed || _recordSaveOutcome?.message != null) {
+      final recordFailed = _recordSaveOutcome?.message != null;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(
-            taskFailed ? 'Discard task edits?' : 'Close without a saved draft?',
+            recordFailed
+                ? 'Discard ${_kind.name} edits?'
+                : 'Close without a saved draft?',
           ),
           content: Text(
-            taskFailed
+            recordFailed
                 ? 'Your current edits will be lost.'
                 : 'Your latest changes could not be kept on this device.',
           ),
@@ -729,7 +813,7 @@ class _RecordEditorState extends State<RecordEditor> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, true),
-              child: Text(taskFailed ? 'Discard edits' : 'Close editor'),
+              child: Text(recordFailed ? 'Discard edits' : 'Close editor'),
             ),
           ],
         ),
@@ -1543,7 +1627,7 @@ class _RecordEditorState extends State<RecordEditor> {
   Widget _footer(double inset, bool mobile) {
     final conflict = _noteSaveError == NoteEditSaveResult.conflict;
     final message =
-        _taskSaveOutcome?.message ??
+        _recordSaveOutcome?.message ??
         switch (_noteSaveError) {
           NoteEditSaveResult.conflict =>
             'The saved note changed. Save your edits as a copy.',
@@ -1575,11 +1659,11 @@ class _RecordEditorState extends State<RecordEditor> {
                   style: const TextStyle(color: muted, fontSize: 13),
                 ),
               ),
-            if (_taskSaveOutcome?.conflict != null)
+            if (_recordSaveOutcome?.conflict != null)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
-                  onPressed: () => _save(reviewTask: true),
+                  onPressed: () => _save(reviewChanges: true),
                   child: const Text('Review changes'),
                 ),
               ),
@@ -1599,7 +1683,7 @@ class _RecordEditorState extends State<RecordEditor> {
                   ),
                   child: Text(switch (_noteSaveError) {
                     _ when _saving => 'Saving…',
-                    _ when _taskSaveOutcome?.message != null => 'Retry save',
+                    _ when _recordSaveOutcome?.message != null => 'Retry save',
                     NoteEditSaveResult.conflict => 'Save as copy',
                     NoteEditSaveResult.failed => 'Retry save',
                     _ => _editing ? 'Save changes' : 'Add ${_kind.name}',
@@ -1640,7 +1724,7 @@ class _RecordEditorState extends State<RecordEditor> {
                 builder: (context, constraints) {
                   final header = _header(inset);
                   final fields = ExcludeFocus(
-                    excluding: _taskSaving,
+                    excluding: _recordSaving,
                     child: AbsorbPointer(
                       absorbing: _saving,
                       child: _editorFields(inset),
@@ -1681,9 +1765,9 @@ class _RecordEditorState extends State<RecordEditor> {
           !_saving &&
           !_noteCheckpointPending &&
           !_noteCheckpointFailed &&
-          _taskSaveOutcome?.message == null,
+          _recordSaveOutcome?.message == null,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && !_taskSaving && _taskSaveOutcome?.message != null) {
+        if (!popped && !_recordSaving && _recordSaveOutcome?.message != null) {
           unawaited(_close());
         }
       },

@@ -1,5 +1,4 @@
-import 'dart:convert';
-
+import '../record_edit.dart';
 import '../task_model.dart';
 import '../workspace_data.dart' show workspaceTaskJson;
 
@@ -35,18 +34,7 @@ class TaskEditConflict {
   final Map<String, String> relatedTitles;
 }
 
-class TaskEditResult {
-  const TaskEditResult.saved() : message = null, conflict = null;
-
-  const TaskEditResult.failed(this.message) : conflict = null;
-
-  const TaskEditResult.conflict(this.conflict)
-    : message =
-          'Some fields changed in another window. Your edits are still here.';
-
-  final String? message;
-  final TaskEditConflict? conflict;
-}
+typedef TaskEditResult = RecordEditResult<TaskEditConflict>;
 
 typedef SaveTaskEdit = Future<TaskEditResult> Function(
   TaskItem draft,
@@ -55,56 +43,23 @@ typedef SaveTaskEdit = Future<TaskEditResult> Function(
 
 /// A patch describes only edits made in this editor. Completion and other
 /// record metadata are carried by the current durable record.
-class TaskEditPatch {
+class TaskEditPatch extends RecordFieldEdit<TaskEditField> {
   TaskEditPatch({
     required TaskItem original,
     required TaskItem draft,
     required TaskItem saved,
     TaskEditConflict? reviewed,
-  }) : _draft = workspaceTaskJson(draft) {
-    final base = _comparisonFields(original);
-    final changed = _comparisonFields(draft);
-    final current = _comparisonFields(saved);
-    final approved = reviewed == null || reviewed.saved.id != saved.id
-        ? null
-        : _comparisonFields(reviewed.saved);
-    for (final field in TaskEditField.values) {
-      final before = _value(field, base);
-      final yours = _value(field, changed);
-      final newest = _value(field, current);
-      if (before == yours || yours == newest) continue;
-      final confirmed =
-          approved != null &&
-          reviewed!.fields.contains(field) &&
-          _value(field, approved) == newest;
-      if (newest != before && !confirmed) {
-        _conflicts.add(field);
-      } else {
-        _changes.add(field);
-      }
-    }
-  }
-
-  final Map<String, Object?> _draft;
-  final _changes = <TaskEditField>[];
-  final _conflicts = <TaskEditField>[];
-
-  bool get hasChanges => _changes.isNotEmpty;
-  List<TaskEditField> get conflicts => List.unmodifiable(_conflicts);
-
-  Map<String, Object?> apply(Map<String, Object?> current) {
-    final result = Map.of(current);
-    for (final field in _changes) {
-      for (final key in field._keys) {
-        if (_draft.containsKey(key)) {
-          result[key] = _draft[key];
-        } else {
-          result.remove(key);
-        }
-      }
-    }
-    return result;
-  }
+  }) : super(
+         fields: {for (final field in TaskEditField.values) field: field._keys},
+         original: _comparisonFields(original),
+         changes: _comparisonFields(draft),
+         saved: _comparisonFields(saved),
+         draft: workspaceTaskJson(draft),
+         reviewed: reviewed?.saved.id == saved.id
+             ? _comparisonFields(reviewed!.saved)
+             : null,
+         reviewedFields: reviewed?.fields ?? const [],
+       );
 
   static Map<String, Object?> _comparisonFields(TaskItem task) {
     final day = task.date;
@@ -116,7 +71,4 @@ class TaskEditPatch {
       'earliestStart': task.earliestStart?.toUtc().toIso8601String(),
     };
   }
-
-  static String _value(TaskEditField field, Map<String, Object?> values) =>
-      jsonEncode([for (final key in field._keys) values[key]]);
 }
