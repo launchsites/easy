@@ -408,6 +408,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   bool _showWorkoutPlans = false;
   bool _confirmingWorkoutExit = false;
   final _workoutPanelKey = GlobalKey<WorkoutPlansPageState>();
+  final _gymPlansFocus = FocusNode(debugLabel: 'Gym workout plans');
   var _loading = true;
   var _loadFailed = false;
   final _pageStorage = PageStorageBucket();
@@ -526,6 +527,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     _voiceTranscriber.cancel();
     _heldVoiceOverlay.dispose();
     _desktopNoteEdits?.dispose();
+    _gymPlansFocus.dispose();
     _ai?.dispose();
     final aiState = _aiState;
     if (aiState != null) {
@@ -2948,6 +2950,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       canStart: today,
       onWorkout: () => _openGymSession(plan: next?.plan),
       onPlans: _openWorkoutPlans,
+      plansFocusNode: MediaQuery.sizeOf(context).width >= 720
+          ? _gymPlansFocus
+          : null,
       onFreestyle: _openGymSession,
       onHistory: (_gymSessions?.any((session) => session.finished) ?? false)
           ? _openGymHistory
@@ -3040,6 +3045,14 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
 
   void _closeWorkoutPlans() {
     setState(() => _showWorkoutPlans = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          !_showWorkoutPlans &&
+          _destination == _Destination.today &&
+          _gymPlansFocus.context?.mounted == true) {
+        _gymPlansFocus.requestFocus();
+      }
+    });
     _queueTodayFit();
   }
 
@@ -5005,7 +5018,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           includeRepeats: false,
         ): _createForDestination,
       },
-      if (focusedNote != null || focusedTask != null || calendarDetails != null)
+      if (_showWorkoutPlans)
+        const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
+            () => _workoutPanelKey.currentState?.requestBack()
+      else if (focusedNote != null || focusedTask != null || calendarDetails != null)
         const SingleActivator(LogicalKeyboardKey.escape): _closeDesktopRecord,
     };
     final workspacePaper = switch (_destination) {

@@ -63,6 +63,7 @@ class GymWorkoutOverview extends StatelessWidget {
     required this.onPlans,
     required this.onFreestyle,
     this.onHistory,
+    this.plansFocusNode,
     super.key,
   });
 
@@ -75,6 +76,7 @@ class GymWorkoutOverview extends StatelessWidget {
   final VoidCallback onPlans;
   final VoidCallback onFreestyle;
   final VoidCallback? onHistory;
+  final FocusNode? plansFocusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +105,7 @@ class GymWorkoutOverview extends StatelessWidget {
               ),
             ),
             TextButton.icon(
+              focusNode: plansFocusNode,
               onPressed: onPlans,
               style: TextButton.styleFrom(
                 padding: const EdgeInsetsDirectional.only(start: 12, end: 2),

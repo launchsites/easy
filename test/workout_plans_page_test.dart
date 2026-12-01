@@ -1,6 +1,9 @@
+import 'package:easy/main.dart';
+import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/ui_theme.dart';
 import 'package:easy/workout_plan.dart';
 import 'package:easy/workout_plans_page.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -298,6 +301,117 @@ void main() {
     expect(find.text('Upper body'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final size in [const Size(1440, 900), const Size(750, 650)]) {
+    testWidgets(
+      'desktop plan keyboard navigation restores its origin at $size',
+      (tester) async {
+        await _openDesktopGym(tester, size);
+        final launcher = find.text('Plans');
+        _focusOf(tester, launcher).requestFocus();
+        await tester.pump();
+        await _key(tester, LogicalKeyboardKey.enter);
+        final page = find.byType(WorkoutPlansPage);
+        expect(page, findsOneWidget);
+
+        await _key(tester, LogicalKeyboardKey.escape);
+        expect(page, findsNothing);
+        expect(_focusOf(tester, launcher).hasPrimaryFocus, isTrue);
+        await _key(tester, LogicalKeyboardKey.enter);
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pump();
+        final heading = tester.getSemantics(find.text('Workout plans'));
+        expect(heading.label, 'Workout plans');
+        expect(heading.flagsCollection.isHeader, isTrue);
+      } finally {
+        semantics.dispose();
+      }
+        expect(_backHasFocus(tester), isTrue);
+
+        final plan = find.text('Upper body');
+        await _tap(tester, 'Upper body');
+        expect(_backHasFocus(tester), isTrue);
+        await _key(tester, LogicalKeyboardKey.escape);
+        expect(_focusOf(tester, plan).hasPrimaryFocus, isTrue);
+        await _key(tester, LogicalKeyboardKey.enter);
+        await _enter(tester, 'Workout name', 'Upper body and cardio');
+
+        final bench = find.text('Bench press');
+        await _tap(tester, 'Bench press');
+        expect(_backHasFocus(tester), isTrue);
+        await _enter(tester, 'Exercise name', 'Unsaved exercise');
+        await _key(tester, LogicalKeyboardKey.escape);
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await _key(tester, LogicalKeyboardKey.escape);
+        expect(find.text('Unsaved exercise'), findsOneWidget);
+        await _key(tester, LogicalKeyboardKey.escape);
+        await _tap(tester, 'Discard');
+        expect(_focusOf(tester, bench).hasPrimaryFocus, isTrue);
+        expect(find.text('Upper body and cardio'), findsOneWidget);
+
+        await _key(tester, LogicalKeyboardKey.enter);
+        await _enter(tester, 'Exercise name', 'Paused bench');
+        await _tap(tester, 'Save exercise');
+        final renamed = find.text('Paused bench');
+        expect(_focusOf(tester, renamed).hasPrimaryFocus, isTrue);
+        await _key(tester, LogicalKeyboardKey.enter);
+        await _tap(tester, 'Remove exercise');
+        final addExercise = find.text('Add exercise');
+        expect(_focusOf(tester, addExercise).hasPrimaryFocus, isTrue);
+        await _key(tester, LogicalKeyboardKey.enter);
+        await _enter(tester, 'Exercise name', 'Cable press');
+        await _tap(tester, 'Save exercise');
+        expect(_focusOf(tester, addExercise).hasPrimaryFocus, isTrue);
+
+        await _key(tester, LogicalKeyboardKey.escape);
+        expect(find.text('Discard changes?'), findsOneWidget);
+        await _tap(tester, 'Cancel');
+        await _tap(tester, 'Save workout');
+        expect(
+          _focusOf(tester, find.text('Upper body and cardio')).hasPrimaryFocus,
+          isTrue,
+        );
+        await tester.tap(find.byTooltip('Back to workout'));
+        await tester.pumpAndSettle();
+        expect(page, findsNothing);
+        expect(_focusOf(tester, launcher).hasPrimaryFocus, isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}
+
+FocusNode _focusOf(WidgetTester tester, Finder finder) =>
+    Focus.of(tester.element(finder));
+
+bool _backHasFocus(WidgetTester tester) =>
+    _focusOf(tester, find.byType(BackButtonIcon)).hasPrimaryFocus;
+
+Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openDesktopGym(WidgetTester tester, Size size) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  final previous = SharedPreferencesAsyncPlatform.instance;
+  SharedPreferencesAsyncPlatform.instance =
+      InMemorySharedPreferencesAsync.empty();
+  addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+  await tester.pumpWidget(
+    const EasyApp(openStore: openPreferenceWorkspaceStore),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == 'Gym',
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 Future<void> _showDesktopPlans(

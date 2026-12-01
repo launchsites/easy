@@ -43,6 +43,18 @@ typedef _ExerciseWorkspace = ({
 class WorkoutPlansPageState extends State<WorkoutPlansPage> {
   late List<WorkoutPlan> _plans = widget.plans;
   ({WorkoutPlan? plan, GlobalKey<_WorkoutPlanEditorState> key})? _draft;
+  final _planTrigger = FocusNode(debugLabel: 'Workout plan trigger');
+  bool _hasPlanTrigger = false;
+  String? _planTriggerId;
+
+  /// Goes back one layer in the embedded desktop workspace.
+  void requestBack() {
+    if (_draft case (key: final key, plan: _)) {
+      key.currentState?.requestBack();
+    } else {
+      widget.onClose?.call();
+    }
+  }
 
   /// Checks both active drafts before the workspace changes destinations.
   Future<bool> confirmLeaving() async {
@@ -51,16 +63,29 @@ class WorkoutPlansPageState extends State<WorkoutPlansPage> {
     return _confirm(context, 'Discard changes?', 'Discard');
   }
 
-  void _showList() => setState(() => _draft = null);
+  void _showList() {
+    setState(() => _draft = null);
+    _restoreTriggerFocus(_planTrigger);
+  }
 
   void _openDraft(WorkoutPlan? plan) {
-    setState(() => _draft = (plan: plan, key: GlobalKey()));
+    setState(() {
+      _draft = (plan: plan, key: GlobalKey());
+      _hasPlanTrigger = true;
+      _planTriggerId = plan?.id;
+    });
   }
 
   @override
   void didUpdateWidget(covariant WorkoutPlansPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.plans != oldWidget.plans) _plans = widget.plans;
+  }
+
+  @override
+  void dispose() {
+    _planTrigger.dispose();
+    super.dispose();
   }
 
   void _apply(_PlanEdit edit) {
@@ -123,10 +148,18 @@ class WorkoutPlansPageState extends State<WorkoutPlansPage> {
     }
 
     final onClose = widget.onClose;
+    final hasPlanTrigger = onClose != null && _hasPlanTrigger;
+    final showNewFocus =
+        hasPlanTrigger && !_plans.any((plan) => plan.id == _planTriggerId);
     final page = _PlanPage(
       title: 'Workout plans',
-      back: onClose == null ? null : ('Back to workout', onClose),
-      action: FilledButton(onPressed: _edit, child: const Text('New workout')),
+      back: onClose == null ? null : ('Back to workout', requestBack),
+      autofocusBack: !hasPlanTrigger,
+      action: FilledButton(
+        focusNode: showNewFocus ? _planTrigger : null,
+        onPressed: _edit,
+        child: const Text('New workout'),
+      ),
       children: [
         if (_plans.isEmpty)
           const Padding(
@@ -145,6 +178,9 @@ class WorkoutPlansPageState extends State<WorkoutPlansPage> {
                   title: plan.name,
                   detail: _scheduleLabel(context, plan.schedule),
                   icon: Icons.fitness_center_outlined,
+                  focusNode: hasPlanTrigger && plan.id == _planTriggerId
+                      ? _planTrigger
+                      : null,
                   onTap: () => _edit(plan),
                 ),
               ],
@@ -157,7 +193,7 @@ class WorkoutPlansPageState extends State<WorkoutPlansPage> {
         : PopScope<void>(
             canPop: false,
             onPopInvokedWithResult: (didPop, _) {
-              if (!didPop) onClose();
+              if (!didPop) requestBack();
             },
             child: page,
           );
@@ -217,6 +253,7 @@ class _WorkoutPlanEditor extends StatefulWidget {
 
 class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
   final _form = GlobalKey<FormState>();
+  final _exerciseTrigger = FocusNode(debugLabel: 'Workout exercise trigger');
   late final _id = widget.plan?.id ?? newWorkoutId();
   late String _name = widget.plan?.name ?? '';
   late WorkoutScheduleKind _kind =
@@ -228,11 +265,27 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
   late final List<WorkoutExercise> _exercises = [...?widget.plan?.exercises];
   ({WorkoutExercise? exercise, GlobalKey<_WorkoutExerciseEditorState> key})?
   _exerciseDraft;
+  bool _hasExerciseTrigger = false;
+  String? _exerciseTriggerId;
   bool _dirty = false;
   bool _noWeekdays = false;
 
   bool get _hasUnsavedChanges =>
       _dirty || (_exerciseDraft?.key.currentState?._dirty ?? false);
+
+  void requestBack() {
+    if (_exerciseDraft case (key: final key, exercise: _)) {
+      key.currentState?.requestBack();
+    } else {
+      _leavePlan(widget.workspace?.onBack ?? () => Navigator.pop(context));
+    }
+  }
+
+  @override
+  void dispose() {
+    _exerciseTrigger.dispose();
+    super.dispose();
+  }
 
   void _markDirty() {
     if (!_dirty) setState(() => _dirty = true);
@@ -277,13 +330,21 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
   }
 
   void _openExercise(WorkoutExercise? exercise) {
-    setState(() => _exerciseDraft = (exercise: exercise, key: GlobalKey()));
+    setState(() {
+      _exerciseDraft = (exercise: exercise, key: GlobalKey());
+      _hasExerciseTrigger = true;
+      _exerciseTriggerId = exercise?.id;
+    });
   }
 
-  void _showPlan() => setState(() => _exerciseDraft = null);
+  void _showPlan() {
+    setState(() => _exerciseDraft = null);
+    _restoreTriggerFocus(_exerciseTrigger);
+  }
 
   void _applyExercise(_ExerciseEdit edit) {
     final index = _exercises.indexWhere((item) => item.id == edit.exercise.id);
+    final embedded = _exerciseDraft != null;
     setState(() {
       _exerciseDraft = null;
       _dirty = true;
@@ -295,6 +356,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
         _exercises[index] = edit.exercise;
       }
     });
+    if (embedded) _restoreTriggerFocus(_exerciseTrigger);
   }
 
   Future<void> _leavePlan(VoidCallback leave) async {
@@ -352,16 +414,19 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
     }
 
     final date = MaterialLocalizations.of(context).formatShortDate(_start);
-    void back() =>
-        _leavePlan(workspace?.onBack ?? () => Navigator.pop(context));
+    final hasExerciseTrigger = workspace != null && _hasExerciseTrigger;
+    final showAddFocus =
+        hasExerciseTrigger &&
+        !_exercises.any((exercise) => exercise.id == _exerciseTriggerId);
     return PopScope<_PlanEdit>(
       canPop: workspace == null && !_dirty,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) back();
+        if (!didPop) requestBack();
       },
       child: _PlanPage(
         title: plan == null ? 'New workout' : 'Edit workout',
-        back: workspace == null ? null : ('Back to workout plans', back),
+        back: workspace == null ? null : ('Back to workout plans', requestBack),
+        autofocusBack: !hasExerciseTrigger,
         sidebar: workspace == null || workspace.plans.isEmpty
             ? null
             : _PlanContextPanel(
@@ -483,6 +548,10 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
                   _PlanRow(
                     title: exercise.name,
                     detail: _exerciseLabel(exercise),
+                    focusNode:
+                        hasExerciseTrigger && exercise.id == _exerciseTriggerId
+                        ? _exerciseTrigger
+                        : null,
                     onTap: () => _editExercise(exercise),
                   ),
                 ],
@@ -492,6 +561,7 @@ class _WorkoutPlanEditorState extends State<_WorkoutPlanEditor> {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
+              focusNode: showAddFocus ? _exerciseTrigger : null,
               onPressed: _editExercise,
               icon: const Icon(Icons.add_rounded, size: 20),
               label: const Text('Add exercise'),
@@ -629,6 +699,9 @@ class _WorkoutExerciseEditorState extends State<_WorkoutExerciseEditor> {
     }
   }
 
+  void requestBack() =>
+      _leaveExercise(widget.workspace?.onBack ?? () => Navigator.pop(context));
+
   void _save() {
     if (!_validateForm(_form)) return;
     final cardio = _kind == WorkoutExerciseKind.cardio;
@@ -652,16 +725,16 @@ class _WorkoutExerciseEditorState extends State<_WorkoutExerciseEditor> {
   Widget build(BuildContext context) {
     final exercise = widget.exercise;
     final workspace = widget.workspace;
-    void back() =>
-        _leaveExercise(workspace?.onBack ?? () => Navigator.pop(context));
     return PopScope<_ExerciseEdit>(
       canPop: workspace == null && !_dirty,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) back();
+        if (!didPop) requestBack();
       },
       child: _PlanPage(
         title: exercise == null ? 'Add exercise' : 'Edit exercise',
-        back: workspace == null ? null : ('Back to workout editor', back),
+        back: workspace == null
+            ? null
+            : ('Back to workout editor', requestBack),
         sidebar: workspace == null
             ? null
             : _PlanContextPanel(
@@ -1090,6 +1163,16 @@ Future<bool> _confirm(BuildContext context, String title, String action) async {
       false;
 }
 
+void _restoreTriggerFocus(FocusNode trigger) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (trigger.context?.mounted != true || !trigger.canRequestFocus) return;
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      trigger,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+  });
+}
+
 class _PlanCard extends StatelessWidget {
   const _PlanCard({required this.children});
 
@@ -1117,12 +1200,14 @@ class _PlanRow extends StatelessWidget {
     required this.detail,
     required this.onTap,
     this.icon,
+    this.focusNode,
   });
 
   final String title;
   final String detail;
   final VoidCallback onTap;
   final IconData? icon;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -1142,6 +1227,7 @@ class _PlanRow extends StatelessWidget {
     title: Text(title, style: contentTitleStyle),
     subtitle: Text(detail, style: contentMetadataStyle),
     trailing: const Icon(Icons.chevron_right_rounded, color: muted, size: 18),
+    focusNode: focusNode,
     onTap: onTap,
   );
 }
@@ -1364,6 +1450,7 @@ class _PlanPage extends StatelessWidget {
     this.form,
     this.back,
     this.sidebar,
+    this.autofocusBack = true,
   });
 
   final String title;
@@ -1372,6 +1459,7 @@ class _PlanPage extends StatelessWidget {
   final GlobalKey<FormState>? form;
   final (String, VoidCallback)? back;
   final Widget? sidebar;
+  final bool autofocusBack;
 
   Widget _body(double width) {
     final inset = width < 360 ? 16.0 : (width < 600 ? 20.0 : 36.0);
@@ -1415,55 +1503,59 @@ class _PlanPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (back case (final tooltip, final onBack)) {
-      return Column(
-        children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 18, 8),
-            child: Row(
-              spacing: 10,
-              children: [
-                IconButton(
-                  tooltip: tooltip,
-                  onPressed: onBack,
-                  icon: const BackButtonIcon(),
-                ),
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(title, style: sectionHeadingStyle),
+      return FocusScope(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 18, 8),
+              child: Row(
+                spacing: 10,
+                children: [
+                  IconButton(
+                    tooltip: tooltip,
+                    onPressed: onBack,
+                    autofocus: autofocusBack,
+                    icon: const BackButtonIcon(),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final sidebarWidth =
-                    sidebar != null && constraints.maxWidth >= 590
-                    ? (constraints.maxWidth * .29).clamp(180.0, 265.0)
-                    : 0.0;
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _body(
-                        constraints.maxWidth -
-                            sidebarWidth -
-                            (sidebarWidth > 0 ? 1 : 0),
-                      ),
+                  Expanded(
+                    child: Semantics(
+                      container: true,
+                      header: true,
+                      child: Text(title, style: sectionHeadingStyle),
                     ),
-                    if (sidebarWidth > 0) ...[
-                      const VerticalDivider(width: 1),
-                      SizedBox(width: sidebarWidth, child: sidebar),
-                    ],
-                  ],
-                );
-              },
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            const Divider(),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final sidebarWidth =
+                      sidebar != null && constraints.maxWidth >= 590
+                      ? (constraints.maxWidth * .29).clamp(180.0, 265.0)
+                      : 0.0;
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _body(
+                          constraints.maxWidth -
+                              sidebarWidth -
+                              (sidebarWidth > 0 ? 1 : 0),
+                        ),
+                      ),
+                      if (sidebarWidth > 0) ...[
+                        const VerticalDivider(width: 1),
+                        SizedBox(width: sidebarWidth, child: sidebar),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       );
     }
 
