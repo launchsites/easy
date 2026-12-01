@@ -2,6 +2,8 @@ import 'package:easy/activities/activities.dart';
 import 'package:easy/gym_session.dart';
 import 'package:easy/list_pages.dart';
 import 'package:easy/main.dart';
+import 'package:easy/notes/desktop_note_editor.dart';
+import 'package:easy/notes/note_drafts.dart';
 import 'package:easy/nutrition/nutrition_model.dart';
 import 'package:easy/preferences/feature_preferences.dart';
 import 'package:easy/search/search.dart';
@@ -9,10 +11,143 @@ import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/workspace_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 void main() {
+  testWidgets(
+    'durable note search rejects stale results and keeps the editor draft',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final platform = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = platform);
+      final now = DateTime.utc(2026, 11, 24);
+      final stored = NoteItem(
+        id: 'orchard',
+        title: 'Orchard reference',
+        body: 'A note that will be archived.',
+        updated: now,
+      );
+      final editing = NoteItem(
+        id: 'editing',
+        title: 'Editor in use',
+        body: 'Earlier saved text.',
+        updated: now,
+      );
+      final newNote = NoteItem(
+        id: 'tangerine',
+        title: 'Tangerine added elsewhere',
+        body: 'A newly saved note.',
+        updated: now,
+      );
+      final data = WorkspaceData(
+        events: [],
+        tasks: [],
+        notes: [stored, editing],
+      );
+      Future<WorkspaceStore> openStore() => openPreferenceWorkspaceStore(
+        preferences: SharedPreferencesAsync(),
+        key: 'easy.test.search-cross-window',
+        readLegacy: () async => WorkspaceSnapshot(
+          workspaceJson: data.encode(),
+          gymSessionJson: const [],
+          workoutPlanJson: const [],
+        ),
+      );
+      final otherWindow = await openStore();
+      final drafts = openNoteDraftStore(
+        SharedPreferencesAsync(),
+        usePreferences: true,
+      );
+      await tester.pumpWidget(
+        EasyApp(
+          openStore: ({required preferences, required readLegacy}) =>
+              openStore(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Notes').hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(editing.title).hitTestable());
+      await tester.pumpAndSettle();
+      final editorFields = find.descendant(
+        of: find.byType(DesktopNoteEditor),
+        matching: find.byType(TextField),
+      );
+
+      Future<void> openSearch() async {
+        await tester.tap(find.text('Search workspace').first);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> query(String query) async {
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(WorkspaceSearchDialog),
+            matching: find.byType(TextField),
+          ),
+          query,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+      }
+
+      await openSearch();
+      await query('orchard');
+      expect(find.text(stored.title).hitTestable(), findsOneWidget);
+      final before = await otherWindow.read();
+      await otherWindow.save(
+        WorkspaceMutation.workspace(
+          data
+              .copyWith(notes: [stored.withArchive(now), editing, newNote])
+              .encode(),
+        ),
+        expectedRevision: before.revision,
+      );
+      await tester.tap(find.text(stored.title).hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('This result is no longer available.'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(editorFields.first).controller!.text,
+        editing.title,
+      );
+
+      const markdown = '## Live draft\n\nAvoid losing **this text**.\n';
+      await tester.enterText(editorFields.last, markdown);
+      await tester.pump();
+      await openSearch();
+      await query('orchard');
+      expect(find.text('No matching records.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close search').hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(editorFields.last).controller!.text,
+        markdown,
+      );
+
+      await openSearch();
+      await query('tangerine');
+      await tester.tap(find.text(newNote.title).hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(editorFields.first).controller!.text,
+        newNote.title,
+      );
+      final remembered = (await drafts.read()).drafts.singleWhere(
+        (draft) => draft.note.id == editing.id,
+      );
+      expect(remembered.note.body, markdown);
+      await otherWindow.close();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'search uses full notes across focus and excludes disabled activity',
     (tester) async {

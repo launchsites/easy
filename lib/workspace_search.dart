@@ -2,6 +2,21 @@ part of 'main.dart';
 
 const _searchPreferencesKey = 'easy.search.v1';
 
+typedef _SearchNoteSource = ({List<NoteItem> records, int? revision});
+
+List<NoteItem> _decodeSearchNotes(String workspaceJson) =>
+    WorkspaceData.decode(workspaceJson).notes;
+
+Future<List<NoteItem>> _searchNotesAt(WorkspaceRevision revision) async {
+  final json = revision.snapshot.workspaceJson;
+  return json.length > 256 * 1024
+      ? compute(_decodeSearchNotes, json)
+      : _decodeSearchNotes(json);
+}
+
+NoteItem? _findSearchNote(List<NoteItem> notes, String id) =>
+    notes.where((note) => note.id == id && !note.archived).firstOrNull;
+
 extension _WorkspaceSearch on _WorkspaceState {
   Future<SearchPreferences> _readSearchPreferences() async {
     try {
@@ -74,14 +89,30 @@ extension _WorkspaceSearch on _WorkspaceState {
     }
   }
 
-  Future<SearchIndex> _workspaceSearchIndex() {
+  Future<_SearchNoteSource?> _searchNoteSource() async {
+    try {
+      final revision = await _store!.read();
+      if (revision.revision <= (_persistedRevision ?? -1)) {
+        return (records: _data.notes, revision: null);
+      }
+      final notes = await _searchNotesAt(revision);
+      if (revision.revision <= (_persistedRevision ?? -1)) {
+        return (records: _data.notes, revision: null);
+      }
+      return (records: notes, revision: revision.revision);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<SearchIndex> _workspaceSearchIndex(_SearchNoteSource notes) {
     final tasks = _workspaceTasks;
     final catalog = _catalog;
     final activities = _searchableActivities();
     final revision = (
       tasks,
       _data.events,
-      _data.notes,
+      notes.revision ?? notes.records,
       _features.value,
       _calendarPreferences,
       _appleFeed.hasVerifiedAccess,
@@ -120,7 +151,7 @@ extension _WorkspaceSearch on _WorkspaceState {
           categoryName: event.sourceLabel ?? categoryName(event.category),
           date: event.start,
         ),
-      for (final note in _data.notes)
+      for (final note in notes.records)
         if (!note.archived)
           SearchDocument(
             key: SearchKey(SearchRecordKind.note, note.id),
@@ -176,7 +207,12 @@ extension _WorkspaceSearch on _WorkspaceState {
     try {
       final preferences = await (_searchPreferences ??=
           _readSearchPreferences());
+      final notes = await _searchNoteSource();
       if (!mounted || _reviewSaving) return;
+      if (notes == null) {
+        _inform('The saved workspace could not be checked.');
+        return;
+      }
       final reduceMotion =
           MediaQuery.disableAnimationsOf(context) ||
           MediaQuery.reduceMotionOf(context);
@@ -192,7 +228,7 @@ extension _WorkspaceSearch on _WorkspaceState {
         builder: (_) => ListenableBuilder(
           listenable: _appleFeed,
           builder: (context, _) => WorkspaceSearchDialog(
-            index: _workspaceSearchIndex(),
+            index: _workspaceSearchIndex(notes),
             preferences: preferences,
             onPreferencesChanged: _saveSearchPreferences,
           ),
@@ -205,7 +241,42 @@ extension _WorkspaceSearch on _WorkspaceState {
     }
   }
 
+  Future<bool> _checkSavedSearchResult(SearchKey key) async {
+    try {
+      final revision = await _store!.read();
+      if (!mounted || _reviewSaving) return false;
+      if (revision.revision <= (_persistedRevision ?? -1)) return true;
+
+      // Returning from an unavailable result should leave the editor in place.
+      if (key.kind == SearchRecordKind.note) {
+        final notes = await _searchNotesAt(revision);
+        if (!mounted || _reviewSaving) return false;
+        if (_findSearchNote(notes, key.id) == null) {
+          _inform('This result is no longer available.');
+          return false;
+        }
+      }
+
+      // Only navigation may install a newer workspace and replace the editor.
+      if (await _desktopNoteEdits?.checkpointPending() == false ||
+          await _activeNoteDraft?.ensurePersisted() == false) {
+        if (mounted) {
+          _inform('Save your note draft before opening this result.');
+        }
+        return false;
+      }
+      if (await _refreshSavedWorkspace()) return true;
+    } on Object {
+      // A failed durable read cannot authorize navigation from an old index.
+    }
+    if (mounted) _inform('The saved workspace could not be checked.');
+    return false;
+  }
+
   Future<void> _openSearchResult(SearchKey key) async {
+    if (!await _checkSavedSearchResult(key) || !mounted || _reviewSaving) {
+      return;
+    }
     if (key.kind == SearchRecordKind.workout) {
       final session = _searchableWorkouts()
           .where(
@@ -245,9 +316,7 @@ extension _WorkspaceSearch on _WorkspaceState {
         _Destination.calendar,
       ),
       SearchRecordKind.note => (
-        _data.notes
-            .where((note) => note.id == key.id && !note.archived)
-            .firstOrNull,
+        _findSearchNote(_data.notes, key.id),
         _Destination.notes,
       ),
       _ => (null, _Destination.today),
