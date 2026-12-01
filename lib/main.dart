@@ -128,6 +128,7 @@ import 'workspace_data.dart';
 
 part 'workspace_chrome.dart';
 part 'workspace_capture_submission.dart';
+part 'workspace_calendar_agenda.dart';
 part 'workspace_calendar_context.dart';
 part 'workspace_calendar_timing.dart';
 part 'workspace_desktop_records.dart';
@@ -4870,6 +4871,8 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                     onEventTap: _openRecord,
                     onCreateTimedEvent: mobile ? null : _createTimedEvent,
                     onEditTimedEvent: _editTimedCalendarEvent,
+                    agendaCoverage: _calendarAgendaCoverage(mode),
+                    onLoadAgenda: () => _loadCalendarAgenda(mode),
                   ),
                 ),
               ],

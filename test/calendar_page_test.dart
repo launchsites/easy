@@ -133,7 +133,7 @@ void main() {
     expect(selected.value, DateTime(2024, 3, 7));
   });
 
-  testWidgets('Tapping the mobile date opens the picker directly', (
+  testWidgets('The mobile date offers the agenda and an exact date picker', (
     tester,
   ) async {
     final selected = await _mountCalendar(
@@ -143,6 +143,9 @@ void main() {
       events: [],
     );
     await tester.tap(find.byKey(const ValueKey('calendar-date')));
+    await tester.pumpAndSettle();
+    expect(find.text('14-day agenda'), findsOneWidget);
+    await tester.tap(find.text('Choose a date'));
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
     await tester.tap(
@@ -204,7 +207,7 @@ void main() {
     );
   });
 
-  testWidgets('Desktop calendar buttons step the displayed week', (
+  testWidgets('Desktop date navigation steps the displayed week on demand', (
     tester,
   ) async {
     final selected = await _mountCalendar(
@@ -214,12 +217,18 @@ void main() {
       events: [],
     );
     expect(find.text('Dec 21 – Dec 27'), findsOneWidget);
+    expect(find.byTooltip('Next week'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('calendar-date')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Next week'));
     await tester.pumpAndSettle();
 
     expect(selected.value, DateTime(2020, 12, 30));
     expect(find.text('Dec 28, 2020 – Jan 3, 2021'), findsOneWidget);
     expect(find.bySemanticsLabel('Fri, Jan 1'), findsOneWidget);
+    expect(find.byTooltip('Previous week'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('calendar-date')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Previous week'));
     await tester.pumpAndSettle();
     expect(selected.value, DateTime(2020, 12, 23));

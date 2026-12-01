@@ -11,6 +11,7 @@ import 'calendar_event_index.dart';
 import 'categories/category_palette.dart';
 import 'categories/workspace_categories.dart';
 
+part 'calendar_date_navigator.dart';
 part 'calendar_saved_event_drag.dart';
 
 class CalendarEvent {
@@ -91,6 +92,8 @@ class CalendarPage extends StatefulWidget {
     required this.onEventTap,
     this.onCreateTimedEvent,
     this.onEditTimedEvent,
+    this.agendaCoverage = CalendarAgendaCoverage.complete,
+    this.onLoadAgenda,
     this.eventsRevision,
     super.key,
   });
@@ -107,6 +110,9 @@ class CalendarPage extends StatefulWidget {
   final void Function(CalendarEvent event, DateTimeRange? timing)?
   onEditTimedEvent;
 
+  final CalendarAgendaCoverage agendaCoverage;
+  final VoidCallback? onLoadAgenda;
+
   /// Change this when the event snapshot changes. When omitted, a new list
   /// instance is treated as a new snapshot.
   final Object? eventsRevision;
@@ -119,13 +125,18 @@ class _CalendarPageState extends State<CalendarPage> {
   late CalendarEventIndex<CalendarEvent> _eventIndex;
   late int _indexedEventCount;
   final _timingPreview = ValueNotifier<_SavedEventPreview?>(null);
+  late final ValueNotifier<_CalendarAgendaSnapshot> _agenda;
+  bool _agendaOpen = false;
 
   DateTime get _date => DateUtils.dateOnly(widget.date);
+  _CalendarAgendaSnapshot get _agendaSnapshot =>
+      (index: _eventIndex, coverage: widget.agendaCoverage);
 
   @override
   void initState() {
     super.initState();
     _indexEvents();
+    _agenda = ValueNotifier(_agendaSnapshot);
   }
 
   @override
@@ -136,11 +147,18 @@ class _CalendarPageState extends State<CalendarPage> {
         widget.events.length != _indexedEventCount) {
       _indexEvents();
     }
+    if (_agendaOpen && _agenda.value != _agendaSnapshot) {
+      // The overlay is another route and cannot rebuild during this build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _agendaOpen) _agenda.value = _agendaSnapshot;
+      });
+    }
   }
 
   @override
   void dispose() {
     _timingPreview.dispose();
+    _agenda.dispose();
     super.dispose();
   }
 
@@ -171,14 +189,58 @@ class _CalendarPageState extends State<CalendarPage> {
 
   void _today() => widget.onDateChanged(DateUtils.dateOnly(DateTime.now()));
 
-  Future<void> _jumpToDate() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _date,
-      firstDate: DateTime(_date.year - 100),
-      lastDate: DateTime(_date.year + 100, 12, 31),
+  Future<void> _openDateNavigator(bool mobile, int navigationStep) async {
+    if (_agendaOpen) return;
+    _agendaOpen = true;
+    _agenda.value = _agendaSnapshot;
+    final agenda = _CalendarDateNavigator(
+      anchor: _date,
+      navigationStep: navigationStep,
+      colors: _CalendarColors.of(context, desktop: !mobile),
+      snapshot: _agenda,
     );
-    if (mounted && date != null) widget.onDateChanged(date);
+    final animation = MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : null;
+    final pending = mobile
+        ? showModalBottomSheet<_CalendarDateSelection>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            showDragHandle: true,
+            sheetAnimationStyle: animation,
+            builder: (context) => FractionallySizedBox(
+              heightFactor: .9,
+              child: SafeArea(top: false, child: agenda),
+            ),
+          )
+        : showDialog<_CalendarDateSelection>(
+            context: context,
+            animationStyle: animation,
+            builder: (context) => Dialog(
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 16,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 460,
+                  maxHeight: 540,
+                ),
+                child: agenda,
+              ),
+            ),
+          );
+    widget.onLoadAgenda?.call();
+    final chosen = await pending;
+    _agendaOpen = false;
+    if (!mounted || chosen == null) return;
+    final (:date, :event) = chosen;
+    if (event != null && !_eventsOn(date).any((row) => identical(row, event))) {
+      return;
+    }
+    if (date != _date) widget.onDateChanged(date);
+    if (event != null) widget.onEventTap(event);
   }
 
   @override
@@ -287,6 +349,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final title = week == null
         ? localizations.formatMediumDate(_date)
         : '${formatEndpoint(week.first)} – ${formatEndpoint(week.last)}';
+    void openDates() => _openDateNavigator(mobile, week == null ? 1 : 7);
     final titleText = Text(
       title,
       maxLines: shortDesktop ? 1 : 2,
@@ -304,9 +367,11 @@ class _CalendarPageState extends State<CalendarPage> {
       header: mobile,
       button: true,
       label: spokenDate,
-      hint: week == null ? 'Choose a date' : '$title. Choose a date.',
+      hint: week == null
+          ? 'Browse the agenda or choose a date'
+          : '$title. Browse the agenda or choose a date.',
       excludeSemantics: true,
-      onTap: _jumpToDate,
+      onTap: openDates,
       customSemanticsActions: {
         const CustomSemanticsAction(label: 'Previous day'): () => _step(-1),
         const CustomSemanticsAction(label: 'Next day'): () => _step(1),
@@ -314,29 +379,19 @@ class _CalendarPageState extends State<CalendarPage> {
       },
       child: InkWell(
         key: const ValueKey('calendar-date'),
-        onTap: _jumpToDate,
+        onTap: openDates,
         borderRadius: BorderRadius.circular(mobile ? 5 : 8),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44),
-          child: mobile
-              ? Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  widthFactor: 1,
-                  child: titleText,
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: titleText),
-                    const SizedBox(width: 6),
-                    Icon(
-                      Icons.expand_more_rounded,
-                      color: colors.muted,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 5),
-                  ],
-                ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: titleText),
+              const SizedBox(width: 6),
+              Icon(Icons.expand_more_rounded, color: colors.muted, size: 18),
+              const SizedBox(width: 5),
+            ],
+          ),
         ),
       ),
     );
@@ -344,57 +399,17 @@ class _CalendarPageState extends State<CalendarPage> {
       return Align(alignment: AlignmentDirectional.centerStart, child: heading);
     }
 
-    final ltr = Directionality.of(context) == TextDirection.ltr;
-    final step = week == null ? 1 : 7;
-    final period = week == null ? 'day' : 'week';
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              heading,
-              if (!spansYears && !shortDesktop)
-                ExcludeSemantics(
-                  child: Text(
-                    localizations.formatYear(_date),
-                    style: TextStyle(color: colors.muted, fontSize: 13),
-                  ),
-                ),
-            ],
+        heading,
+        if (!spansYears && !shortDesktop)
+          ExcludeSemantics(
+            child: Text(
+              localizations.formatYear(_date),
+              style: TextStyle(color: colors.muted, fontSize: 13),
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(color: colors.gridLine),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final (direction, label) in [(-1, 'Previous'), (1, 'Next')])
-                IconButton(
-                  tooltip: '$label $period',
-                  onPressed: () => _step(direction * step),
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size.square(44),
-                    foregroundColor: colors.ink,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  icon: Icon(
-                    (direction < 0) == ltr
-                        ? Icons.chevron_left_rounded
-                        : Icons.chevron_right_rounded,
-                    size: 21,
-                  ),
-                ),
-            ],
-          ),
-        ),
       ],
     );
   }
