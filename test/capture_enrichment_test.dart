@@ -99,4 +99,32 @@ void main() {
           .map((proposal) => proposal.draft.title),
     );
   });
+
+  test('a model category can preserve but cannot choose a task deadline', () {
+    final timed = CaptureInput(
+      id: source.id,
+      revision: source.revision,
+      context: source.context,
+      text: 'Task: Sand the bench due tomorrow at 18:30',
+    );
+    const category = {'clause': 0, 'kind': 'category', 'category': 'personal'};
+    expect(captureEnrichmentChoices(timed).single['choices'], ['category']);
+    final enriched = validateModelCapture(timed, reply([category]));
+    final proposal = enriched.proposals.single;
+    final task = proposal.draft as CaptureTaskDraft;
+    expect(task.title, 'Sand the bench');
+    expect(task.category, 'personal');
+    expect(task.dueAt, DateTime(2026, 11, 25, 18, 30));
+    expect(proposal.requiresManualSelection, isTrue);
+    expect(proposal.evidence['dueAt']?.provenance, CaptureProvenance.derived);
+
+    final invented = validateModelCapture(
+      timed,
+      reply([
+        {...category, 'dueAt': '2026-11-25T07:00:00'},
+      ]),
+    );
+    expect(invented.proposals, isEmpty);
+    expect(invented.issues.single.code, CaptureIssueCode.invalidModelOutput);
+  });
 }

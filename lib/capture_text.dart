@@ -33,12 +33,14 @@ class TaskCaptureText {
     required this.title,
     this.dueDate,
     this.dueAt,
+    this.hasExplicitDeadline = false,
     this.error,
   });
 
   final String title;
   final DateTime? dueDate;
   final DateTime? dueAt;
+  final bool hasExplicitDeadline;
   final String? error;
 }
 
@@ -336,7 +338,8 @@ TaskCaptureText parseTaskCapture(
   if (taskEntryUsesRepeat(text)) {
     return TaskCaptureText(
       title: text,
-      error: 'Open Capture review for this repeat, or set Repeat on a saved task.',
+      error:
+          'Open Capture review for this repeat, or set Repeat on a saved task.',
     );
   }
   final reference = _day(now?.toLocal() ?? date);
@@ -376,12 +379,21 @@ TaskCaptureText parseTaskCapture(
         return TaskCaptureText(title: text, error: _invalidTime);
       }
       final resolved = _atMinute(dueDate, clock.minutes);
+      final dateQualifier = _dateQualifier
+          .firstMatch(dateText.substring(0, dateAtEnd.start))
+          ?.group(0)
+          ?.trim()
+          .toLowerCase();
       return resolved.time == null
           ? TaskCaptureText(title: text, error: resolved.error)
           : TaskCaptureText(
               title: title,
               dueDate: dueDate,
               dueAt: resolved.time,
+              hasExplicitDeadline:
+                  connector == 'by' ||
+                  dateQualifier == 'by' ||
+                  (dateQualifier?.startsWith('due') ?? false),
             );
     }
   }

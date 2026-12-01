@@ -62,6 +62,7 @@ class CaptureReviewSheet extends StatefulWidget {
     this.defaultCategory,
     this.onInspectWorkout,
     this.offerVoice = false,
+    this.showSavedCaptures = false,
     this.disabledKinds = const {},
     super.key,
   });
@@ -88,6 +89,7 @@ class CaptureReviewSheet extends StatefulWidget {
   onInspectWorkout;
   final Set<CaptureIntentKind> disabledKinds;
   final bool offerVoice;
+  final bool showSavedCaptures;
 
   @override
   State<CaptureReviewSheet> createState() => _CaptureReviewSheetState();
@@ -98,6 +100,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   CaptureReview? _review;
   CaptureArchiveEntry? _selectedDraft;
   int _draftLimit = 10;
+  int _savedLimit = 10;
   String? _error;
   var _working = false;
   var _usingAi = false;
@@ -233,6 +236,29 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
     });
   }
 
+  Future<void> _showSavedCapture(CaptureArchiveEntry entry) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Saved capture'),
+      scrollable: true,
+      content: entry.text.isEmpty
+          ? const Text('No transcript')
+          : SelectionArea(child: Text(entry.text)),
+      actions: [
+        if (widget.onPlayDraft case final play? when entry.audio != null)
+          TextButton.icon(
+            onPressed: () => play(entry),
+            icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
+            label: const Text('Play recording'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+
   Future<void> _transcribe({bool cloud = false}) async {
     final draft = _selectedDraft;
     if (_working ||
@@ -289,6 +315,11 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
     final mobile = MediaQuery.sizeOf(context).width < 720;
     final drafts = widget.drafts.reversed.where((entry) => !entry.applied);
     final selectedDraft = _selectedDraft;
+    final showLists =
+        review == null && _controller.text.isEmpty && selectedDraft == null;
+    final savedCaptures = widget.showSavedCaptures && showLists
+        ? widget.drafts.reversed.where((entry) => entry.applied)
+        : const Iterable<CaptureArchiveEntry>.empty();
     return PopScope(
       canPop: !_working,
       child: Padding(
@@ -308,10 +339,12 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Capture review',
-                          style: TextStyle(
+                          widget.showSavedCaptures
+                              ? 'Capture inbox'
+                              : 'Capture review',
+                          style: const TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w700,
                           ),
@@ -331,7 +364,9 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                           icon: const Icon(Icons.mic_none_rounded),
                         ),
                       IconButton(
-                        tooltip: 'Close capture review',
+                        tooltip: widget.showSavedCaptures
+                            ? 'Close capture inbox'
+                            : 'Close capture review',
                         onPressed: _working
                             ? null
                             : () => Navigator.pop(context),
@@ -397,10 +432,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                       ),
                     ),
                   ),
-                  if (review == null &&
-                      _controller.text.isEmpty &&
-                      selectedDraft == null &&
-                      drafts.isNotEmpty)
+                  if (showLists && drafts.isNotEmpty)
                     ExpansionTile(
                       title: const Text('Saved drafts'),
                       tilePadding: EdgeInsets.zero,
@@ -425,6 +457,29 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
                           TextButton(
                             onPressed: () => setState(() => _draftLimit += 10),
                             child: const Text('Show more drafts'),
+                          ),
+                      ],
+                    ),
+                  if (savedCaptures.isNotEmpty)
+                    ExpansionTile(
+                      title: const Text('Saved captures'),
+                      tilePadding: EdgeInsets.zero,
+                      children: [
+                        for (final entry in savedCaptures.take(_savedLimit))
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              entry.text.isEmpty ? 'Voice capture' : entry.text,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: _SavedCaptureTime(entry.capturedAt),
+                            onTap: () => _showSavedCapture(entry),
+                          ),
+                        if (savedCaptures.skip(_savedLimit).isNotEmpty)
+                          TextButton(
+                            onPressed: () => setState(() => _savedLimit += 10),
+                            child: const Text('Show more captures'),
                           ),
                       ],
                     ),
@@ -544,6 +599,24 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   }
 }
 
+class _SavedCaptureTime extends StatelessWidget {
+  const _SavedCaptureTime(this.capturedAt);
+
+  final DateTime capturedAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = MaterialLocalizations.of(context);
+    final local = capturedAt.toLocal();
+    final date = localizations.formatShortDate(local);
+    final time = localizations.formatTimeOfDay(
+      TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    return Text('$date · $time', maxLines: 1, overflow: TextOverflow.ellipsis);
+  }
+}
+
 class _ProposalTile extends StatelessWidget {
   const _ProposalTile({
     required this.proposal,
@@ -630,6 +703,8 @@ class _ProposalTile extends StatelessWidget {
     final detail = switch (draft) {
       CaptureTaskDraft(:final dueDate?, :final repeatWeekday?) =>
         'Every ${calendarWeekdayLabel(repeatWeekday)} · First ${date(dueDate)}',
+      CaptureTaskDraft(:final dueAt?) =>
+        'Due ${date(dueAt.toLocal())} at ${time(dueAt.toLocal())}',
       CaptureTaskDraft(:final dueDate) =>
         dueDate == null
             ? (preferred == null ? 'Inbox' : '${date(preferred)} (default)')

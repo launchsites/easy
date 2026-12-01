@@ -2,6 +2,47 @@ import 'package:easy/capture/capture_interpreter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('review retains anchored deadlines on explicit tasks', () {
+    for (final (text, title, hour) in [
+      ("Task in Work: Web Design Tomorrow, 10 o'clock", 'Web Design', 10),
+      ('Send the lead brief by tomorrow at 5 p.m.', 'Send the lead brief', 17),
+      ('Call the supplier tomorrow by 18:30', 'Call the supplier', 18),
+    ]) {
+      final input = _input(text, voiceTranscript: true);
+      final proposal = interpretCapture(input).proposals.single;
+      final draft = proposal.draft as CaptureTaskDraft;
+      expect(proposal.isReady, isTrue, reason: text);
+      expect(draft.title, title);
+      expect(draft.dueDate, DateTime(2026, 11, 24));
+      expect(draft.dueAt, DateTime(2026, 11, 24, hour, hour == 18 ? 30 : 0));
+      expect(proposal.span.textFrom(input.text), text);
+      expect(
+        proposal.evidence['dueAt']!.span!.textFrom(input.text),
+        endsWith(text.split(': ').last),
+      );
+    }
+
+    for (final text in [
+      'Send the lead brief tomorrow at 5 p.m.',
+      'Task: Call the supplier tomorrow at 25:00',
+      'Task: Email the draft tomorrow at 10 a.m. UTC',
+      'Task: Send the lead brief tomorrow around 17:30',
+    ]) {
+      final input = _input(text);
+      final proposal = interpretCapture(input).proposals.single;
+      expect(proposal.isReady, isFalse, reason: text);
+      expect((proposal.draft as CaptureTaskDraft).dueAt, isNull);
+      expect(proposal.span.textFrom(input.text), text);
+    }
+
+    final literal = interpretCapture(
+      _input('Task: Review “tomorrow at 5 p.m.”; Task: Read the report'),
+    );
+    expect(literal.proposals.first.draft.title, 'Review “tomorrow at 5 p.m.”');
+    expect((literal.proposals.first.draft as CaptureTaskDraft).dueAt, isNull);
+    expect(literal.proposals.every((proposal) => proposal.isReady), isTrue);
+  });
+
   test('postfix Calendar timing retains exact typed and speech evidence', () {
     for (final voice in [false, true]) {
       final input = _input(

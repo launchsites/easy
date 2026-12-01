@@ -161,12 +161,13 @@ CaptureReview _validateModelEnrichment(
     if (explicit != null && explicit != stableCategory) return invalid();
     final original = clause.original;
     final draft = switch ((kind, original?.draft)) {
-      ('category', CaptureTaskDraft(:final title, :final dueDate))
+      ('category', CaptureTaskDraft(:final title, :final dueDate, :final dueAt))
           when stableCategory != null =>
         CaptureTaskDraft(
           title: title,
           category: stableCategory,
           dueDate: dueDate,
+          dueAt: dueAt,
         ),
       (
         'category',

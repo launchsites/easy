@@ -3908,6 +3908,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
             title: draft.title,
             category: draft.category ?? _reviewDefaultCategory(proposal) ?? '',
             date: draft.dueDate ?? _captureDefaults.dateFor(source.capturedAt),
+            dueAt: draft.dueAt?.toUtc(),
             schedulingHold: taskSchedulingHoldHint(draft.title),
           );
           if (draft.repeatWeekday case final weekday?) {

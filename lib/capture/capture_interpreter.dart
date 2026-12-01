@@ -375,12 +375,21 @@ _Scope _readScope(_Slice clause, _CategoryNames names) {
 }
 
 class _Lead {
-  const _Lead(this.kind, this.body, {this.noteToSelf = false});
-  const _Lead.rejected(this.body) : kind = null, noteToSelf = false;
+  const _Lead(
+    this.kind,
+    this.body, {
+    this.noteToSelf = false,
+    this.explicitTask = false,
+  });
+  const _Lead.rejected(this.body)
+    : kind = null,
+      noteToSelf = false,
+      explicitTask = false;
 
   final CaptureIntentKind? kind;
   final _Slice body;
   final bool noteToSelf;
+  final bool explicitTask;
   bool get blocked => kind == null;
 }
 
@@ -393,12 +402,12 @@ _Lead _namedLead(String label, _Slice body) {
       noteToSelf: name == 'note to self',
     );
   }
-  return _Lead(switch (name) {
-    'event' || 'calendar event' => CaptureIntentKind.event,
-    'workout' => CaptureIntentKind.workout,
-    'meal' => CaptureIntentKind.meal,
-    _ => CaptureIntentKind.task,
-  }, body);
+  return switch (name) {
+    'event' || 'calendar event' => _Lead(CaptureIntentKind.event, body),
+    'workout' => _Lead(CaptureIntentKind.workout, body),
+    'meal' => _Lead(CaptureIntentKind.meal, body),
+    _ => _Lead(CaptureIntentKind.task, body, explicitTask: true),
+  };
 }
 
 _Lead? _readScopedLead(
@@ -760,12 +769,27 @@ Object _makeProposal(
       }
       final parsed = parseTaskCapture(text, date: anchor, now: anchor);
       var due = parsed.dueDate;
-      if (_hasUnresolvedNumericDate(text) ||
+      final unresolvedNumericDate = _hasUnresolvedNumericDate(text);
+      final deadline =
+          !unresolvedNumericDate &&
+              (lead.explicitTask || parsed.hasExplicitDeadline)
+          ? parsed.dueAt
+          : null;
+      if (unresolvedNumericDate ||
           due == null && _unquotedMatch(_dateCue, text) != null) {
         due = null;
         issues.add(_dateIssue(body.span));
       }
-      if (_unquotedMatch(_clockCue, text) != null) {
+      if (parsed.error case final error?) {
+        issues.add(
+          CaptureIssue(
+            CaptureIssueCode.invalidSchedule,
+            error,
+            span: body.span,
+          ),
+        );
+      } else if (deadline == null &&
+          (parsed.dueAt != null || _unquotedMatch(_clockCue, text) != null)) {
         issues.add(
           CaptureIssue(
             CaptureIssueCode.ambiguousTime,
@@ -775,10 +799,12 @@ Object _makeProposal(
         );
       }
       if (due != null) addEvidence('dueDate', CaptureProvenance.derived);
+      if (deadline != null) addEvidence('dueAt', CaptureProvenance.derived);
       draft = CaptureTaskDraft(
         title: _title(parsed.title),
         category: category,
         dueDate: due,
+        dueAt: deadline,
       );
     case CaptureIntentKind.event:
       final fallback = _day(anchor);

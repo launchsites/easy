@@ -157,10 +157,12 @@ class CaptureTaskDraft extends CaptureDraft {
     required super.title,
     super.category,
     this.dueDate,
+    this.dueAt,
     this.repeatWeekday,
   });
 
   final DateTime? dueDate;
+  final DateTime? dueAt;
   final int? repeatWeekday;
 
   @override

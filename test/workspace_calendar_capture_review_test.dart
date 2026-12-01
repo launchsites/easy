@@ -19,6 +19,38 @@ const _weeklyTask = 'Task in Personal: Call Grandma every Thursday';
 final _sheet = find.byType(CaptureReviewSheet);
 
 void main() {
+  testWidgets('a shared capture saves the exact reviewed task deadline', (
+    tester,
+  ) async {
+    const text = "Task in Work: Web Design Tomorrow, 10 o'clock; $_single";
+    final store = await _open(tester, text);
+    final before = await store.read();
+    final source = WorkspaceData.decode(before.snapshot.workspaceJson)
+        .captures
+        .single;
+    final local = source.capturedAt.toLocal();
+    final expected = DateTime(local.year, local.month, local.day + 1, 10);
+    expect(find.textContaining('10:00'), findsOneWidget);
+    final task = find.widgetWithText(CheckboxListTile, 'Web Design');
+    expect(tester.widget<CheckboxListTile>(task).value, isTrue);
+    await _tap(tester, find.widgetWithText(CheckboxListTile, 'Check-in'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Add 2 items'));
+    expect(_sheet, findsNothing);
+    final saved = await store.read();
+    expect(saved.revision, before.revision + 1);
+    final data = WorkspaceData.decode(saved.snapshot.workspaceJson);
+    final record = data.tasks.single;
+    expect(record.title, 'Web Design');
+    expect(record.category, 'work');
+    expect(record.dueAt, expected.toUtc());
+    expect(record.date, DateTime(expected.year, expected.month, expected.day));
+    expect(data.events.single.title, 'Check-in');
+    expect(data.captures.single.text, text);
+    expect(data.captures.single.applied, isTrue);
+    expect(tester.takeException(), isNull);
+    await store.close();
+  });
+
   testWidgets(
     'a mixed review creates explicitly selected task and event series in one transaction',
     (tester) async {
