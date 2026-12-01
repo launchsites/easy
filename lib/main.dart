@@ -5016,6 +5016,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       if (focusedNote != null || focusedTask != null || calendarDetails != null)
         const SingleActivator(LogicalKeyboardKey.escape): _closeDesktopRecord,
     };
+    final workspacePaper = switch (_destination) {
+      _Destination.calendar || _Destination.tasks => Colors.white,
+      _ => paper,
+    };
     final workspaceView = _categoryScope(
       Listener(
         onPointerDown: (_) => _lastWorkspaceInput = DateTime.now(),
@@ -5034,7 +5038,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                 mode: space,
                 modeColor: mode == null ? null : Color(mode.color),
                 child: Scaffold(
-                  backgroundColor: mobile ? paper : shell,
+                  backgroundColor: mobile ? workspacePaper : shell,
                   body: SafeArea(
                     bottom: !mobile,
                     child: mobile
@@ -5118,11 +5122,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                                       const SizedBox(width: 12),
                                       Expanded(
                                         child: _Surface(
-                                          color: switch (_destination) {
-                                            _Destination.calendar ||
-                                            _Destination.tasks => Colors.white,
-                                            _ => paper,
-                                          },
+                                          color: workspacePaper,
                                           child: page,
                                         ),
                                       ),

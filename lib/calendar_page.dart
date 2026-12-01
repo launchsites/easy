@@ -203,7 +203,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final agenda = _CalendarDateNavigator(
       anchor: groupDate ?? _date,
       navigationStep: navigationStep,
-      colors: _CalendarColors.of(context, desktop: !mobile),
+      colors: _CalendarColors.of(context),
       snapshot: _agenda,
       groupEventIds: groupEventIds,
     );
@@ -254,7 +254,7 @@ class _CalendarPageState extends State<CalendarPage> {
   @override
   Widget build(BuildContext context) {
     final mobile = MediaQuery.sizeOf(context).width < 720;
-    final colors = _CalendarColors.of(context, desktop: !mobile);
+    final colors = _CalendarColors.of(context);
 
     return CallbackShortcuts(
       bindings: {
@@ -269,7 +269,7 @@ class _CalendarPageState extends State<CalendarPage> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final inset = mobile
-              ? 28.0
+              ? (constraints.maxWidth * .05).clamp(14.0, 24.0)
               : (constraints.maxWidth * .035).clamp(24.0, 40.0);
           final shortDesktop = !mobile && constraints.maxHeight < 390;
           // Leave room for seven weekday labels and a separate hour gutter.
@@ -1792,22 +1792,17 @@ Widget _calendarSurface(_CalendarColors colors, Widget child) => Material(
 );
 
 class _CalendarColors {
-  const _CalendarColors(this.scheme, this.categories, {required this.desktop});
+  const _CalendarColors(this.scheme, this.categories);
 
-  factory _CalendarColors.of(BuildContext context, {required bool desktop}) =>
-      _CalendarColors(
-        Theme.of(context).colorScheme,
-        WorkspaceCategoryPalette.of(context),
-        desktop: desktop,
-      );
+  factory _CalendarColors.of(BuildContext context) => _CalendarColors(
+    Theme.of(context).colorScheme,
+    WorkspaceCategoryPalette.of(context),
+  );
 
   final ColorScheme scheme;
   final WorkspaceCategories categories;
-  final bool desktop;
-
   bool get dark => scheme.brightness == Brightness.dark;
-  bool get whiteCanvas => desktop && !dark;
-  Color get surface => whiteCanvas ? Colors.white : scheme.surfaceContainerLow;
+  Color get surface => dark ? scheme.surfaceContainerLow : Colors.white;
   Color get ink => scheme.onSurface;
   Color get muted => scheme.onSurfaceVariant;
   Color get line => scheme.outlineVariant;
@@ -1835,7 +1830,7 @@ class _CalendarColors {
             ? .12
             : .09,
       ),
-      dark || week ? surface : scheme.surface,
+      surface,
     );
     final label = week ? ink : Color.lerp(ink, hue, dark ? .36 : .68)!;
     return (
