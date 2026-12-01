@@ -4291,6 +4291,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
               onCreateFromSelection: record is NoteItem
                   ? (selection) => Navigator.pop(context, selection)
                   : null,
+              onDuplicateNote: record is NoteItem
+                  ? () => Navigator.pop(context, 'duplicate-note')
+                  : null,
               onArchiveNote: record is NoteItem
                   ? () => Navigator.pop(context, 'archive-note')
                   : null,
@@ -4351,6 +4354,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       await _openNoteSelectionDraft(record, action);
     }
     if (action is NoteItem) await _openLinkedSourceNote(action);
+    if (action == 'duplicate-note' && record is NoteItem) {
+      await _confirmDuplicateNote(record);
+    }
     if (action == 'archive-note' && record is NoteItem) {
       await _requestNoteArchive(record);
     }

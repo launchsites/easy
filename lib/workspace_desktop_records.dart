@@ -1,6 +1,6 @@
 part of 'main.dart';
 
-enum _NoteMenuAction { details, photos, export, archive, delete }
+enum _NoteMenuAction { details, photos, duplicate, export, archive, delete }
 
 extension _WorkspaceDesktopRecords on _WorkspaceState {
   Future<bool> _mayCloseWorkoutPlans() async {
@@ -84,6 +84,10 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
       await _exportNoteMarkdown(note);
       return;
     }
+    if (action == _NoteMenuAction.duplicate) {
+      await _confirmDuplicateNote(note);
+      return;
+    }
     if (action == _NoteMenuAction.archive) {
       await _requestNoteArchive(note);
       return;
@@ -147,6 +151,10 @@ extension _WorkspaceDesktopRecords on _WorkspaceState {
                               ? 'Photos'
                               : 'Photos (${note.images.length})',
                         ),
+                      ),
+                      const PopupMenuItem(
+                        value: _NoteMenuAction.duplicate,
+                        child: Text('Duplicate note'),
                       ),
                       const PopupMenuItem(
                         value: _NoteMenuAction.export,

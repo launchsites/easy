@@ -211,6 +211,13 @@ final class WorkspaceManualSyncProjector
         if (current.state != SyncRecordState.active ||
             current.hasConflicts ||
             previous == null) {
+          if (key.kind == SyncRecordKind.note &&
+              (current.state != SyncRecordState.active ||
+                  current.hasConflicts)) {
+            throw const SyncJournalException(
+              'This note has unresolved changes in the sync journal. Duplicate the saved note in Notes to share a copy.',
+            );
+          }
           throw const SyncJournalException(
             'One of these records has unresolved changes in the sync journal.',
           );

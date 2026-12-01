@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:easy/notes/note_model.dart';
 import 'package:easy/notes/note_trash.dart';
 import 'package:easy/storage/workspace_store.dart';
 import 'package:easy/sync/manual_sync_contracts.dart';
@@ -1181,6 +1182,45 @@ void main() {
       expect(retry.snapshot.workspaceJson, applied.snapshot.workspaceJson);
       final replay = await receive(sender, receiver, importer);
       expect(replay.records, isEmpty);
+
+      final copy = NoteItem.fromJson(original).withId(freshNoteIdentity());
+      final copyKey = (kind: SyncRecordKind.note, id: copy.id);
+      final localRecovery = jsonDecode(
+        (await source.read()).snapshot.workspaceJson,
+      ) as Map<String, dynamic>;
+      localRecovery['notes'] = [original, copy.toJson()];
+      final priorJournal = await sender.status();
+      await source.save(WorkspaceMutation.workspace(jsonEncode(localRecovery)));
+      expect((await sender.status()).revision, priorJournal.revision);
+      final shareCopy = await exporter.previewOutgoing(sync: sender);
+      await expectLater(
+        exporter.stageOutgoing(shareCopy, selected: {_note}),
+        throwsA(
+          isA<SyncJournalException>().having(
+            (error) => error.message,
+            'message',
+            contains('Duplicate the saved note in Notes to share a copy'),
+          ),
+        ),
+      );
+      expect(await exporter.stageOutgoing(shareCopy, selected: {copyKey}), 1);
+      final reviewedCopy = await receive(sender, receiver, importer);
+      expect(reviewedCopy.records.single.key, copyKey);
+      final copied = await importer.applyIncoming(
+        reviewedCopy,
+        selected: {copyKey},
+      );
+      final destinationCopy =
+          jsonDecode(copied.snapshot.workspaceJson) as Map<String, dynamic>;
+      expect(destinationCopy['notes'], [copy.toJson()]);
+      expect(
+        readNoteTrash(destinationCopy[deletedNotesSection]).single.note.id,
+        _note.id,
+      );
+      expect(
+        (await receiver.readRecord(_note))?.state,
+        SyncRecordState.deleted,
+      );
     },
   );
 

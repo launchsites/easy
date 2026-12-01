@@ -1,4 +1,5 @@
 import 'package:easy/main.dart';
+import 'package:easy/notes/desktop_note_editor.dart';
 import 'package:easy/notes/note_model.dart';
 import 'package:easy/notes/note_trash.dart';
 import 'package:easy/storage/workspace_store.dart';
@@ -27,6 +28,122 @@ final _note = NoteItem(
 );
 
 void main() {
+  testWidgets('desktop duplication includes the latest typed Markdown', (
+    tester,
+  ) async {
+    final workspace = await _WorkspaceFixture.open(tester);
+    await workspace.openNote();
+    final field = find
+        .descendant(
+          of: find.byType(DesktopNoteEditor),
+          matching: find.byType(TextField),
+        )
+        .last;
+    const markdown = '## Updated\n\n**Kept exactly**\n\n';
+    await tester.enterText(field, markdown);
+    await tester.pump();
+    final before = await workspace.store.read();
+    expect(
+      WorkspaceData.decode(before.snapshot.workspaceJson).notes.single.body,
+      _note.body,
+    );
+
+    await _reviewDuplicate(tester);
+    await _confirmDuplicate(tester);
+    final saved = await workspace.store.read();
+    final notes = WorkspaceData.decode(saved.snapshot.workspaceJson).notes;
+    expect(notes, hasLength(2));
+    expect(notes.map((note) => note.body), [markdown, markdown]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a confirmed note copy retries with the same saved identity', (
+    tester,
+  ) async {
+    final workspace = await _WorkspaceFixture.open(tester);
+    await workspace.openNote();
+    final before = await workspace.store.read();
+    await _reviewDuplicate(tester);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel').hitTestable());
+    await tester.pumpAndSettle();
+    expect((await workspace.store.read()).revision, before.revision);
+
+    await _reviewDuplicate(tester);
+    workspace.preferences.loseNextWriteResponse = true;
+    await _confirmDuplicate(tester);
+    expect(find.text('The note copy could not be confirmed.'), findsOneWidget);
+    final saved = await workspace.store.read();
+    final records = WorkspaceData.decode(saved.snapshot.workspaceJson);
+    expect(records.notes, hasLength(2));
+    final copy = records.notes.singleWhere((note) => note.id != _note.id);
+    expect(copy.toJson(), {..._note.toJson(), 'id': copy.id});
+    expect(
+      records.notes.singleWhere((note) => note.id == _note.id).toJson(),
+      _note.toJson(),
+    );
+    expect(saved.revision, before.revision + 1);
+
+    await _snackAction(tester, 'Retry');
+    expect((await workspace.store.read()).revision, saved.revision);
+    await workspace.restart();
+    final restarted = await workspace.store.read();
+    expect(restarted.snapshot.workspaceJson, saved.snapshot.workspaceJson);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('duplicating a changed source requires a fresh review', (
+    tester,
+  ) async {
+    final workspace = await _WorkspaceFixture.open(tester);
+    await workspace.openNote();
+    await _reviewDuplicate(tester);
+    final before = await workspace.store.read();
+    final edited = _note.withContent(
+      title: _title,
+      body: 'Updated Markdown from another window.',
+    );
+    final latest = await workspace.store.save(
+      WorkspaceMutation.workspace(
+        WorkspaceData.decode(before.snapshot.workspaceJson)
+            .copyWith(notes: [edited])
+            .encode(),
+      ),
+      expectedRevision: before.revision,
+    );
+    await _confirmDuplicate(tester);
+    expect(
+      find.text('This note changed. Review it before creating a copy.'),
+      findsOneWidget,
+    );
+    final saved = await workspace.store.read();
+    expect(saved.revision, latest.revision);
+    expect(
+      WorkspaceData.decode(saved.snapshot.workspaceJson).notes.single.toJson(),
+      edited.toJson(),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mobile saved note details can create a copy', (tester) async {
+    final workspace = await _WorkspaceFixture.open(
+      tester,
+      size: const Size(320, 620),
+    );
+    await workspace.openNote();
+    final action = find.widgetWithText(TextButton, 'Duplicate note');
+    await tester.ensureVisible(action);
+    await tester.tap(action.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Duplicate note?'), findsOneWidget);
+    await _confirmDuplicate(tester);
+    final saved = await workspace.store.read();
+    final notes = WorkspaceData.decode(saved.snapshot.workspaceJson).notes;
+    expect(notes, hasLength(2));
+    final copy = notes.singleWhere((note) => note.id != _note.id);
+    expect(copy.toJson(), {..._note.toJson(), 'id': copy.id});
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'a rejected move keeps the note and the archive restores after reload',
     (tester) async {
@@ -232,6 +349,21 @@ Future<void> _openTrash(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _reviewDuplicate(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Note options').hitTestable());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Duplicate note').hitTestable());
+  await tester.pumpAndSettle();
+  expect(find.text('Duplicate note?'), findsOneWidget);
+}
+
+Future<void> _confirmDuplicate(WidgetTester tester) async {
+  await tester.tap(
+    find.widgetWithText(FilledButton, 'Create copy').hitTestable(),
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _snackAction(WidgetTester tester, String label) async {
   await tester.tap(find.widgetWithText(SnackBarAction, label).hitTestable());
   await tester.pumpAndSettle();
@@ -313,6 +445,7 @@ final class _RejectingPreferences extends InMemorySharedPreferencesAsync {
   _RejectingPreferences() : super.empty();
 
   bool rejectNextWrite = false;
+  bool loseNextWriteResponse = false;
 
   @override
   Future<bool> setString(
@@ -323,6 +456,11 @@ final class _RejectingPreferences extends InMemorySharedPreferencesAsync {
     if (key == _key && rejectNextWrite) {
       rejectNextWrite = false;
       throw StateError('Synthetic note archive write failure');
+    }
+    if (key == _key && loseNextWriteResponse) {
+      loseNextWriteResponse = false;
+      await super.setString(key, value, options);
+      throw StateError('Synthetic interruption after the write');
     }
     return super.setString(key, value, options);
   }

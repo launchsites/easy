@@ -651,6 +651,7 @@ class _RecordDetails extends StatelessWidget {
     this.noteTargets = const [],
     this.onOpenNoteLink,
     this.onCreateFromSelection,
+    this.onDuplicateNote,
     this.onArchiveNote,
     this.onExportNote,
     this.onOpenNotePhotos,
@@ -681,6 +682,7 @@ class _RecordDetails extends StatelessWidget {
   final List<NoteTarget> noteTargets;
   final ValueChanged<NoteLink>? onOpenNoteLink;
   final ValueChanged<NoteSelectionDraft>? onCreateFromSelection;
+  final VoidCallback? onDuplicateNote;
   final VoidCallback? onArchiveNote;
   final VoidCallback? onExportNote;
   final VoidCallback? onOpenNotePhotos;
@@ -987,6 +989,11 @@ class _RecordDetails extends StatelessWidget {
                         TextButton(
                           onPressed: onRemoveFutureBlocks,
                           child: const Text('Review future blocks'),
+                        ),
+                      if (onDuplicateNote != null && item is NoteItem)
+                        TextButton(
+                          onPressed: onDuplicateNote,
+                          child: const Text('Duplicate note'),
                         ),
                       if (onArchiveNote != null && item is NoteItem)
                         TextButton(

@@ -1,6 +1,93 @@
 part of 'main.dart';
 
 extension _WorkspaceNoteRecovery on _WorkspaceState {
+  Future<void> _confirmDuplicateNote(NoteItem note) async {
+    if (_reviewSaving) return;
+    final NoteItem? source;
+    try {
+      if (await _desktopNoteEdits?.flush(note.id) == false ||
+          !await _refreshNoteWorkspace()) {
+        if (mounted) _inform('Save the note’s changes before duplicating it.');
+        return;
+      }
+      source = _activeNote(note.id);
+    } on Object {
+      if (mounted) _inform('The saved note could not be opened.');
+      return;
+    }
+    if (!mounted) return;
+    if (source == null) {
+      _inform('This note is no longer available.');
+      return;
+    }
+    final title = _recordTitle(source);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Duplicate note?'),
+        content: Text('Save a local copy of “$title”.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Create copy'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _saveNoteDuplicate(source, source.withId(freshNoteIdentity()));
+    }
+  }
+
+  Future<void> _saveNoteDuplicate(NoteItem source, NoteItem copy) async {
+    if (!mounted || _reviewSaving) return;
+    try {
+      if (!await _refreshNoteWorkspace()) {
+        if (mounted) _inform('The workspace changed. Open the note again.');
+        return;
+      }
+      final savedCopy = _activeNote(copy.id);
+      if (savedCopy != null) {
+        if (jsonEncode(savedCopy.toJson()) != jsonEncode(copy.toJson())) {
+          _inform('This copy changed. Open it from Notes.');
+          return;
+        }
+      } else {
+        final previous = _data;
+        final current = _activeNote(source.id);
+        if (current == null ||
+            jsonEncode(current.toJson()) != jsonEncode(source.toJson())) {
+          _inform('This note changed. Review it before creating a copy.');
+          return;
+        }
+        await _commitReviewedData(
+          previous,
+          previous.copyWith(notes: [...previous.notes, copy]),
+          operationId: 'duplicate-${copy.id}',
+        );
+      }
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('The note copy could not be confirmed.'),
+            action: SnackBarAction(
+              label: 'Retry',
+              onPressed: () => _saveNoteDuplicate(source, copy),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    if (mounted) await _openLinkedSourceNote(copy);
+  }
+
   Future<void> _openNoteRecovery() async {
     final media = MediaQuery.of(context);
     final opened = await showDialog<NoteItem>(
