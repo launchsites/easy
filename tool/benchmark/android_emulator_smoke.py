@@ -55,13 +55,29 @@ def root_test_device(adb, emulator):
         or get_prop(adb, "ro.build.type") not in {"eng", "userdebug"}
     ):
         raise RuntimeError("The selected device is not the disposable x86-64 AOSP API 36 emulator.")
-    adb_run(adb, "root")
-    wait_on_device(
-        emulator,
-        lambda: adb_run(adb, "shell", "id", "-u", check=False, timeout=5).stdout.strip() == "0",
-        "the rooted AOSP test shell",
-        30,
-    )
+
+    root_requested = False
+
+    def rooted_shell_ready():
+        nonlocal root_requested
+        uid = adb_run(adb, "shell", "id", "-u", check=False, timeout=5).stdout.strip()
+        if uid == "0":
+            return True
+        if uid != "2000" or root_requested:
+            return False
+        result = adb_run(adb, "root", check=False, timeout=5)
+        message = f"{result.stdout}\n{result.stderr}".strip()
+        if "cannot run as root" in message.lower():
+            raise RuntimeError(f"ADB root refused the disposable test shell: {message}")
+        if result.returncode == 0:
+            root_requested = True
+        elif not any(marker in message.lower() for marker in (
+            "device offline", "not found", "no devices", "closed", "disconnected"
+        )):
+            raise RuntimeError(f"ADB could not root the disposable test shell: {message}")
+        return False
+
+    wait_on_device(emulator, rooted_shell_ready, "the rooted AOSP test shell", 45)
 
 
 def check_workspace_snapshot(adb, remote, snapshot):
