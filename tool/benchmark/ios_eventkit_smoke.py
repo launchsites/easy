@@ -93,7 +93,7 @@ def verify_simulator(repository, result):
     name, kind, runtime = select_iphone(available, sdk)
     result.update(simulator=name, ios_sdk=sdk)
     created = simctl("create", "Easy EventKit fixture", kind, runtime, timeout=90)
-    device = str(uuid.UUID(created.stdout.strip()))
+    device = str(uuid.UUID(created.stdout.strip())).upper()
     try:
         simctl("bootstatus", device, "-b", timeout=300)
         with tempfile.TemporaryDirectory(prefix="easy-eventkit-") as temporary:
