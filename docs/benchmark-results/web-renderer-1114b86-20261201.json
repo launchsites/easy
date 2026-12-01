@@ -1,0 +1,250 @@
+{
+  "revision": "1114b86511190042b6136c8fdeb9a2b0b0b462f5",
+  "browser": "Chromium 156 with SwiftShader",
+  "condition": "Shared Linux host with other builds running. Alternating release variants with fresh browser contexts. Times are from this fixture.",
+  "profiles": {
+    "1280": {
+      "viewport": [
+        1280,
+        800
+      ],
+      "CPU_throttling": 1,
+      "network_throttling": null
+    },
+    "390": {
+      "viewport": [
+        390,
+        844
+      ],
+      "CPU_throttling": 4,
+      "download_bytes_per_second": 750000,
+      "latency_ms": 120
+    }
+  },
+  "release_assets": {
+    "js": {
+      "builds": [
+        {
+          "compileTarget": "dart2js",
+          "renderer": "canvaskit",
+          "mainJsPath": "main.dart.a2f64eae.js"
+        }
+      ],
+      "offline_bytes": 25975137,
+      "offline_gzip_wire_bytes": 10131382
+    },
+    "wasm": {
+      "builds": [
+        {
+          "compileTarget": "dart2wasm",
+          "renderer": "skwasm",
+          "mainWasmPath": "main.dart.8acabaa9.wasm",
+          "jsSupportRuntimePath": "main.dart.f47bd8dc.mjs"
+        },
+        {
+          "compileTarget": "dart2js",
+          "renderer": "canvaskit",
+          "mainJsPath": "main.dart.a2f64eae.js"
+        }
+      ],
+      "offline_bytes": 44612437,
+      "offline_gzip_wire_bytes": 17549817
+    }
+  },
+  "runs": [
+    {
+      "variant": "js",
+      "width": 1280,
+      "height": 800,
+      "repeat": 1,
+      "first_frame_ms": 3179,
+      "setup_and_notes_ms": 6240,
+      "actual_engine_resources": [
+        "/canvaskit/chromium/canvaskit.wasm"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "wasm",
+      "width": 1280,
+      "height": 800,
+      "repeat": 1,
+      "first_frame_ms": 1149,
+      "setup_and_notes_ms": 3391,
+      "actual_engine_resources": [
+        "/canvaskit/skwasm.wasm",
+        "/main.dart.8acabaa9.wasm",
+        "/main.dart.f47bd8dc.mjs"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "wasm",
+      "width": 1280,
+      "height": 800,
+      "repeat": 2,
+      "first_frame_ms": 1519,
+      "setup_and_notes_ms": 3920,
+      "actual_engine_resources": [
+        "/canvaskit/skwasm.wasm",
+        "/main.dart.8acabaa9.wasm",
+        "/main.dart.f47bd8dc.mjs"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "js",
+      "width": 1280,
+      "height": 800,
+      "repeat": 2,
+      "first_frame_ms": 1664,
+      "setup_and_notes_ms": 4593,
+      "actual_engine_resources": [
+        "/canvaskit/chromium/canvaskit.wasm"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "js",
+      "width": 1280,
+      "height": 800,
+      "repeat": 3,
+      "first_frame_ms": 2665,
+      "setup_and_notes_ms": 4928,
+      "actual_engine_resources": [
+        "/canvaskit/chromium/canvaskit.wasm"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "wasm",
+      "width": 1280,
+      "height": 800,
+      "repeat": 3,
+      "first_frame_ms": 623,
+      "setup_and_notes_ms": 2642,
+      "actual_engine_resources": [
+        "/canvaskit/skwasm.wasm",
+        "/main.dart.8acabaa9.wasm",
+        "/main.dart.f47bd8dc.mjs"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "js",
+      "width": 390,
+      "height": 844,
+      "repeat": 1,
+      "first_frame_ms": 14049,
+      "setup_and_notes_ms": 22708,
+      "actual_engine_resources": [
+        "/canvaskit/chromium/canvaskit.wasm"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "wasm",
+      "width": 390,
+      "height": 844,
+      "repeat": 1,
+      "first_frame_ms": 9185,
+      "setup_and_notes_ms": 17881,
+      "actual_engine_resources": [
+        "/canvaskit/skwasm.wasm",
+        "/main.dart.8acabaa9.wasm",
+        "/main.dart.f47bd8dc.mjs"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "wasm",
+      "width": 390,
+      "height": 844,
+      "repeat": 2,
+      "first_frame_ms": 10717,
+      "setup_and_notes_ms": 22463,
+      "actual_engine_resources": [
+        "/canvaskit/skwasm.wasm",
+        "/main.dart.8acabaa9.wasm",
+        "/main.dart.f47bd8dc.mjs"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "js",
+      "width": 390,
+      "height": 844,
+      "repeat": 2,
+      "first_frame_ms": 29346,
+      "setup_and_notes_ms": 52651,
+      "actual_engine_resources": [
+        "/canvaskit/chromium/canvaskit.wasm"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "js",
+      "width": 390,
+      "height": 844,
+      "repeat": 3,
+      "first_frame_ms": 23218,
+      "setup_and_notes_ms": 36302,
+      "actual_engine_resources": [
+        "/canvaskit/chromium/canvaskit.wasm"
+      ],
+      "script_hosts": [],
+      "issues": []
+    },
+    {
+      "variant": "wasm",
+      "width": 390,
+      "height": 844,
+      "repeat": 3,
+      "first_frame_ms": 9480,
+      "setup_and_notes_ms": 17961,
+      "actual_engine_resources": [
+        "/canvaskit/skwasm.wasm",
+        "/main.dart.8acabaa9.wasm",
+        "/main.dart.f47bd8dc.mjs"
+      ],
+      "script_hosts": [],
+      "issues": []
+    }
+  ],
+  "medians": [
+    {
+      "summary": "js",
+      "width": 390,
+      "samples": 3,
+      "median_ms": 23218
+    },
+    {
+      "summary": "wasm",
+      "width": 390,
+      "samples": 3,
+      "median_ms": 9480
+    },
+    {
+      "summary": "js",
+      "width": 1280,
+      "samples": 3,
+      "median_ms": 2665
+    },
+    {
+      "summary": "wasm",
+      "width": 1280,
+      "samples": 3,
+      "median_ms": 1149
+    }
+  ]
+}

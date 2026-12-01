@@ -2,6 +2,17 @@
 
 Measured on 24 November 2026 on a Debian 13 x86-64 virtual machine with AMD EPYC 9V74, five visible virtual CPUs, a four-CPU cgroup quota and a 16 GiB memory cap. Shared-host measurements include contention and scheduling noise.
 
+## Browser renderer comparison
+
+Fresh Chromium profiles alternated between JavaScript with CanvasKit and WebAssembly with Skwasm. Both bundles came from `1114b86`. Each run opened a sample workspace and navigated to Notes. This shared Linux host performed other build work during the probe. The phone-sized runs used 4× CPU throttling and a 750,000-byte/sec connection with 120 ms latency. [Raw paired results](benchmark-results/web-renderer-1114b86-20261201.json)
+
+| Browser viewport | CanvasKit median first frame | Skwasm median first frame | Samples per version |
+| --- | ---: | ---: | ---: |
+| 1280 × 800 | 2.67 s | 1.15 s | 3 |
+| 390 × 844, throttled | 23.22 s | 9.48 s | 3 |
+
+The WebAssembly bundle includes the JavaScript route for browsers that need it. Its full offline manifest occupied 44.6 MB. The JavaScript build's manifest occupied 26.0 MB. The experiment verified startup and navigation in Chromium. Checking full offline, media, and Unicode editing journeys across the supported engines is part of evaluating wider release use.
+
 ## Scheduler
 
 The Dart AOT runner timed only `proposeSchedule` on one permitted virtual CPU. Synthetic workloads use seed 20261124 with fragmented category availability, calendar commitments and buffers, deadlines, varying durations and prerequisites.
