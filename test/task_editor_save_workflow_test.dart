@@ -119,9 +119,25 @@ void main() {
     expect(_fieldText(tester, _titleField), _editedTitle);
     expect(_fieldText(tester, _notesField), _notes);
     expect((await fixture.store.read()).revision, competing.revision);
+    final feedback = find.bySemanticsLabel(
+      'Some fields changed in another window. Your edits are still here.',
+    );
+    expect(feedback, findsOneWidget);
+    expect(
+      tester
+          .getSemantics(feedback)
+          .getSemanticsData()
+          .flagsCollection
+          .isLiveRegion,
+      isTrue,
+    );
 
     await _press(tester, 'Review changes');
     expect(find.text('First competing title'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('First competing title')),
+      findsOneWidget,
+    );
     final newest = await _externalChange(fixture.store, {
       'target': {'title': 'Newer competing title', 'estimatedMinutes': 45},
       'other': {'notes': 'A second independent update'},

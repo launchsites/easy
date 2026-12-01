@@ -636,9 +636,9 @@ class _RecordEditorState extends State<RecordEditor> {
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const Text('Saved value'),
-                SelectableText(_taskEditValue(conflict.saved, field, conflict)),
+                Text(_taskEditValue(conflict.saved, field, conflict)),
                 const Text('Your edit'),
-                SelectableText(_taskEditValue(draft, field, conflict)),
+                Text(_taskEditValue(draft, field, conflict)),
                 const SizedBox(height: 6),
               ],
             ],
@@ -1566,7 +1566,10 @@ class _RecordEditorState extends State<RecordEditor> {
           children: [
             if (message != null)
               Semantics(
+                container: true,
+                excludeSemantics: true,
                 liveRegion: true,
+                label: message,
                 child: Text(
                   message,
                   style: const TextStyle(color: muted, fontSize: 13),
