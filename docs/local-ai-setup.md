@@ -60,6 +60,8 @@ The supplied Qwen checkpoint accepts text. Meal photo suggestions require a sepa
 
 Open **Settings → Voice transcription** and select the extracted `whisper-cli` executable and a Whisper GGML `.bin` model. Easy checks the paths and model header when saving and launches the executable when you choose to transcribe a recording. Keep the libraries next to the executable in the extracted runtime. Transcription puts editable text in the capture for review. [Verified runtime and model files](local-inference-benchmark.md#offline-speech-pilot)
 
+On native desktop, a saved recording also offers **Set up local transcription** if the executable or model needs configuring. Saving the setup returns to the same recording. If a configured file moves, reopen setup from the recording to select its new location, then choose **Transcribe locally**.
+
 On Linux, Easy caps Whisper worker threads at the process's available CPUs, up to four. [Native adapter timings](local-inference-benchmark.md#linux-transcription-adapter-and-cpu-affinity)
 
 ## Optional cloud transcription
