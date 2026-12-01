@@ -15,4 +15,10 @@ if (easyWebEntrypoint && 'serviceWorker' in navigator) {
   }, { once: true });
 }
 
-_flutter.loader.load();
+_flutter.loader.load({
+  config: {
+    // Keep unresolved glyph lookups on this origin. Easy bundles its fallback
+    // fonts with the application.
+    fontFallbackBaseUrl: new URL('assets/fonts/fallback/', document.baseURI).href,
+  },
+});
