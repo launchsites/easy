@@ -279,6 +279,9 @@ class AiBudgetReport {
     required this.knownInputTokens,
     required this.knownOutputTokens,
     required this.unknownUsageCalls,
+    required this.fixedPriceCalls,
+    required this.fixedPriceMicros,
+    required this.providerOverageCalls,
   });
 
   final AiBudgetMonth month;
@@ -294,6 +297,11 @@ class AiBudgetReport {
   final int knownInputTokens;
   final int knownOutputTokens;
   final int unknownUsageCalls;
+  final int fixedPriceCalls;
+  final int fixedPriceMicros;
+  final int providerOverageCalls;
+
+  int get missingUsageCalls => unknownUsageCalls - fixedPriceCalls;
 }
 
 /// Synchronous accounting owned by one isolate. Persist the encoded snapshot
@@ -484,7 +492,10 @@ class AiBudgetLedger {
     var reserved = BigInt.zero;
     var inputTokens = BigInt.zero;
     var outputTokens = BigInt.zero;
+    var fixedPrice = BigInt.zero;
     var unknown = 0;
+    var fixedCalls = 0;
+    var providerOverage = 0;
     for (final entry in _reservations.values) {
       if (entry.month != month ||
           entry.request.execution == AiExecution.local) {
@@ -494,11 +505,16 @@ class AiBudgetLedger {
         reserved += BigInt.from(entry.reservedMicros);
       } else {
         charged += BigInt.from(entry.chargedMicros);
+        if (entry.exceededReservation) providerOverage++;
         if (entry.actualUsage case final usage?) {
           inputTokens += BigInt.from(usage.inputTokens);
           outputTokens += BigInt.from(usage.outputTokens);
         } else if (entry.usageBasis == AiUsageBasis.reservedMaximum) {
           unknown++;
+          if (entry.request.fixedGbpMicros != null) {
+            fixedCalls++;
+            fixedPrice += BigInt.from(entry.chargedMicros);
+          }
         }
       }
     }
@@ -530,6 +546,9 @@ class AiBudgetLedger {
       knownInputTokens: _bounded(inputTokens),
       knownOutputTokens: _bounded(outputTokens),
       unknownUsageCalls: unknown,
+      fixedPriceCalls: fixedCalls,
+      fixedPriceMicros: _bounded(fixedPrice),
+      providerOverageCalls: providerOverage,
     );
   }
 

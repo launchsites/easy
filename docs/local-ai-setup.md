@@ -52,6 +52,8 @@ Local duration requests ask for a single estimate by default. Enable **Suggest d
 
 On the paid API route, explicit duration requests can ask for a planning range. Adaptive automatic estimates ask for a range when the accrued allowance can support at least three full requests a day. With less headroom, Easy requests a point estimate with a lower token ceiling and reserves less. Eligibility still uses the full request quotation, the accrued allowance and the monthly forecast. Easy validates any returned range and shows it alongside the point estimate.
 
+The allowance card shows the saved GBP limit, settled charges, available funds and the forecast for the end of the current month. Held amounts reduce what is available until a request settles. Fixed-price recordings count at their configured ceiling. The card also shows the current automatic estimate pace and flags provider-reported usage above a reservation. Tasks, photos and recordings draw from the same allowance.
+
 The supplied Qwen checkpoint accepts text. Meal photo suggestions require a separate compatible vision model. The capture validator can discard model replies that omit evidence or use an unsupported shape. The saved capture remains available for manual review. [Capture and estimate results](local-inference-benchmark.md)
 
 ## Offline voice on desktop

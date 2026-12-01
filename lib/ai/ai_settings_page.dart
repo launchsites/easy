@@ -445,46 +445,95 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   );
 
   Widget _usage() {
-    final budget = _runtime.budget;
+    final (report: budget, :estimatePace) = _runtime.paidAllowance;
+    if (budget.monthlyCapMicros == 0 &&
+        budget.committedMicros == 0 &&
+        _runtime.settings.route != AiRoute.api) {
+      return const SizedBox.shrink();
+    }
     final month = MaterialLocalizations.of(context)
         .formatMonthYear(DateTime(budget.month.year, budget.month.month));
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: raisedPaper,
-        border: Border.all(color: line),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(month, style: sectionHeadingStyle),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 20,
-              runSpacing: 12,
-              children: [
-                _usageValue('Used', budget.chargedMicros),
-                _usageValue('Remaining', budget.remainingMicros),
-                _usageValue('Forecast', budget.projectedMicros),
-                if (budget.reservedMicros > 0)
-                  _usageValue('Reserved', budget.reservedMicros),
-              ],
-            ),
-            if (budget.unknownUsageCalls > 0) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Reserved amounts counted for ${budget.unknownUsageCalls} '
-                '${budget.unknownUsageCalls == 1 ? 'request' : 'requests'} with unknown usage.',
-                style: const TextStyle(color: muted),
+    final automatic =
+        _runtime.settings.route == AiRoute.api &&
+        _runtime.settings.automaticEstimates;
+    final automaticSummary = !_hasKey
+        ? _runtime.host == AiRuntimeHost.browser
+              ? 'Automatic estimates need a session token.'
+              : 'Automatic estimates need an API key.'
+        : estimatePace == null
+        ? 'Automatic estimates are paused.'
+        : estimatePace.adaptive
+        ? 'Up to ${estimatePace.dailyAttempts} automatic '
+              '${estimatePace.dailyAttempts == 1 ? 'estimate' : 'estimates'} '
+              'a day at the current forecast. '
+              'At least ${estimatePace.minimumMinutes} minutes apart.'
+        : 'Up to one automatic estimate in each clock hour.';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: raisedPaper,
+          border: Border.all(color: line),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 10,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(month, style: sectionHeadingStyle),
+                  Text(
+                    'Saved limit ${formatPoundsMicros(budget.monthlyCapMicros)}',
+                    style: const TextStyle(color: muted),
+                  ),
+                ],
               ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 20,
+                runSpacing: 12,
+                children: [
+                  _usageValue('Charged', budget.chargedMicros),
+                  _usageValue('Available', budget.remainingMicros),
+                  _usageValue('Month-end forecast', budget.projectedMicros),
+                  if (budget.reservedMicros > 0)
+                    _usageValue('Held', budget.reservedMicros),
+                ],
+              ),
+              if (budget.reservedMicros > 0)
+                _usageDetail(
+                  'Held amounts count against the limit while requests are in progress.',
+                ),
+              if (budget.fixedPriceCalls > 0)
+                _usageDetail(
+                  'Fixed-price requests counted at their configured amount · ${formatPoundsMicros(budget.fixedPriceMicros)}',
+                ),
+              if (budget.missingUsageCalls > 0)
+                _usageDetail(
+                  'Full holds counted for ${budget.missingUsageCalls} '
+                  '${budget.missingUsageCalls == 1 ? 'request' : 'requests'} without reported usage.',
+                ),
+              if (budget.providerOverageCalls > 0)
+                _usageDetail(
+                  'Provider-reported usage exceeded the amount held for at least one request.',
+                ),
+              if (automatic) _usageDetail(automaticSummary),
             ],
-          ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _usageDetail(String text) => Padding(
+    padding: const EdgeInsets.only(top: 9),
+    child: Text(text, style: const TextStyle(color: muted)),
+  );
 
   Widget _usageValue(String title, int amount) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -527,7 +576,6 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
         ),
         const SizedBox(height: 18),
         _usage(),
-        const SizedBox(height: 14),
         _money(_cap, 'Monthly API limit'),
         if (api || local) ...[
           const SizedBox(height: 20),

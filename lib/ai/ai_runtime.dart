@@ -190,6 +190,16 @@ class AiRuntime extends ChangeNotifier {
 
   AiRuntimeSettings get settings => _settings;
   AiBudgetReport get budget => _ledger.report();
+  ({AiBudgetReport report, AiAutomaticPace? estimatePace}) get paidAllowance {
+    final report = budget;
+    return (
+      report: report,
+      estimatePace: _settings.route == AiRoute.api
+          ? _automaticPace(paidBudget: report)
+          : null,
+    );
+  }
+
   bool get busy => _busy;
   bool get storageReady => _storageReady;
   bool get persistentVault => _vault.persistent;
@@ -219,7 +229,7 @@ class AiRuntime extends ChangeNotifier {
         );
   }
 
-  AiAutomaticPace? _automaticPace() {
+  AiAutomaticPace? _automaticPace({AiBudgetReport? paidBudget}) {
     if (!_storageReady ||
         !_foreground ||
         !_settings.automaticEstimates ||
@@ -233,7 +243,7 @@ class AiRuntime extends ChangeNotifier {
       AiRoute.offline => null,
       AiRoute.local => AiAutomaticPace.forLocal(adaptive: adaptive),
       AiRoute.api => AiAutomaticPace.forApi(
-        budget: budget,
+        budget: paidBudget ?? budget,
         requestMicros: _maximumAutomaticQuote(_settings),
         adaptive: adaptive,
       ),
@@ -565,33 +575,46 @@ class AiRuntime extends ChangeNotifier {
     required AiEstimateInput input,
     required AiRevisionLookup currentRevision,
     required AiAuthorize authorize,
-  }) => _run(
-    source: source,
-    currentRevision: currentRevision,
-    authorize: authorize,
-    work: AiWorkKind.discretionary,
-    fallback: () => _offlineEstimate(input),
-    payload: (settings) => aiEstimatePayload(
-      _estimateInput(input, settings),
-      captureId: source.id,
-      sourceRevision: source.revision,
-      contextRevision: source.context.revision,
-    ),
-    routeBlock: (_) => input.title.trim().isEmpty
-        ? 'Enter a title to estimate its duration.'
-        : null,
-    execute: (config, claim, settings, includeRange) => _provider.estimate(
-      config: config,
-      claim: claim,
-      input: _estimateInput(input, settings),
-      currentRevision: currentRevision,
-      includeRange: includeRange,
-    ),
-    convert: (estimate) => AiDurationReview._(
-      duration: estimate.duration,
-      uncertainty: estimate.details.reviewDescription,
-    ),
-  );
+  }) {
+    final request = CaptureInput(
+      id: _requestId(),
+      revision: source.revision,
+      text: source.text,
+      context: source.context,
+    );
+    AiCaptureRevision? live(String id) =>
+        id == request.id && source.id.trim().isNotEmpty
+        ? _lookup(currentRevision, source.id)
+        : null;
+
+    return _run(
+      source: request,
+      currentRevision: live,
+      authorize: authorize,
+      work: AiWorkKind.discretionary,
+      fallback: () => _offlineEstimate(input),
+      payload: (settings) => aiEstimatePayload(
+        _estimateInput(input, settings),
+        captureId: request.id,
+        sourceRevision: request.revision,
+        contextRevision: request.context.revision,
+      ),
+      routeBlock: (_) => input.title.trim().isEmpty
+          ? 'Enter a title to estimate its duration.'
+          : null,
+      execute: (config, claim, settings, includeRange) => _provider.estimate(
+        config: config,
+        claim: claim,
+        input: _estimateInput(input, settings),
+        currentRevision: live,
+        includeRange: includeRange,
+      ),
+      convert: (estimate) => AiDurationReview._(
+        duration: estimate.duration,
+        uncertainty: estimate.details.reviewDescription,
+      ),
+    );
+  }
 
   Future<AiRuntimeOutcome<MealVisionReview>> runMealVision({
     required CaptureInput source,

@@ -1311,7 +1311,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text(formatPoundsMicros(originalUsage)), findsOneWidget);
-    expect(find.textContaining('1 request with unknown usage'), findsOneWidget);
+    expect(
+      find.textContaining('1 request without reported usage'),
+      findsOneWidget,
+    );
 
     Future<void> reveal(Finder finder) async {
       final scroll = find.byType(Scrollable).first;
