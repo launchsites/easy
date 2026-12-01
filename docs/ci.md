@@ -22,6 +22,7 @@ The workflows request read-only repository contents and use GitHub's checkout ac
 
 | Hosted check | Revision | Result |
 | --- | --- | --- |
+| Linux review | `59e0383` | The full run passed 1,225 Dart tests, browser workspace and TLS media checks, both daylight-saving suites, and the web and Linux release builds. The exact extracted package passed 38 native checks, and an unauthenticated download matched the checksum. [Build](https://github.com/launchsites/easy/actions/runs/46578763977) · [Package smoke](https://github.com/launchsites/easy/actions/runs/46579124460) · [Public download verification](https://github.com/launchsites/easy/actions/runs/46581079740) |
 | Linux review | `b0db2ec` | The full suite passed 1,224 Dart tests, both daylight-saving suites, the browser checks and both release builds. The exact extracted package passed 38 native checks. The public archive matched the checksum when downloaded without credentials. [Build](https://github.com/launchsites/easy/actions/runs/46577340625) · [Package smoke](https://github.com/launchsites/easy/actions/runs/46577412104) · [Public download verification](https://github.com/launchsites/easy/actions/runs/46578922435) |
 | Linux review | `9b49c1c` | Analysis, 1,217 Dart tests, browser storage and TLS media, daylight-saving transitions, and web and Linux builds passed. The extracted archive passed 38 native checks, and a separate unauthenticated download matched its checksum. [Build](https://github.com/launchsites/easy/actions/runs/46572718228) · [Package smoke](https://github.com/launchsites/easy/actions/runs/46574393387) · [Public download verification](https://github.com/launchsites/easy/actions/runs/46574759030) |
 | Linux review | `fc188ee` | Analysis, 1,172 Dart tests, browser storage and TLS media, New York and Lord Howe, and web and Linux builds passed. The extracted archive passed 38 desktop, mobile, onboarding, workout, and reopen checks. An unauthenticated download matched the package checksum. [Build](https://github.com/launchsites/easy/actions/runs/46565971656) · [Package smoke](https://github.com/launchsites/easy/actions/runs/46566376386) · [Public download verification](https://github.com/launchsites/easy/actions/runs/46567890386) |
@@ -40,9 +41,9 @@ The workflows request read-only repository contents and use GitHub's checkout ac
 
 ## Review builds
 
-The public Linux review build comes from `b0db2ec` and includes a SHA-256 checksum. Extract the archive and run `./easy` from the extracted `easy` directory. The Android ZIPs come from `aff641a`, require GitHub sign-in, and contain development-signed APKs.
+The public Linux review build comes from `59e0383` and includes a SHA-256 checksum. Extract the archive and run `./easy` from the extracted `easy` directory. The Android ZIPs come from `aff641a`, require GitHub sign-in, and contain development-signed APKs.
 
-- [Linux x86-64](https://github.com/launchsites/easy/releases/download/linux-review-b0db2ec/easy-linux-x64.tar.gz) · [SHA-256 checksum](https://github.com/launchsites/easy/releases/download/linux-review-b0db2ec/SHA256SUMS)
+- [Linux x86-64](https://github.com/launchsites/easy/releases/download/linux-review-59e0383/easy-linux-x64.tar.gz) · [SHA-256 checksum](https://github.com/launchsites/easy/releases/download/linux-review-59e0383/SHA256SUMS)
 - [Android ARM64](https://github.com/launchsites/easy/actions/runs/46575180084/artifacts/15451989330)
 - [Android ARMv7](https://github.com/launchsites/easy/actions/runs/46575180084/artifacts/15453025030)
 - [Android x86-64](https://github.com/launchsites/easy/actions/runs/46575180084/artifacts/15452273984)
