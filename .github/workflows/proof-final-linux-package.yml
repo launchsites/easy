@@ -29,6 +29,20 @@ jobs:
       - name: Verify the exact source checkout
         run: test "$(git rev-parse HEAD)" = "$SOURCE_REVISION"
 
+      - name: Check out the corrected Spotlight probe
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: fc188eea600e71b6de7df4bbde72c32ec1cdd09b
+          path: proof-harness
+          sparse-checkout: tool/benchmark/native_release_smoke.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Install the verified probe without changing the package
+        run: |
+          test "$(git -C proof-harness rev-parse HEAD)" = fc188eea600e71b6de7df4bbde72c32ec1cdd09b
+          cp proof-harness/tool/benchmark/native_release_smoke.py tool/benchmark/native_release_smoke.py
+
       - name: Install native runtime and X11 smoke dependencies
         run: |
           sudo apt-get -o Acquire::Retries=3 update
