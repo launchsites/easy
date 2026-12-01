@@ -1215,7 +1215,8 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                   SettingsItem(
                     icon: Icons.inbox_outlined,
                     title: 'Capture inbox',
-                    onTap: () => _openCaptureReview(''),
+                    onTap: () =>
+                        _openCaptureReview('', showSavedCaptures: true),
                   ),
                 ],
               ),
@@ -3584,6 +3585,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     String text, {
     CaptureArchiveEntry? draft,
     bool offerVoice = false,
+    bool showSavedCaptures = false,
   }) async {
     final runtime = _ai;
     final aiAvailable =
@@ -3600,6 +3602,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       defaultCategory: _reviewDefaultCategory,
       onInspectWorkout: _inspectWorkoutCapture,
       initialDraft: draft,
+      showSavedCaptures: showSavedCaptures,
       offerVoice:
           offerVoice && mediaAvailable && platformVoiceRecordingAvailable,
       onPlayDraft: mediaAvailable ? _playVoiceDraft : null,
