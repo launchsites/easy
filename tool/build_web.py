@@ -2,6 +2,7 @@
 """Build the hash-versioned Easy website and publish required runtime aliases."""
 
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -15,6 +16,9 @@ WORKLET_HASHED = re.compile(
     r"assets/packages/record_web/assets/js/record\.worklet\.[a-f0-9]{8}\.js"
 )
 BACKUP_WORKER = "easy_backup_kdf_worker.js"
+BUILD_CONFIG = re.compile(r"_flutter\.buildConfig\s*=\s*(\{[^\n]+\});")
+OTHER_RENDERER = re.compile(r"canvaskit/(?:skwasm(?:_\w+)?|wimp)\.(?:js|mjs|wasm)$")
+COMPRESSIBLE = {".js", ".mjs", ".wasm", ".json", ".html", ".css", ".ttf", ".otf"}
 
 
 def prepare_worklet(output):
@@ -73,6 +77,31 @@ def compile_backup_worker(output, repository, dart):
     manifest_file.write_text(json.dumps(manifest, indent=2) + "\n")
 
 
+def prepare_web_delivery(output):
+    """Keep unused renderer variants out of offline installs and precompress assets."""
+    manifest_file = output / "precache_manifest.json"
+    manifest = json.loads(manifest_file.read_text())
+    bootstrap = (output / "flutter_bootstrap.js").read_text()
+    config = BUILD_CONFIG.search(bootstrap)
+    if config:
+        builds = [entry for entry in json.loads(config[1])["builds"] if entry]
+        if builds and all(entry.get("renderer") == "canvaskit" for entry in builds):
+            manifest["entries"] = [
+                entry for entry in manifest["entries"]
+                if not OTHER_RENDERER.fullmatch(entry["url"])
+            ]
+            manifest_file.write_text(json.dumps(manifest, indent=2) + "\n")
+
+    for entry in manifest["entries"]:
+        path = output / entry["url"]
+        if entry["size"] < 4096 or path.suffix not in COMPRESSIBLE:
+            continue
+        content = path.read_bytes()
+        compressed = gzip.compress(content, compresslevel=6, mtime=0)
+        if len(compressed) < len(content):
+            path.with_name(path.name + ".gz").write_bytes(compressed)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--flutter", default="flutter")
@@ -102,6 +131,7 @@ def main():
     )
     prepare_worklet(output)
     compile_backup_worker(output, repository, dart)
+    prepare_web_delivery(output)
 
 
 if __name__ == "__main__":
