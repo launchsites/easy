@@ -97,6 +97,72 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Guided landscape capture keeps its entry above the keyboard', (
+    tester,
+  ) async {
+    final capture = await _setup(
+      tester,
+      RecordKind.event,
+      size: const Size(568, 320),
+      textScale: 2,
+      includeTools: true,
+    );
+    await tester.enterText(_field, 'Planning session');
+    final editable = find.byType(EditableText);
+    final focus = tester.widget<EditableText>(editable).focusNode;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 145);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+
+    void expectEntryVisible(String action) {
+      expect(tester.getRect(_field).bottom, lessThanOrEqualTo(175));
+      final button = find.byTooltip(action).hitTestable();
+      expect(button, findsOneWidget);
+      expect(tester.getRect(button).bottom, lessThanOrEqualTo(175));
+    }
+
+    Future<void> selectType(String label) async {
+      final button = find.widgetWithText(TextButton, label);
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      expect(button.hitTestable(), findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    expect(tester.widget<EditableText>(editable).focusNode, same(focus));
+    expect(focus.hasFocus, isTrue);
+    expectEntryVisible('Next');
+    await selectType('Task');
+    await selectType('Event');
+    await tester.ensureVisible(_field);
+    await tester.pumpAndSettle();
+    expectEntryVisible('Next');
+    await tester.tap(find.byTooltip('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start time'), findsOneWidget);
+    expect(find.textContaining('Mon, Nov 23'), findsOneWidget);
+    final back = find.widgetWithText(TextButton, 'Edit event text');
+    expect(back.hitTestable(), findsOneWidget);
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<EditableText>(editable).controller.text,
+      'Planning session',
+    );
+
+    await tester.enterText(_field, 'Planning session all day');
+    await tester.pumpAndSettle();
+    expectEntryVisible('Add event');
+    await tester.tap(find.byTooltip('Add event'));
+    await tester.pumpAndSettle();
+    final event = capture.result as CalendarEvent;
+    expect(event.title, 'Planning session');
+    expect(event.start, DateTime(2026, 11, 23));
+    expect(event.allDay, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'a failed event save keeps its final answer and retries the same record',
     (tester) async {
@@ -273,6 +339,10 @@ void main() {
         tester.view.viewInsets = FakeViewPadding(bottom: keyboardInset);
         addTearDown(tester.view.resetViewInsets);
         await tester.pumpAndSettle();
+        expect(
+          tester.getRect(_field).bottom,
+          lessThanOrEqualTo(size.height - keyboardInset),
+        );
         const title = 'Studio résumé العربية 日本語 👩🏽‍💻';
         const body = 'One line\nA second line\nAnd a third';
         await tester.enterText(_field, '$title\n$body');

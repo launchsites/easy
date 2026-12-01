@@ -5056,6 +5056,12 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                 modeColor: mode == null ? null : Color(mode.color),
                 child: Scaffold(
                   backgroundColor: mobile ? workspacePaper : shell,
+                  // Mobile overlays handle their own keyboard insets. Keep
+                  // Calendar steady while their keyboard animates away.
+                  resizeToAvoidBottomInset:
+                      !mobile ||
+                      (_destination != _Destination.calendar &&
+                          ModalRoute.isCurrentOf(context) != false),
                   body: SafeArea(
                     bottom: !mobile,
                     child: mobile

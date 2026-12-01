@@ -667,7 +667,7 @@ class _QuickCaptureState extends State<QuickCapture> {
     _focus.requestFocus();
   }
 
-  Widget _bar(String action) {
+  Widget _bar(String action, {required bool compactKeyboard}) {
     final multiline = _kind == RecordKind.note;
     final radius = BorderRadius.circular(14);
     return TextFormField(
@@ -679,7 +679,7 @@ class _QuickCaptureState extends State<QuickCapture> {
       autofocus: true,
       // Keep the same platform input connection through save and dismissal.
       inputFormatters: _inputFormatters,
-      maxLines: multiline ? 4 : 1,
+      maxLines: multiline ? (compactKeyboard ? 2 : 4) : 1,
       minLines: 1,
       // Web's "done" action restarts the browser connection even when
       // validation keeps this same prompt open for correction.
@@ -764,8 +764,14 @@ class _QuickCaptureState extends State<QuickCapture> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
+    final size = MediaQuery.sizeOf(context);
+    final width = size.width;
     final mobile = width < 720;
+    final keyboardInset = mobile
+        ? MediaQuery.viewInsetsOf(context).bottom
+        : 0.0;
+    final compactKeyboard =
+        keyboardInset > 0 && size.height - keyboardInset < 220;
     final horizontalPadding = width < 360 ? 14.0 : (mobile ? 18.0 : 21.0);
     final input = _text.text.trim();
     final titleInput = _kind == RecordKind.note
@@ -836,13 +842,55 @@ class _QuickCaptureState extends State<QuickCapture> {
         ),
       ],
     );
+    final header = widget.noteToSelf || widget.lockKind
+        ? Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.noteToSelf
+                      ? 'Note to self'
+                      : '${spaceName(_kind.name)} draft',
+                  style: const TextStyle(
+                    color: ink,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.25,
+                  ),
+                ),
+              ),
+              actions,
+            ],
+          )
+        : OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.end,
+            overflowSpacing: 3,
+            children: [_kindSelector(), actions],
+          );
+    final field = _bar(action, compactKeyboard: compactKeyboard);
+    final stepActions = stepShortcut == null
+        ? null
+        : Wrap(
+            spacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () {
+                        setState(_restoreEventText);
+                        _focus.requestFocus();
+                      },
+                child: const Text('Edit event text'),
+              ),
+              stepShortcut,
+            ],
+          );
     final content = AnimatedPadding(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 160),
-      padding: EdgeInsets.only(
-        bottom: mobile ? MediaQuery.viewInsetsOf(context).bottom : 0,
-      ),
+      padding: EdgeInsets.only(bottom: keyboardInset),
       child: Material(
         color: paper,
         child: SafeArea(
@@ -878,34 +926,16 @@ class _QuickCaptureState extends State<QuickCapture> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (widget.noteToSelf || widget.lockKind)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                widget.noteToSelf
-                                    ? 'Note to self'
-                                    : '${spaceName(_kind.name)} draft',
-                                style: const TextStyle(
-                                  color: ink,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -.25,
-                                ),
-                              ),
-                            ),
-                            actions,
-                          ],
-                        )
-                      else
-                        OverflowBar(
-                          alignment: MainAxisAlignment.spaceBetween,
-                          overflowAlignment: OverflowBarAlignment.end,
-                          overflowSpacing: 3,
-                          children: [_kindSelector(), actions],
-                        ),
-                      const SizedBox(height: 9),
-                      _bar(action),
+                      if (compactKeyboard) ...[
+                        field,
+                        const SizedBox(height: 9),
+                        ?stepActions,
+                      ],
+                      header,
+                      if (!compactKeyboard) ...[
+                        const SizedBox(height: 9),
+                        field,
+                      ],
                       if (_saving) ...[
                         const SizedBox(height: 7),
                         const LinearProgressIndicator(
@@ -950,23 +980,7 @@ class _QuickCaptureState extends State<QuickCapture> {
                           ),
                         ),
                       ],
-                      if (stepShortcut != null)
-                        Wrap(
-                          spacing: 8,
-                          alignment: WrapAlignment.spaceBetween,
-                          children: [
-                            TextButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () {
-                                      setState(_restoreEventText);
-                                      _focus.requestFocus();
-                                    },
-                              child: const Text('Edit event text'),
-                            ),
-                            stepShortcut,
-                          ],
-                        ),
+                      if (!compactKeyboard) ?stepActions,
                     ],
                   ),
                 ),

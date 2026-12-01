@@ -126,6 +126,61 @@ void main() {
     expect(find.byTooltip('Add event'), findsOneWidget);
   });
 
+  testWidgets(
+    'Landscape Calendar stays stable while capture uses the keyboard',
+    (tester) async {
+      _setViewport(tester, const Size(568, 320));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final now = DateTime.now();
+      final today = DateUtils.dateOnly(now);
+      final snapshot = WorkspaceData(
+        tasks: [],
+        notes: [],
+        events: [
+          CalendarEvent(
+            id: 'existing-all-day',
+            title: 'Preparation window',
+            start: today,
+            end: DateTime(today.year, today.month, today.day + 1),
+            allDay: true,
+            category: 'work',
+          ),
+        ],
+      );
+      await SharedPreferencesAsync().setString(
+        'easy.workspace.v1',
+        snapshot.encode(),
+      );
+      await tester.pumpWidget(
+        const EasyApp(openStore: openPreferenceWorkspaceStore),
+      );
+      await tester.pumpAndSettle();
+      await _openMobileDestination(tester, 'Calendar');
+      final calendar = find.byType(CalendarPage, skipOffstage: false);
+      final height = tester.getSize(calendar).height;
+      await tester.tap(find.byTooltip('Add item'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 145);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(calendar).height, height);
+      final entry = find.descendant(
+        of: find.byType(QuickCapture),
+        matching: find.byType(TextFormField),
+      );
+      expect(tester.getRect(entry).bottom, lessThanOrEqualTo(175));
+
+      await _submitCapture(tester, 'Walkthrough all day today', 'Add event');
+      expect(find.byType(QuickCapture), findsNothing);
+      expect(tester.getSize(calendar).height, height);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('Walkthrough'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Capture can send a task to Work while Gym stays focused', (
     tester,
   ) async {
