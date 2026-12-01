@@ -123,6 +123,7 @@ import 'tasks/task_breakdown.dart';
 import 'tasks/task_breakdown_review.dart';
 import 'tasks/task_capture_defaults.dart';
 import 'tasks/task_capture_defaults_editor.dart';
+import 'tasks/task_edit.dart';
 import 'tasks/task_repeat_editor.dart';
 import 'tasks/task_workspace_feed.dart';
 import 'today_page.dart';
@@ -162,6 +163,7 @@ part 'workspace_task_objectives.dart';
 part 'workspace_automation.dart';
 part 'workspace_apple_access.dart';
 part 'workspace_task_completion.dart';
+part 'workspace_task_edit.dart';
 part 'workspace_review_availability.dart';
 part 'workspace_automatic_estimates.dart';
 part 'workspace_today_fit.dart';
@@ -4165,6 +4167,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
     if (existing is NoteItem) {
       await _editWorkspaceNote(existing);
+      return;
+    }
+    if (existing is TaskItem) {
+      await _editWorkspaceTask(existing);
       return;
     }
     final result = await _showEditor(

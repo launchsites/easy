@@ -7,6 +7,7 @@ import 'categories/category_palette.dart';
 import 'list_pages.dart';
 import 'notes/note_drafts.dart';
 import 'notes/note_preview.dart';
+import 'tasks/task_edit.dart';
 import 'ui_theme.dart' show accent, ink, line, muted, paper, raisedPaper;
 import 'workspace_data.dart' show spaceName;
 
@@ -27,10 +28,14 @@ class RecordEditor extends StatefulWidget {
     this.initialTaskParentId,
     this.notePropertiesOnly = false,
     this.notePersistence,
+    this.saveTaskEdit,
     super.key,
   }) : assert(!notePropertiesOnly || (kind == RecordKind.note && note != null)),
        assert(
          notePersistence == null || (kind == RecordKind.note && note != null),
+       ),
+       assert(
+         saveTaskEdit == null || (kind == RecordKind.task && task != null),
        );
 
   final DateTime date;
@@ -46,6 +51,7 @@ class RecordEditor extends StatefulWidget {
   final String? initialTaskParentId;
   final bool notePropertiesOnly;
   final NoteEditPersistence? notePersistence;
+  final SaveTaskEdit? saveTaskEdit;
 
   @override
   State<RecordEditor> createState() => _RecordEditorState();
@@ -77,6 +83,9 @@ class _RecordEditorState extends State<RecordEditor> {
   var _noteCheckpointFailed = false;
   var _noteCheckpointTicket = 0;
   NoteEditSaveResult? _noteSaveError;
+  var _taskSaving = false;
+  var _taskReviewing = false;
+  TaskEditResult? _taskSaveOutcome;
   late bool _allowSplit;
   late RecordKind _kind;
   late String _category;
@@ -99,6 +108,7 @@ class _RecordEditorState extends State<RecordEditor> {
 
   bool get _editing =>
       widget.event != null || widget.task != null || widget.note != null;
+  bool get _saving => _noteSaving || _taskSaving;
 
   @override
   void initState() {
@@ -432,8 +442,8 @@ class _RecordEditorState extends State<RecordEditor> {
     return false;
   }
 
-  Future<void> _save({bool asCopy = false}) async {
-    if (_noteSaving) return;
+  Future<void> _save({bool asCopy = false, bool reviewTask = false}) async {
+    if (_saving || _taskReviewing) return;
     if (!_form.currentState!.validate()) {
       _titleFocus.requestFocus();
       return;
@@ -446,29 +456,41 @@ class _RecordEditorState extends State<RecordEditor> {
         final estimate = int.tryParse(_estimate.text.trim());
         final minimum = int.tryParse(_minimumChunk.text.trim());
         if (!_validateTaskDetails(estimate, minimum)) return;
+        final original = widget.task;
+        final savedTask = widget.saveTaskEdit == null ? null : original;
         final notes = _taskNotes.text;
-        Navigator.of(context).pop(
-          TaskItem(
-            id: _taskId,
-            title: title,
-            category: _category,
-            date: _dueDate,
-            done: widget.task?.done ?? false,
-            completedAt: widget.task?.completedAt,
-            estimatedMinutes: estimate,
-            priority: _priority,
-            parentId: _taskParentId,
-            notes: notes.trim().isEmpty ? null : notes,
-            earliestStart: _earliestStart,
-            prerequisiteIds: List.unmodifiable(_prerequisiteIds),
-            allowSplit: _allowSplit,
-            minimumChunkMinutes: minimum != null && minimum > 0
-                ? minimum
-                : defaultTaskChunkMinutes,
-            dueAt: _dueAt,
-            schedulingHold: _schedulingHold,
-          ),
+        final originalDue = savedTask?.dueAt;
+        final sameDue =
+            originalDue != null &&
+            _dueAt?.isAtSameMomentAs(originalDue) == true &&
+            _dueDate == DateUtils.dateOnly(originalDue.toLocal());
+        final draft = TaskItem(
+          id: _taskId,
+          title: savedTask?.title == _title.text ? savedTask!.title : title,
+          category: _category,
+          date: sameDue ? savedTask!.date : _dueDate,
+          done: original?.done ?? false,
+          completedAt: original?.completedAt,
+          estimatedMinutes: estimate,
+          priority: _priority,
+          parentId: _taskParentId,
+          notes: savedTask?.notes == notes || notes.trim().isNotEmpty
+              ? notes
+              : null,
+          earliestStart: _earliestStart,
+          prerequisiteIds: List.unmodifiable(_prerequisiteIds),
+          allowSplit: _allowSplit,
+          minimumChunkMinutes: minimum != null && minimum > 0
+              ? minimum
+              : defaultTaskChunkMinutes,
+          dueAt: _dueAt,
+          schedulingHold: _schedulingHold,
         );
+        if (widget.saveTaskEdit case final save?) {
+          await _saveTaskDraft(draft, save, review: reviewTask);
+        } else {
+          Navigator.of(context).pop(draft);
+        }
       case RecordKind.event:
         final start = _allDay
             ? _startDate
@@ -561,15 +583,144 @@ class _RecordEditorState extends State<RecordEditor> {
     });
   }
 
+  Future<void> _saveTaskDraft(
+    TaskItem draft,
+    SaveTaskEdit save, {
+    required bool review,
+  }) async {
+    final conflict = review ? _taskSaveOutcome?.conflict : null;
+    if (conflict != null) {
+      _taskReviewing = true;
+      final confirmed = await _reviewTaskChanges(draft, conflict);
+      _taskReviewing = false;
+      if (!mounted || confirmed != true) return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _taskSaving = true;
+      _taskSaveOutcome = null;
+    });
+    TaskEditResult outcome;
+    try {
+      outcome = await save(draft, conflict);
+    } on Object {
+      outcome = const TaskEditResult.failed(
+        'The task could not be saved. Your edits are still here.',
+      );
+    }
+    if (!mounted) return;
+    if (outcome.message == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _taskSaving = false;
+      _taskSaveOutcome = outcome;
+    });
+  }
+
+  Future<bool?> _reviewTaskChanges(TaskItem draft, TaskEditConflict conflict) =>
+      showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Review task changes'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              for (final field in conflict.fields) ...[
+                Text(
+                  field.label,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const Text('Saved value'),
+                SelectableText(_taskEditValue(conflict.saved, field, conflict)),
+                const Text('Your edit'),
+                SelectableText(_taskEditValue(draft, field, conflict)),
+                const SizedBox(height: 6),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep editing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Use my changes'),
+            ),
+          ],
+        ),
+      );
+
+  String _taskEditValue(
+    TaskItem task,
+    TaskEditField field,
+    TaskEditConflict conflict,
+  ) {
+    String timing(DateTime? date, DateTime? instant) {
+      final local = instant?.toLocal();
+      if (local == null) return date == null ? 'None' : _dateLabel(date);
+      return '${_dateLabel(local)} · ${_timeLabel(TimeOfDay.fromDateTime(local))}';
+    }
+
+    String taskTitle(String id) =>
+        conflict.relatedTitles[id] ??
+        widget.taskItems.where((item) => item.id == id).firstOrNull?.title ??
+        'Unavailable task';
+
+    return switch (field) {
+      TaskEditField.title => task.title,
+      TaskEditField.notes =>
+        task.notes?.trim().isNotEmpty == true ? task.notes! : 'None',
+      TaskEditField.category => WorkspaceCategoryPalette.labelFor(
+        context,
+        task.category,
+      ),
+      TaskEditField.deadline => timing(task.date, task.dueAt),
+      TaskEditField.start => timing(null, task.earliestStart),
+      TaskEditField.priority => task.priority?.label ?? 'None',
+      TaskEditField.duration =>
+        task.estimatedMinutes == null
+            ? 'None'
+            : '${task.estimatedMinutes} minutes',
+      TaskEditField.split =>
+        task.allowSplit
+            ? 'At least ${task.minimumChunkMinutes} minutes per block'
+            : 'Keep in one block',
+      TaskEditField.parent =>
+        task.parentId == null ? 'None' : taskTitle(task.parentId!),
+      TaskEditField.prerequisites =>
+        task.prerequisiteIds.isEmpty
+            ? 'None'
+            : task.prerequisiteIds.map(taskTitle).join('\n'),
+      TaskEditField.hold =>
+        task.schedulingHold == null
+            ? 'None'
+            : [
+                task.schedulingHold!.message,
+                ?task.schedulingHold!.detail,
+              ].join('\n'),
+    };
+  }
+
   Future<void> _close() async {
-    if (_noteSaving || _noteCheckpointPending) return;
-    if (_noteCheckpointFailed) {
+    if (_saving || _noteCheckpointPending || _taskReviewing) return;
+    if (_noteCheckpointFailed || _taskSaveOutcome?.message != null) {
+      final taskFailed = _taskSaveOutcome?.message != null;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Close without a saved draft?'),
-          content: const Text(
-            'Your latest changes could not be kept on this device.',
+          title: Text(
+            taskFailed ? 'Discard task edits?' : 'Close without a saved draft?',
+          ),
+          content: Text(
+            taskFailed
+                ? 'Your current edits will be lost.'
+                : 'Your latest changes could not be kept on this device.',
           ),
           actions: [
             TextButton(
@@ -578,7 +729,7 @@ class _RecordEditorState extends State<RecordEditor> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Close editor'),
+              child: Text(taskFailed ? 'Discard edits' : 'Close editor'),
             ),
           ],
         ),
@@ -1376,7 +1527,7 @@ class _RecordEditorState extends State<RecordEditor> {
           ),
           IconButton(
             tooltip: 'Close',
-            onPressed: _noteSaving || _noteCheckpointPending ? null : _close,
+            onPressed: _saving || _noteCheckpointPending ? null : _close,
             style: IconButton.styleFrom(
               backgroundColor: _wash,
               foregroundColor: muted,
@@ -1391,15 +1542,17 @@ class _RecordEditorState extends State<RecordEditor> {
 
   Widget _footer(double inset, bool mobile) {
     final conflict = _noteSaveError == NoteEditSaveResult.conflict;
-    final message = switch (_noteSaveError) {
-      NoteEditSaveResult.conflict =>
-        'The saved note changed. Save your edits as a copy.',
-      NoteEditSaveResult.failed =>
-        'Changes could not be saved. Your edits are still here.',
-      _ when _noteCheckpointFailed =>
-        'Draft storage is unavailable. Save before closing.',
-      _ => null,
-    };
+    final message =
+        _taskSaveOutcome?.message ??
+        switch (_noteSaveError) {
+          NoteEditSaveResult.conflict =>
+            'The saved note changed. Save your edits as a copy.',
+          NoteEditSaveResult.failed =>
+            'Changes could not be saved. Your edits are still here.',
+          _ when _noteCheckpointFailed =>
+            'Draft storage is unavailable. Save before closing.',
+          _ => null,
+        };
     return DecoratedBox(
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: line)),
@@ -1419,12 +1572,20 @@ class _RecordEditorState extends State<RecordEditor> {
                   style: const TextStyle(color: muted, fontSize: 13),
                 ),
               ),
+            if (_taskSaveOutcome?.conflict != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: () => _save(reviewTask: true),
+                  child: const Text('Review changes'),
+                ),
+              ),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: SizedBox(
                 width: mobile ? double.infinity : null,
                 child: FilledButton(
-                  onPressed: _noteSaving ? null : () => _save(asCopy: conflict),
+                  onPressed: _saving ? null : () => _save(asCopy: conflict),
                   style: FilledButton.styleFrom(
                     backgroundColor: accent,
                     foregroundColor: Colors.white,
@@ -1434,7 +1595,8 @@ class _RecordEditorState extends State<RecordEditor> {
                     ),
                   ),
                   child: Text(switch (_noteSaveError) {
-                    _ when _noteSaving => 'Saving…',
+                    _ when _saving => 'Saving…',
+                    _ when _taskSaveOutcome?.message != null => 'Retry save',
                     NoteEditSaveResult.conflict => 'Save as copy',
                     NoteEditSaveResult.failed => 'Retry save',
                     _ => _editing ? 'Save changes' : 'Add ${_kind.name}',
@@ -1474,9 +1636,12 @@ class _RecordEditorState extends State<RecordEditor> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final header = _header(inset);
-                  final fields = AbsorbPointer(
-                    absorbing: _noteSaving,
-                    child: _editorFields(inset),
+                  final fields = ExcludeFocus(
+                    excluding: _taskSaving,
+                    child: AbsorbPointer(
+                      absorbing: _saving,
+                      child: _editorFields(inset),
+                    ),
                   );
                   final footer = _footer(inset, mobile);
                   final minHeight = MediaQuery.textScalerOf(context).scale(245);
@@ -1505,9 +1670,20 @@ class _RecordEditorState extends State<RecordEditor> {
         ),
       ),
     );
-    if (widget.notePersistence == null) return content;
+    if (widget.notePersistence == null && widget.saveTaskEdit == null) {
+      return content;
+    }
     return PopScope<Object>(
-      canPop: !_noteSaving && !_noteCheckpointPending && !_noteCheckpointFailed,
+      canPop:
+          !_saving &&
+          !_noteCheckpointPending &&
+          !_noteCheckpointFailed &&
+          _taskSaveOutcome?.message == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !_taskSaving && _taskSaveOutcome?.message != null) {
+          unawaited(_close());
+        }
+      },
       child: content,
     );
   }
