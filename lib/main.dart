@@ -634,6 +634,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   Future<void> _loadRevision(
     WorkspaceRevision revision, {
     bool Function()? canInstall,
+    List<GymSession>? acknowledgedGymSessions,
   }) async {
     final snapshot = revision.snapshot;
     final large =
@@ -652,7 +653,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       _taskHistoryRevision++;
       _rankedEstimateKey = null;
       _rankedEstimateTasks = null;
-      _gymSessions = _savedGymSessions = sessions;
+      // The live logger can queue another edit while a save reconciles a
+      // peer's workspace update. Keep those actuals and acknowledge only the
+      // workout snapshot that reached the store.
+      if (acknowledgedGymSessions == null) _gymSessions = sessions;
+      _savedGymSessions = acknowledgedGymSessions ?? sessions;
       _workoutPlans = _savedWorkoutPlans = plans;
       _inspected = null;
       _unsavedAppleCopies.clear();
@@ -2729,7 +2734,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         } else {
           final state = await _store!.read();
           if (state.revision != _persistedRevision) {
-            throw StateError('The workspace changed after review.');
+            throw WorkspaceRevisionConflict(
+              expected: _persistedRevision!,
+              actual: state.revision,
+            );
           }
           mutation = WorkspaceMutation.replace(
             WorkspaceSnapshot(
@@ -3014,7 +3022,11 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     _persistGymSessions();
   }
 
-  Future<void> _completeGymSession(GymSession previous, GymSession finished) {
+  Future<void> _completeGymSession(
+    GymSession previous,
+    GymSession finished,
+  ) async {
+    await _pendingSave;
     final sessions = _gymSessions;
     final latest = sessions?.lastOrNull;
     if (!mounted ||
@@ -3022,24 +3034,104 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         !identical(latest, previous) ||
         previous.finished ||
         !finished.finished) {
-      return Future.error(StateError('The live workout changed.'));
+      throw StateError('The live workout changed.');
     }
-    final workspace = _data;
-    return _commitReviewedData(
-      workspace,
-      _withAutomationEvents(workspace, [?automationForWorkout(finished)]),
-      sessions: [...sessions.take(sessions.length - 1), finished],
-    );
+    final automation = [?automationForWorkout(finished)];
+    final updated = [...sessions.take(sessions.length - 1), finished];
+    for (var attempt = 0; ; attempt++) {
+      final workspace = _data;
+      try {
+        await _commitReviewedData(
+          workspace,
+          _withAutomationEvents(workspace, automation),
+          sessions: updated,
+        );
+        return;
+      } on WorkspaceRevisionConflict {
+        if (attempt == 2 || !await _reconcilePeerGymRevision()) rethrow;
+      }
+    }
   }
 
   void _persistGymSessions() {
     final sessions = _gymSessions!;
     final snapshot = sessions.map((session) => session.encode()).toList();
     _queueSave(() async {
-      await _saveMutation(WorkspaceMutation.gymSessions(snapshot));
+      try {
+        await _saveMutation(WorkspaceMutation.gymSessions(snapshot));
+      } on WorkspaceRevisionConflict {
+        if (await _reconcilePeerGymRevision(
+          progress: (sessions: sessions, json: snapshot),
+        )) {
+          return;
+        }
+        rethrow;
+      }
       _savedGymSessions = sessions;
       _queueTodayFit();
     }, _persistGymSessions);
+  }
+
+  Future<bool> _reconcilePeerGymRevision({
+    ({List<GymSession> sessions, List<String> json})? progress,
+  }) async {
+    final store = _store!;
+    final acknowledged = _savedGymSessions!;
+    final expected = acknowledged.map((session) => session.encode()).toList();
+    final previous = _savedWorkspace;
+    final plans = _savedWorkoutPlans;
+    final pending = _pendingSave;
+    bool canRefresh() =>
+        mounted &&
+        identical(_savedGymSessions, acknowledged) &&
+        identical(_data, previous) &&
+        identical(_workoutPlans, plans) &&
+        (progress != null || identical(_pendingSave, pending)) &&
+        _activeNoteDraft == null &&
+        (_desktopNoteEdits?.pendingRecovery.isEmpty ?? true) &&
+        _unsavedAppleCopies.isEmpty;
+
+    for (var attempt = 0; attempt < 3 && canRefresh(); attempt++) {
+      final head = await store.read();
+      final current = head.snapshot.gymSessionJson;
+      if (!canRefresh() || current.length != expected.length) return false;
+      final next = progress?.json.toList();
+      for (var index = 0; index < current.length; index++) {
+        final raw = current[index];
+        final original = expected[index];
+        if (raw != original && GymSession.decode(raw).encode() != original) {
+          return false;
+        }
+        if (next != null && next[index] == original) next[index] = raw;
+      }
+      var saved = head;
+      if (next != null) {
+        try {
+          saved = await store.save(
+            WorkspaceMutation.gymSessions(next),
+            expectedRevision: head.revision,
+          );
+        } on WorkspaceRevisionConflict {
+          continue;
+        }
+      }
+      var installed = false;
+      try {
+        await _loadRevision(
+          saved,
+          canInstall: () => installed = canRefresh(),
+          acknowledgedGymSessions: progress?.sessions ?? acknowledged,
+        );
+      } on Object {
+        if (progress == null) rethrow;
+      }
+      if (progress == null) return installed;
+      if (mounted && (_persistedRevision ?? 0) < saved.revision) {
+        _inform('Workout saved. Reopen Easy to refresh.');
+      }
+      return true;
+    }
+    return false;
   }
 
   void _closeWorkoutPlans() {
