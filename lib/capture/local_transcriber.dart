@@ -41,6 +41,10 @@ class LocalTranscriber {
   void cancel() => _native.cancel();
 }
 
+class LocalTranscriptionSetupException extends FormatException {
+  const LocalTranscriptionSetupException(super.message);
+}
+
 /// whisper.cpp emits a transcription array with text for each timed segment.
 String parseWhisperOutput(Object? output) {
   if (output is! Map<String, dynamic> || output['transcription'] is! List) {

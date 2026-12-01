@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import '../local_transcriber.dart' show parseWhisperOutput;
+import '../local_transcriber.dart'
+    show LocalTranscriptionSetupException, parseWhisperOutput;
 import '../voice_samples.dart';
 
 bool get supported =>
@@ -126,7 +127,18 @@ class Transcriber {
     StreamSubscription<List<int>>? stderr;
     var exited = false;
     try {
-      final installation = await _installation(executable, model);
+      late final ({String executable, String model}) installation;
+      try {
+        installation = await _installation(executable, model);
+      } on FormatException catch (error) {
+        _checkStopped(stop);
+        throw LocalTranscriptionSetupException(error.message);
+      } on FileSystemException {
+        _checkStopped(stop);
+        throw const LocalTranscriptionSetupException(
+          'The local transcription files could not be read.',
+        );
+      }
       _checkStopped(stop);
       scratch = await Directory.systemTemp.createTemp('easy-voice-');
       final audio = File.fromUri(scratch.uri.resolve('recording.wav'));

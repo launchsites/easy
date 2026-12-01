@@ -66,6 +66,8 @@ void main() {
       final response = File('${sandbox.path}/fixture-response.json');
       final weights = File('${sandbox.path}/fixture-model.bin');
       weights.writeAsBytesSync([0x6c, 0x6d, 0x67, 0x67, 1]);
+      final replacement = File('${sandbox.path}/replacement-model.bin');
+      replacement.writeAsBytesSync([0x6c, 0x6d, 0x67, 0x67, 2]);
       worker.writeAsStringSync(r'''#!/bin/sh
 set -eu
 while [ "$#" -gt 0 ]; do
@@ -81,7 +83,11 @@ test -s "$wave"
 ''');
       expect(Process.runSync('/bin/chmod', ['700', worker.path]).exitCode, 0);
       const picker = MethodChannel('plugins.flutter.io/file_selector');
-      final selectedPaths = [worker.path, weights.path].iterator;
+      final selectedPaths = [
+        worker.path,
+        weights.path,
+        replacement.path,
+      ].iterator;
       messenger.setMockMethodCallHandler(picker, (call) async {
         expect(call.method, 'openFile');
         expect(selectedPaths.moveNext(), isTrue);
@@ -192,6 +198,47 @@ test -s "$wave"
         expect(requests.outbound, isEmpty);
       }
 
+      Future<void> recoverTranscription(WorkspaceRevision original) async {
+        final priorConfig = await prefs.getString(_voiceSettingsKey);
+        await tester.runAsync(() => weights.rename('${weights.path}.moved'));
+        final missing = find.text('Choose an existing Whisper model file.');
+        final setup = find.text('Set up local transcription');
+        final settings = find.text('Voice transcription');
+        final save = find.widgetWithText(FilledButton, 'Save');
+        final transcribe = find.text('Transcribe locally');
+        await _tap(tester, transcribe, waitFor: missing);
+        expect(transcribe, findsNothing);
+        expect(find.text('Play recording'), findsOneWidget);
+
+        await _tap(tester, setup, waitFor: settings);
+        await _tap(tester, find.byTooltip('Back'), waitFor: setup);
+        expect(missing, findsOneWidget);
+        expect(await prefs.getString(_voiceSettingsKey), priorConfig);
+
+        await _tap(tester, setup, waitFor: settings);
+        await _tap(tester, save, waitFor: missing);
+        expect(settings, findsOneWidget);
+        expect(await prefs.getString(_voiceSettingsKey), priorConfig);
+        await _tap(tester, find.text('Whisper model file'));
+        await _tap(tester, save, waitFor: transcribe);
+        expect(missing, findsNothing);
+        expect(setup, findsNothing);
+        expect(
+          jsonDecode((await prefs.getString(_voiceSettingsKey))!),
+          VoiceTranscriptionConfig(
+            executable: worker.path,
+            model: replacement.path,
+          ).toJson(),
+        );
+        final recovered = await persisted();
+        expect(recovered.revision, original.revision);
+        expect(
+          recovered.snapshot.workspaceJson,
+          original.snapshot.workspaceJson,
+        );
+        expect(requests.outbound, isEmpty);
+      }
+
       Future<void> saveAndTranscribe(
         String transcript, {
         bool setup = false,
@@ -213,7 +260,10 @@ test -s "$wave"
         expect(saved.captures.last.audio, isNotNull);
         expect(saved.captures.last.text, isEmpty);
         expect(saved.captures.last.voiceTranscript, isFalse);
-        if (setup) await setupTranscription(revision);
+        if (setup) {
+          await setupTranscription(revision);
+          await recoverTranscription(revision);
+        }
         await _tap(
           tester,
           find.text('Transcribe locally'),

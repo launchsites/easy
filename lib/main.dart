@@ -1552,7 +1552,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _openVoiceSettings() => Navigator.of(context).push<void>(
+  Future<bool?> _openVoiceSettings() => Navigator.of(context).push<bool>(
     MaterialPageRoute(
       builder: (_) => VoiceTranscriptionSettings(
         initialConfig: _voiceConfig,
@@ -1572,8 +1572,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   );
 
   Future<TranscribeCapture?> _setupVoiceTranscription() async {
-    if (_voiceConfig == null) await _openVoiceSettings();
-    return mounted && _voiceConfig != null ? _transcribeDraft : null;
+    final saved = await _openVoiceSettings();
+    return mounted && saved == true && _voiceConfig != null
+        ? _transcribeDraft
+        : null;
   }
 
   void _openFocusSettings() => Navigator.of(context).push<void>(

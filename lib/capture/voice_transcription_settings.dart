@@ -70,7 +70,7 @@ class _VoiceTranscriptionSettingsState
       if (config != null) await LocalTranscriber.checkInstallation(config);
       if (!mounted) return;
       await widget.onSave(config);
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.pop(context, true);
     } on FormatException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {

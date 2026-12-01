@@ -6,6 +6,7 @@ import '../ui_theme.dart';
 import 'calendar_entry_timing.dart';
 import 'capture_archive.dart';
 import 'capture_interpreter.dart';
+import 'local_transcriber.dart';
 import 'task_category_hint.dart';
 
 class CaptureReviewRequest {
@@ -268,13 +269,13 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
   Future<void> _setupLocalTranscription() async {
     final setup = widget.onSetupLocalTranscription;
     if (_working || setup == null) return;
-    setState(() {
-      _working = true;
-      _error = null;
-    });
+    setState(() => _working = true);
     try {
       final transcribe = await setup();
-      if (mounted) _transcribeLocally = transcribe;
+      if (mounted && transcribe != null) {
+        _transcribeLocally = transcribe;
+        _error = null;
+      }
     } catch (_) {
       if (mounted) _error = 'Local transcription setup could not be opened.';
     } finally {
@@ -314,6 +315,13 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
           _controller.text = transcript.text;
         }
       });
+    } on LocalTranscriptionSetupException catch (error) {
+      if (mounted) {
+        setState(() {
+          _transcribeLocally = null;
+          _error = error.message;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(
