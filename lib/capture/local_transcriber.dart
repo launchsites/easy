@@ -39,6 +39,9 @@ class LocalTranscriber {
       _native.transcribe(config.executable, config.model, wave);
 
   void cancel() => _native.cancel();
+
+  /// Cancels the active job and waits for its temporary audio cleanup.
+  Future<void> cancelAndWait() => _native.cancelAndWait();
 }
 
 class LocalTranscriptionSetupException extends FormatException {

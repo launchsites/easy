@@ -103,7 +103,7 @@ class Transcriber {
   }) : _startProcess = startProcess ?? _startWhisper;
 
   final Future<Process> Function(String, List<String>, String) _startProcess;
-  Completer<void>? _stop;
+  ({Completer<void> stop, Completer<void> cleaned})? _active;
 
   Future<String> transcribe(
     String executable,
@@ -113,14 +113,15 @@ class Transcriber {
     if (!supported) {
       throw UnsupportedError('Local transcription is unavailable.');
     }
-    if (_stop != null) {
+    if (_active != null) {
       throw StateError('Another recording is being transcribed.');
     }
     if (wave.length <= 44 || wave.length > VoiceSamples.maximumBytes + 44) {
       throw const FormatException('This recording exceeds the supported size.');
     }
-    final stop = Completer<void>();
-    _stop = stop;
+    final active = (stop: Completer<void>(), cleaned: Completer<void>());
+    _active = active;
+    final stop = active.stop;
     Directory? scratch;
     Process? process;
     StreamSubscription<List<int>>? stdout;
@@ -209,21 +210,22 @@ class Transcriber {
       _checkStopped(stop);
       rethrow;
     } finally {
-      if (process != null && !exited) _kill(process);
       try {
+        if (process != null && !exited) _kill(process);
         await Future.wait<void>([
           if (stdout != null) stdout.cancel(),
           if (stderr != null) stderr.cancel(),
         ]).timeout(_shutdownLimit);
       } catch (_) {
-        // Terminating stream cleanup must not retain the active job.
+        // Process and stream cleanup must not retain the active job.
       }
       try {
         if (scratch != null) await scratch.delete(recursive: true);
       } on FileSystemException {
         // Temporary directories can be removed by OS cleanup after a crash.
       } finally {
-        _stop = null;
+        _active = null;
+        active.cleaned.complete();
       }
     }
   }
@@ -235,8 +237,14 @@ class Transcriber {
   }
 
   void cancel() {
-    final stop = _stop;
+    final stop = _active?.stop;
     if (stop != null && !stop.isCompleted) stop.complete();
+  }
+
+  Future<void> cancelAndWait() async {
+    final cleaned = _active?.cleaned.future;
+    cancel();
+    if (cleaned != null) await cleaned;
   }
 
   void _kill(Process process) {

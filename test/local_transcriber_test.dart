@@ -175,18 +175,23 @@ printf '{"transcription":[{"text":" Review this first. "}]}\n' > "$output.json"
           process.exit.complete(0);
           await Future<void>.delayed(Duration.zero);
         }
+        var cleaned = false;
+        final joined = transcriber.cancelAndWait().then((_) => cleaned = true);
         transcriber.cancel();
-        transcriber.cancel();
-        if (duringStartup) handle.complete(process);
-        await stopped.timeout(
+        if (duringStartup) {
+          await Future<void>.delayed(Duration.zero);
+          expect(cleaned, isFalse);
+          handle.complete(process);
+        }
+        await joined.timeout(
           duringStartup
               ? const Duration(seconds: 4)
               : const Duration(seconds: 1),
         );
-
         expect(process.killCalls, duringStartup ? greaterThan(0) : 0);
         expect(process.hasListeners, isFalse);
         expect(await Directory(scratch).exists(), isFalse);
+        await stopped;
         expect(await run(), 'A new recording');
       },
       skip: !Platform.isLinux && !Platform.isMacOS,

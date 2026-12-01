@@ -10,4 +10,6 @@ class Transcriber {
       Future.error(UnsupportedError('Local transcription is unavailable.'));
 
   void cancel() {}
+
+  Future<void> cancelAndWait() async {}
 }

@@ -554,8 +554,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
             await edits.flush() ||
             await edits.checkpointPending()) &&
         (await _activeNoteDraft?.ensurePersisted() ?? true);
-    if (saved) await _pendingSave;
-    return saved ? AppExitResponse.exit : AppExitResponse.cancel;
+    if (!saved) return AppExitResponse.cancel;
+    await _pendingSave;
+    await _voiceTranscriber.cancelAndWait();
+    return AppExitResponse.exit;
   }
 
   @override
