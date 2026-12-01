@@ -11,6 +11,7 @@ class EventCaptureText {
     this.location,
     this.repeatWeekday,
     this.zone,
+    this.hasExplicitDate = false,
     this.error,
   });
 
@@ -23,6 +24,7 @@ class EventCaptureText {
   final String? location;
   final int? repeatWeekday;
   final CalendarEntryZone? zone;
+  final bool hasExplicitDate;
   final String? error;
 }
 
@@ -275,6 +277,7 @@ EventCaptureText _parseEventCapture(
     location: place.value,
     repeatWeekday: repeatWeekday,
     zone: zone,
+    hasExplicitDate: datePhrase.value != null || repeatWeekday != null,
     error: error,
   );
 }

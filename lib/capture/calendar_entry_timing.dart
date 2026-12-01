@@ -20,6 +20,21 @@ final class CalendarEntryZone {
   }
 }
 
+CalendarEntryZone? calendarEntryZoneForId(String id) {
+  final zone = ianaCalendarZone(id);
+  return zone == null ? null : CalendarEntryZone._(id, zone);
+}
+
+String calendarWeekdayLabel(int weekday) => const [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+][weekday - DateTime.monday];
+
 /// Strips only explicit timing modifiers. Ordinary `@Studio` locations and
 /// quoted text still go through Easy's regular event parser.
 ({String text, int? weekday, CalendarEntryZone? zone, String? error})
@@ -34,13 +49,12 @@ readCalendarEntryTiming(String input) {
     final name = _zoneName(token);
     final upper = name.toUpperCase();
     final canonical = upper == 'UTC' || upper == 'GMT' ? 'UTC' : name;
-    final value = canonical == 'UTC' || canonical.contains('/')
-        ? ianaCalendarZone(canonical)
+    zone = canonical == 'UTC' || canonical.contains('/')
+        ? calendarEntryZoneForId(canonical)
         : null;
-    if (value == null) {
+    if (zone == null) {
       return (text: text, weekday: null, zone: null, error: _invalidZone);
     }
-    zone = CalendarEntryZone._(canonical, value);
     text = '${text.substring(0, token.start)}${text.substring(token.end)}'
         .trim();
   }

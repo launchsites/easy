@@ -529,7 +529,7 @@ class _QuickCaptureState extends State<QuickCapture> {
       if (weekday == null)
         _formatDate(event.date)
       else ...[
-        'Every ${_weekdayLabels[weekday - 1]}',
+        'Every ${calendarWeekdayLabel(weekday)}',
         'Starts ${MaterialLocalizations.of(context).formatShortMonthDay(event.date)}',
       ],
       if (event.allDay)
@@ -1015,13 +1015,3 @@ class _EventDraft {
   DateTime? start;
   DateTime? end;
 }
-
-const _weekdayLabels = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];

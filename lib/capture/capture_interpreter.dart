@@ -654,27 +654,13 @@ Object _makeProposal(
         dueDate: due,
       );
     case CaptureIntentKind.event:
-      final repeats = calendarEntryUsesRepeat(text);
-      if (repeats || calendarEntryUsesNamedZone(text)) {
-        issues.add(
-          CaptureIssue(
-            CaptureIssueCode.invalidSchedule,
-            repeats
-                ? 'Use Calendar capture to review a repeating event.'
-                : 'Use Calendar capture to review an explicit time zone.',
-            span: body.span,
-          ),
-        );
-        draft = CaptureEventDraft(title: _title(text), category: category);
-        break;
-      }
       final fallback = _day(anchor);
-      final parsed = parseEventCapture(text, date: fallback, now: anchor);
-      final dateExplicit =
-          parsed.date != fallback ||
-          parseEventCapture(text, date: _day(anchor, 1), now: anchor).date ==
-              parsed.date;
-      var date = dateExplicit ? parsed.date : null;
+      final specialTiming =
+          calendarEntryUsesRepeat(text) || calendarEntryUsesNamedZone(text);
+      final parsed = specialTiming
+          ? parseTypedCalendarEvent(text, date: fallback, now: context.anchor)
+          : parseEventCapture(text, date: fallback, now: anchor);
+      var date = parsed.hasExplicitDate ? parsed.date : null;
       if (_hasUnresolvedNumericDate(text)) {
         date = null;
         issues.add(_dateIssue(body.span));
@@ -703,6 +689,12 @@ Object _makeProposal(
           : parsed.start;
       final parsedEnd = unknownZone || parsed.error != null ? null : parsed.end;
       final validDate = unknownZone || parsed.error != null ? null : date;
+      CaptureClock? clock(DateTime? instant) {
+        if (instant == null) return null;
+        final wall = parsed.zone?.wallAt(instant) ?? instant;
+        return CaptureClock(wall.hour, wall.minute);
+      }
+
       final start = validDate == null
           ? null
           : parsed.allDay
@@ -732,21 +724,25 @@ Object _makeProposal(
       if (parsed.location != null) {
         addEvidence('location', CaptureProvenance.explicit, parsed.location);
       }
+      if (parsed.repeatWeekday != null) {
+        addEvidence('repeatWeekday', CaptureProvenance.explicit);
+      }
+      if (parsed.zone case final zone?) {
+        addEvidence('timeZoneId', CaptureProvenance.explicit, '@${zone.id}');
+      }
       draft = CaptureEventDraft(
         title: _title(parsed.title),
         category: category,
         date: date,
         start: start,
         end: end,
-        startTime: parsedStart == null
-            ? null
-            : CaptureClock(parsedStart.hour, parsedStart.minute),
-        endTime: parsedEnd == null
-            ? null
-            : CaptureClock(parsedEnd.hour, parsedEnd.minute),
+        startTime: clock(parsedStart),
+        endTime: clock(parsedEnd),
         duration: parsed.duration,
         allDay: parsed.allDay,
         location: parsed.location,
+        repeatWeekday: parsed.repeatWeekday,
+        timeZoneId: parsed.zone?.id,
       );
     case CaptureIntentKind.note:
       final content = _unquote(text);

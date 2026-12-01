@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../categories/category_palette.dart';
 import '../gym_session.dart';
 import '../ui_theme.dart';
+import 'calendar_entry_timing.dart';
 import 'capture_archive.dart';
 import 'capture_interpreter.dart';
 import 'task_category_hint.dart';
@@ -171,7 +172,7 @@ class _CaptureReviewSheetState extends State<CaptureReviewSheet> {
             review.proposals.where(
               (proposal) =>
                   proposal.isReady &&
-                  !proposal.requiresSelection &&
+                  !proposal.requiresManualSelection &&
                   !widget.disabledKinds.contains(proposal.draft.kind),
             ),
           );
@@ -575,6 +576,33 @@ class _ProposalTile extends StatelessWidget {
       TimeOfDay.fromDateTime(value),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
+    String calendarDetail(
+      CaptureEventDraft event,
+      DateTime start,
+      DateTime end,
+    ) {
+      if (!event.usesRepeatOrTimeZone) {
+        return event.allDay
+            ? '${date(start)} · All day'
+            : '${date(start)} · ${time(start)}–${time(end)}';
+      }
+      final zoneId = event.timeZoneId;
+      final zone = zoneId == null ? null : calendarEntryZoneForId(zoneId);
+      final first = zone?.wallAt(start) ?? start;
+      final last = zone?.wallAt(end) ?? end;
+      final includesNextDay = !DateUtils.isSameDay(first, last);
+      return [
+        if (event.repeatWeekday case final weekday?)
+          'Every ${calendarWeekdayLabel(weekday)}',
+        date(first),
+        if (event.allDay)
+          'All day'
+        else
+          '${time(first)}–${includesNextDay ? '${date(last)}, ' : ''}${time(last)}',
+        ?zoneId,
+      ].join(' · ');
+    }
+
     final label = switch (draft.kind) {
       CaptureIntentKind.task => 'Task',
       CaptureIntentKind.event => 'Event',
@@ -601,10 +629,11 @@ class _ProposalTile extends StatelessWidget {
         dueDate == null
             ? (preferred == null ? 'Inbox' : '${date(preferred)} (default)')
             : 'Due ${date(dueDate)}',
-      CaptureEventDraft(:final start?, :final end?, :final allDay) =>
-        allDay
-            ? '${date(start)} · All day'
-            : '${date(start)} · ${time(start)}–${time(end)}',
+      CaptureEventDraft(:final start?, :final end?) => calendarDetail(
+        draft,
+        start,
+        end,
+      ),
       _ => null,
     };
 

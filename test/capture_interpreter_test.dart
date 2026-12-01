@@ -2,23 +2,94 @@ import 'package:easy/capture/capture_interpreter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('general review never reduces a repeat or named zone to a local one-time event', () {
-    for (final (text, cue) in [
-      ('Event: every Tuesday 6–7pm Boxing', 'repeating event'),
-      ('Event: tomorrow 6–7pm Boxing every other Tuesday', 'repeating event'),
-      (
-        'Event: tomorrow 6–7pm Boxing @UTC with the coach',
-        'explicit time zone',
+  test('review retains explicit Calendar timing while model choices stay local to eligible clauses', () {
+    final input = _input(
+      'Event: every Tuesday 6–7pm Boxing @UTC; '
+      'Task: Send the brief; '
+      'Event: tomorrow 10–11am Appointment @Europe/London',
+    );
+    final review = interpretCapture(input);
+    expect(review.proposals.every((proposal) => proposal.isReady), isTrue);
+    final repeat = review.proposals.first.draft as CaptureEventDraft;
+    expect(repeat.title, 'Boxing');
+    expect(repeat.repeatWeekday, DateTime.tuesday);
+    expect(repeat.timeZoneId, 'UTC');
+    expect(repeat.start, DateTime.utc(2026, 11, 24, 18));
+    expect(repeat.end, DateTime.utc(2026, 11, 24, 19));
+    final plain = interpretCapture(_input('every Tuesday 19:00 Boxing'))
+        .proposals
+        .single;
+    expect(plain.isReady, isTrue);
+    expect((plain.draft as CaptureEventDraft).repeatWeekday, DateTime.tuesday);
+    expect(review.proposals.first.requiresManualSelection, isTrue);
+    expect(review.proposals[1].requiresManualSelection, isFalse);
+    expect(review.proposals.last.requiresManualSelection, isTrue);
+    final named = review.proposals.last.draft as CaptureEventDraft;
+    expect(named.repeatWeekday, isNull);
+    expect(named.timeZoneId, 'Europe/London');
+    expect(named.start, DateTime.utc(2026, 11, 24, 10));
+    expect(captureEnrichmentChoices(input).single['clause'], 1);
+    expect(
+      captureEnrichmentChoices(input).single['text'],
+      'Task: Send the brief',
+    );
+
+    final enriched = validateModelCapture(input, {
+      'version': 2,
+      'captureId': input.id,
+      'sourceRevision': input.revision,
+      'contextRevision': input.context.revision,
+      'suggestions': [
+        {'clause': 1, 'kind': 'category', 'category': 'work'},
+      ],
+    });
+    expect(enriched.proposals.map((proposal) => proposal.draft.title), [
+      'Boxing',
+      'Send the brief',
+      'Appointment',
+    ]);
+    expect(
+      (enriched.proposals.first.draft as CaptureEventDraft).repeatWeekday,
+      DateTime.tuesday,
+    );
+    expect(enriched.proposals[1].draft.category, 'work');
+    expect(
+      (enriched.proposals.last.draft as CaptureEventDraft).timeZoneId,
+      'Europe/London',
+    );
+    expect(
+      enriched.isCurrentFor(
+        CaptureInput(
+          id: input.id,
+          revision: input.revision + 1,
+          text: input.text.replaceFirst('Tuesday', 'Wednesday'),
+          context: input.context,
+        ),
       ),
+      isFalse,
+    );
+  });
+
+  test('review keeps unsupported repeats, gaps and folds from becoming one-time events', () {
+    for (final text in [
+      'Event: tomorrow 6–7pm Boxing every other Tuesday',
+      'Event: 2026-03-08 02:30 Boxing @America/New_York',
+      'Event: 2026-11-01 01:30 Boxing @America/New_York',
     ]) {
       final proposal = interpretCapture(_input(text)).proposals.single;
       final event = proposal.draft as CaptureEventDraft;
       expect(proposal.isReady, isFalse, reason: text);
       expect(proposal.issues.single.code, CaptureIssueCode.invalidSchedule);
-      expect(proposal.issues.single.message, contains(cue));
       expect(event.start, isNull);
       expect(event.end, isNull);
     }
+
+    final undated = interpretCapture(_input('Event: Boxing 6–7pm @UTC'))
+        .proposals
+        .single;
+    expect(undated.isReady, isFalse);
+    expect(undated.missingRequired, contains('date'));
+    expect((undated.draft as CaptureEventDraft).start, isNull);
 
     final literal = interpretCapture(
       _input('Event: tomorrow 6–7pm “Every Tuesday @UTC”'),

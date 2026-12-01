@@ -46,6 +46,7 @@ import 'calendar_sources/ics_workspace_feed.dart';
 import 'calendar_sources/internal_recurrence.dart';
 import 'calendar_sources/internal_recurrence_editor.dart';
 import 'calendar_sources/internal_workspace_feed.dart';
+import 'capture/calendar_entry_timing.dart' show calendarEntryZoneForId;
 import 'capture/capture_archive.dart';
 import 'capture/capture_interpreter.dart';
 import 'capture/capture_review_sheet.dart';
@@ -3917,6 +3918,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     final events = [...previous.events];
     final notes = [...previous.notes];
     final repeats = <String, RecurringTaskSeries>{};
+    final eventRepeats = <InternalRecurringEvent>[];
     final automation = <AutomationEvent>[];
     List<GymSession>? gym;
     GymSession? capturedSession;
@@ -3948,18 +3950,30 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           if (start == null || end == null || !end.isAfter(start)) {
             return 'Enter the start and end time for this event.';
           }
-          events.add(
-            CalendarEvent(
-              id: id,
-              title: draft.title,
-              category:
-                  draft.category ?? _reviewDefaultCategory(proposal) ?? '',
-              start: start,
-              end: end,
-              allDay: draft.allDay,
-              location: draft.location,
-            ),
+          final event = CalendarEvent(
+            id: id,
+            title: draft.title,
+            category: draft.category ?? _reviewDefaultCategory(proposal) ?? '',
+            start: start,
+            end: end,
+            allDay: draft.allDay,
+            location: draft.location,
           );
+          if (draft.repeatWeekday case final weekday?) {
+            final zoneId = draft.timeZoneId;
+            final zone = zoneId == null ? null : calendarEntryZoneForId(zoneId);
+            if (zoneId != null && zone == null) {
+              return 'Review the time zone before adding this event.';
+            }
+            eventRepeats.add(
+              TypedCalendarSeries(
+                original: event,
+                weekday: weekday,
+                zone: zone,
+              ).series,
+            );
+          }
+          events.add(event);
         case CaptureNoteDraft():
           notes.add(
             NoteItem(
@@ -4096,12 +4110,29 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
         for (final series in _taskFeed.series) repeats[series.id] ?? series,
       ]);
     }
+    List<InternalRecurringEvent>? calendarSeries;
+    if (eventRepeats.isNotEmpty) {
+      final existing = readInternalSeries(previous.sections[_recurringEventsKey]);
+      final ids = {for (final series in existing) series.id};
+      if (eventRepeats.any((series) => !ids.add(series.id))) {
+        return 'A repeating event from this capture was already added.';
+      }
+      calendarSeries = [...existing, ...eventRepeats];
+      if (calendarSeries.length > 500) return 'Too many repeating events.';
+      updated = updated.withSection(_recurringEventsKey, [
+        for (final series in calendarSeries) series.toJson(),
+      ]);
+    }
     await _commitReviewedData(
       previous,
       _withAutomationEvents(updated, automation),
       operationId: '${source.id}-apply-${source.revision}',
       sessions: gym,
     );
+    if (calendarSeries case final series? when mounted) {
+      _setWorkspaceState(() => _assignEventSeries(series));
+      _refreshCalendarViews();
+    }
     return null;
   }
 

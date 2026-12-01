@@ -171,6 +171,8 @@ class CaptureEventDraft extends CaptureDraft {
     this.duration,
     this.allDay = false,
     this.location,
+    this.repeatWeekday,
+    this.timeZoneId,
   });
 
   final DateTime? date;
@@ -181,6 +183,10 @@ class CaptureEventDraft extends CaptureDraft {
   final Duration? duration;
   final bool allDay;
   final String? location;
+  final int? repeatWeekday;
+  final String? timeZoneId;
+
+  bool get usesRepeatOrTimeZone => repeatWeekday != null || timeZoneId != null;
 
   @override
   CaptureIntentKind get kind => CaptureIntentKind.event;
@@ -266,6 +272,13 @@ class CaptureProposal {
   final List<CaptureIssue> issues;
 
   bool get isReady => missingRequired.isEmpty && issues.isEmpty;
+
+  bool get requiresManualSelection =>
+      requiresSelection ||
+      switch (draft) {
+        CaptureEventDraft(:final usesRepeatOrTimeZone) => usesRepeatOrTimeZone,
+        _ => false,
+      };
 }
 
 class CaptureReview {
