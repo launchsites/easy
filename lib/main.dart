@@ -170,6 +170,7 @@ part 'workspace_review_availability.dart';
 part 'workspace_automatic_estimates.dart';
 part 'workspace_today_fit.dart';
 part 'workspace_meal_photo_recovery.dart';
+part 'workspace_nutrition_records.dart';
 
 const appName = String.fromEnvironment('APP_NAME', defaultValue: 'Easy');
 
@@ -1941,9 +1942,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
           foods: nutrition.foods,
           meals: nutrition.meals,
           recipes: nutrition.recipes,
-          onChanged: (values) =>
-              _update(_data.withSection(_nutritionKey, values.toJson())),
+          onCommitFood: _commitNutritionFood,
           onCommitMeal: _commitNutritionMeal,
+          onCommitRecipe: _commitNutritionRecipe,
           onAttachPhoto:
               platformMediaAttachmentsAvailable &&
                   _allows(EasyFeature.captureMedia)

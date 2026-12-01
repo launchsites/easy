@@ -20,38 +20,15 @@ extension _WorkspaceMealPhotoRecovery on _WorkspaceState {
       await _clearPendingMealPhoto(key);
       return saved;
     }
-    final id = previous.id;
-    for (var attempt = 0; attempt < 3; attempt++) {
-      if (!await _refreshSavedWorkspace() ||
-          !_allows(EasyFeature.nutrition) ||
-          !identical(_data, _savedWorkspace)) {
-        throw StateError('The workspace is busy.');
-      }
-      final workspace = _data;
-      final saved = _nutritionData();
-      final current = saved.meals.where((meal) => meal.id == id).firstOrNull;
-      final encoded = jsonEncode(current?.toJson());
-      if (encoded == jsonEncode(updated?.toJson())) return saved;
-      if (encoded != jsonEncode(previous.toJson())) {
-        throw const FormatException(
-          'This meal changed in another window. Your edits are still here.',
-        );
-      }
-      final meals = updated == null
-          ? saved.meals.where((meal) => meal.id != id).toList()
-          : _upsert(saved.meals, updated, (meal) => meal.id);
-      final next = saved.copyWith(meals: meals);
-      try {
-        await _commitReviewedData(
-          workspace,
-          workspace.withSection(_nutritionKey, next.toJson()),
-        );
-        return next;
-      } on WorkspaceRevisionConflict {
-        if (attempt == 2) rethrow;
-      }
-    }
-    throw StateError('Could not save the meal.');
+    return _saveNutritionRecord(
+      previous,
+      updated,
+      label: 'meal',
+      identity: (meal) => meal.id,
+      encode: (meal) => meal.toJson(),
+      entries: (data) => data.meals,
+      replace: (data, meals) => data.copyWith(meals: meals),
+    );
   }
 
   Future<NutritionData> _insertNutritionMeal(NutritionMeal meal) async {

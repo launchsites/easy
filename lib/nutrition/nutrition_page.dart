@@ -14,6 +14,17 @@ typedef ReviewMealPhoto = Future<List<NutritionPortion>?> Function(
   List<NutritionFood> foods,
 );
 
+typedef NutritionCommit<T> = Future<NutritionData> Function(
+  T? previous,
+  T? updated,
+);
+
+final class NutritionRecordConflict extends FormatException {
+  const NutritionRecordConflict(super.message, this.current);
+
+  final NutritionData current;
+}
+
 Future<NutritionPortion?> showNutritionPortionEditor(
   BuildContext context, {
   required List<NutritionFood> foods,
@@ -38,12 +49,14 @@ class NutritionPage extends StatefulWidget {
   const NutritionPage({
     required this.foods,
     required this.meals,
-    required this.onChanged,
+    this.onChanged,
     this.recipes = const [],
     this.day,
     this.initialMealId,
     this.clock,
+    this.onCommitFood,
     this.onCommitMeal,
+    this.onCommitRecipe,
     this.onAttachPhoto,
     this.onViewPhoto,
     this.onReviewPhoto,
@@ -54,15 +67,13 @@ class NutritionPage extends StatefulWidget {
   final List<NutritionFood> foods;
   final List<NutritionMeal> meals;
   final List<NutritionRecipe> recipes;
-  final ValueChanged<NutritionData> onChanged;
+  final ValueChanged<NutritionData>? onChanged;
   final DateTime? day;
   final String? initialMealId;
   final DateTime Function()? clock;
-  final Future<NutritionData> Function(
-    NutritionMeal? previous,
-    NutritionMeal? updated,
-  )?
-  onCommitMeal;
+  final NutritionCommit<NutritionFood>? onCommitFood;
+  final NutritionCommit<NutritionMeal>? onCommitMeal;
+  final NutritionCommit<NutritionRecipe>? onCommitRecipe;
   final Future<AttachmentRef?> Function()? onAttachPhoto;
   final Future<void> Function(AttachmentRef)? onViewPhoto;
   final ReviewMealPhoto? onReviewPhoto;
@@ -73,6 +84,31 @@ class NutritionPage extends StatefulWidget {
 }
 
 typedef _RecordEdit<T> = ({T record, bool removed});
+typedef _ApplyNutritionEdit<T> = Future<NutritionData> Function(
+  T? previous,
+  _RecordEdit<T> edit,
+);
+
+Future<NutritionFood?> _newFoodForPortion(
+  BuildContext context,
+  List<NutritionFood> foods,
+  _ApplyNutritionEdit<NutritionFood> commit,
+) async {
+  final edit = await _push<_RecordEdit<NutritionFood>>(
+    context,
+    _FoodEditor(
+      onCommit: (edit) async {
+        final saved = await commit(null, edit);
+        if (context.mounted) {
+          foods
+            ..clear()
+            ..addAll(saved.foods);
+        }
+      },
+    ),
+  );
+  return context.mounted ? edit?.record : null;
+}
 
 class _NutritionPageState extends State<NutritionPage> {
   late DateTime _day;
@@ -121,23 +157,44 @@ class _NutritionPageState extends State<NutritionPage> {
 
   void _publish(NutritionData data) {
     setState(() => _data = data);
-    widget.onChanged(data);
+    widget.onChanged?.call(data);
   }
 
-  void _saveFoods(List<NutritionFood> foods) =>
-      _publish(_data.copyWith(foods: foods));
+  Future<NutritionData> _commitEdit<T>(
+    NutritionCommit<T> commit,
+    T? previous,
+    _RecordEdit<T> edit,
+  ) async {
+    try {
+      final saved = await commit(previous, edit.removed ? null : edit.record);
+      if (mounted) setState(() => _data = saved);
+      return saved;
+    } on NutritionRecordConflict catch (error) {
+      if (mounted) setState(() => _data = error.current);
+      rethrow;
+    }
+  }
 
-  void _saveFood(NutritionFood food) => _saveFoods(
-    _updated(_data.foods, (record: food, removed: false), (item) => item.id),
-  );
+  Future<NutritionData> _applyFood(
+    NutritionFood? previous,
+    _RecordEdit<NutritionFood> edit,
+  ) async {
+    if (widget.onCommitFood case final commit?) {
+      return _commitEdit(commit, previous, edit);
+    }
+    final saved = _data.copyWith(
+      foods: _updated(_data.foods, edit, (food) => food.id),
+    );
+    _publish(saved);
+    return saved;
+  }
 
   Future<void> _applyMeal(
     NutritionMeal? previous,
     _RecordEdit<NutritionMeal> edit,
   ) async {
     if (widget.onCommitMeal case final commit?) {
-      final saved = await commit(previous, edit.removed ? null : edit.record);
-      if (mounted) setState(() => _data = saved);
+      final saved = await _commitEdit(commit, previous, edit);
       if (!edit.removed &&
           !edit.record.draft &&
           !saved.meals.any((meal) => meal.id == edit.record.id)) {
@@ -150,26 +207,34 @@ class _NutritionPageState extends State<NutritionPage> {
     );
   }
 
-  void _applyRecipe(_RecordEdit<NutritionRecipe> edit) => _publish(
-    _data.copyWith(
+  Future<NutritionData> _applyRecipe(
+    NutritionRecipe? previous,
+    _RecordEdit<NutritionRecipe> edit,
+  ) async {
+    if (widget.onCommitRecipe case final commit?) {
+      return _commitEdit(commit, previous, edit);
+    }
+    final saved = _data.copyWith(
       recipes: _updated(_data.recipes, edit, (recipe) => recipe.id),
-    ),
-  );
+    );
+    _publish(saved);
+    return saved;
+  }
 
   Future<void> _saveAsRecipe(
     String name,
     List<NutritionPortion> ingredients,
   ) async {
-    final edit = await _push<_RecordEdit<NutritionRecipe>>(
+    await _push<_RecordEdit<NutritionRecipe>>(
       context,
       _RecipeEditor(
         foods: _data.foods,
-        onFoodSaved: _saveFood,
+        onCommit: (edit) => _applyRecipe(null, edit),
+        onCommitFood: _applyFood,
         initialName: name,
         initialIngredients: ingredients,
       ),
     );
-    if (mounted && edit != null) _applyRecipe(edit);
   }
 
   Future<void> _openRecipes() async {
@@ -178,8 +243,8 @@ class _NutritionPageState extends State<NutritionPage> {
       _RecipeLibrary(
         recipes: _data.recipes,
         foods: _data.foods,
-        onEdited: _applyRecipe,
-        onFoodSaved: _saveFood,
+        onCommit: _applyRecipe,
+        onCommitFood: _applyFood,
       ),
     );
     if (!mounted || recipe == null) return;
@@ -219,7 +284,7 @@ class _NutritionPageState extends State<NutritionPage> {
         date: _defaultMealTime(),
         foods: _data.foods,
         onCommit: (edit) => _applyMeal(meal, edit),
-        onFoodSaved: _saveFood,
+        onCommitFood: _applyFood,
         onSaveRecipe: _saveAsRecipe,
         onViewPhoto: widget.onViewPhoto,
         onReviewPhoto: widget.onReviewPhoto,
@@ -292,7 +357,7 @@ class _NutritionPageState extends State<NutritionPage> {
         TextButton(
           onPressed: () => _push<void>(
             context,
-            _FoodLibrary(foods: _data.foods, onChanged: _saveFoods),
+            _FoodLibrary(foods: _data.foods, onCommit: _applyFood),
           ),
           child: const Text('Foods', semanticsLabel: 'Saved foods'),
         ),
@@ -494,10 +559,10 @@ class _NutrientReadings extends StatelessWidget {
 }
 
 class _FoodLibrary extends StatefulWidget {
-  const _FoodLibrary({required this.foods, required this.onChanged});
+  const _FoodLibrary({required this.foods, required this.onCommit});
 
   final List<NutritionFood> foods;
-  final ValueChanged<List<NutritionFood>> onChanged;
+  final _ApplyNutritionEdit<NutritionFood> onCommit;
 
   @override
   State<_FoodLibrary> createState() => _FoodLibraryState();
@@ -507,13 +572,21 @@ class _FoodLibraryState extends State<_FoodLibrary> {
   late List<NutritionFood> _foods = widget.foods;
 
   Future<void> _edit([NutritionFood? food]) async {
-    final edit = await _push<_RecordEdit<NutritionFood>>(
+    await _push<_RecordEdit<NutritionFood>>(
       context,
-      _FoodEditor(food: food),
+      _FoodEditor(
+        food: food,
+        onCommit: (edit) async {
+          try {
+            final saved = await widget.onCommit(food, edit);
+            if (mounted) setState(() => _foods = saved.foods);
+          } on NutritionRecordConflict catch (error) {
+            if (mounted) setState(() => _foods = error.current.foods);
+            rethrow;
+          }
+        },
+      ),
     );
-    if (!mounted || edit == null) return;
-    setState(() => _foods = _updated(_foods, edit, (food) => food.id));
-    widget.onChanged(_foods);
   }
 
   @override
@@ -545,15 +618,17 @@ class _FoodLibraryState extends State<_FoodLibrary> {
 }
 
 class _FoodEditor extends StatefulWidget {
-  const _FoodEditor({this.food});
+  const _FoodEditor({this.food, required this.onCommit});
 
   final NutritionFood? food;
+  final Future<void> Function(_RecordEdit<NutritionFood>) onCommit;
 
   @override
   State<_FoodEditor> createState() => _FoodEditorState();
 }
 
 class _FoodEditorState extends State<_FoodEditor> {
+  late final _foodId = widget.food?.id ?? newNutritionId();
   late final _name = TextEditingController(text: widget.food?.name);
   late final _amount = TextEditingController(
     text: _inputNumber(widget.food?.referenceAmount ?? 100),
@@ -568,6 +643,7 @@ class _FoodEditorState extends State<_FoodEditor> {
   late NutritionUnit _unit = widget.food?.referenceUnit ?? NutritionUnit.grams;
   late bool _estimated = widget.food?.estimated ?? false;
   String? _error;
+  var _saving = false;
 
   @override
   void dispose() {
@@ -577,13 +653,14 @@ class _FoodEditorState extends State<_FoodEditor> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_saving) return;
     try {
       final source = _source.text.trim();
       double? value(Nutrient nutrient) =>
           _numberField(_values[nutrient]!, nutrient.label, optional: true);
       final food = NutritionFood(
-        id: widget.food?.id ?? newNutritionId(),
+        id: _foodId,
         name: _name.text.trim(),
         referenceAmount: _numberField(_amount, 'reference amount')!,
         referenceUnit: _unit,
@@ -600,21 +677,37 @@ class _FoodEditorState extends State<_FoodEditor> {
           },
         ),
       );
-      Navigator.pop<_RecordEdit<NutritionFood>>(context, (
-        record: food,
-        removed: false,
-      ));
+      await _submit((record: food, removed: false));
     } on FormatException catch (error) {
       setState(() => _error = error.message);
     }
   }
 
   Future<void> _remove(NutritionFood food) async {
-    if (await _confirm(context, 'Remove saved food?') && mounted) {
-      Navigator.pop<_RecordEdit<NutritionFood>>(context, (
-        record: food,
-        removed: true,
-      ));
+    if (!_saving && await _confirm(context, 'Remove saved food?') && mounted) {
+      await _submit((record: food, removed: true));
+    }
+  }
+
+  Future<void> _submit(_RecordEdit<NutritionFood> edit) async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.onCommit(edit);
+      if (mounted) Navigator.pop(context, edit);
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on Object {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not save the food. Your edits are still here.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -637,10 +730,18 @@ class _FoodEditorState extends State<_FoodEditor> {
   );
 
   @override
-  Widget build(BuildContext context) => _NutritionScreen(
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AbsorbPointer(absorbing: _saving, child: _buildScreen()),
+  );
+
+  Widget _buildScreen() => _NutritionScreen(
     title: widget.food == null ? 'New food' : 'Edit food',
     error: _error,
-    footer: FilledButton(onPressed: _save, child: const Text('Save food')),
+    footer: FilledButton(
+      onPressed: _saving ? null : _save,
+      child: const Text('Save food'),
+    ),
     children: [
       _Input(label: 'Food name', controller: _name),
       const SizedBox(height: 15),
@@ -685,7 +786,7 @@ class _MealEditor extends StatefulWidget {
     required this.date,
     required this.foods,
     required this.onCommit,
-    required this.onFoodSaved,
+    required this.onCommitFood,
     required this.onSaveRecipe,
     required this.onViewPhoto,
     required this.onReviewPhoto,
@@ -698,7 +799,7 @@ class _MealEditor extends StatefulWidget {
   final DateTime date;
   final List<NutritionFood> foods;
   final Future<void> Function(_RecordEdit<NutritionMeal>) onCommit;
-  final ValueChanged<NutritionFood> onFoodSaved;
+  final _ApplyNutritionEdit<NutritionFood> onCommitFood;
   final Future<void> Function(String, List<NutritionPortion>) onSaveRecipe;
   final Future<void> Function(AttachmentRef)? onViewPhoto;
   final ReviewMealPhoto? onReviewPhoto;
@@ -796,16 +897,8 @@ class _MealEditorState extends State<_MealEditor> {
     );
   }
 
-  Future<NutritionFood?> _newFood() async {
-    final edit = await _push<_RecordEdit<NutritionFood>>(
-      context,
-      const _FoodEditor(),
-    );
-    if (!mounted || edit == null) return null;
-    _foods.add(edit.record);
-    widget.onFoodSaved(edit.record);
-    return edit.record;
-  }
+  Future<NutritionFood?> _newFood() =>
+      _newFoodForPortion(context, _foods, widget.onCommitFood);
 
   Future<void> _editPortion([int? index]) async {
     final portion = await showNutritionPortionEditor(
