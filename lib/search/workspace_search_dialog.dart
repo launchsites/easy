@@ -349,7 +349,9 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
                     _committedText.trim().isNotEmpty ||
                     _kind != null ||
                     _onlyFavourites;
-                final canFilter = index != null && constraints.maxHeight >= 180;
+                // Index readiness must not replace the controls beside the
+                // focused search input while the user is entering a query.
+                final canFilter = constraints.maxHeight >= 180;
                 final filtersVisible =
                     canFilter && (_filtersExpanded ?? querying);
                 final showResults =
@@ -357,15 +359,20 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
                     (index == null || sections.isNotEmpty || querying);
                 return Focus(
                   canRequestFocus: false,
+                  includeSemantics: false,
                   onKeyEvent: (_, event) => _handleKey(event, index),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _field(
-                        index,
-                        compact: compact,
-                        filtersVisible: canFilter ? filtersVisible : null,
+                      Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        child: _field(
+                          index,
+                          compact: compact,
+                          filtersVisible: canFilter ? filtersVisible : null,
+                        ),
                       ),
                       if (index != null && filtersVisible) _filters(index),
                       if (showResults) ...[
@@ -415,6 +422,7 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
           SizedBox(width: compact ? 11 : 14),
           Expanded(
             child: Semantics(
+              container: true,
               label: 'Search workspace',
               child: TextField(
                 controller: _input,
@@ -465,8 +473,9 @@ class _WorkspaceSearchDialogState extends State<WorkspaceSearchDialog> {
             IconButton(
               tooltip: 'Search filters',
               isSelected: filtersVisible,
-              onPressed: () =>
-                  setState(() => _filtersExpanded = !filtersVisible),
+              onPressed: index == null
+                  ? null
+                  : () => setState(() => _filtersExpanded = !filtersVisible),
               icon: Icon(
                 Icons.tune_rounded,
                 size: 19,

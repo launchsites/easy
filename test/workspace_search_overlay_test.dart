@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy/search/search.dart';
 import 'package:easy/ui_theme.dart';
 import 'package:flutter/services.dart';
@@ -20,9 +22,10 @@ void main() {
     required FocusNode trigger,
     bool reduceMotion = false,
     List<SearchDocument>? records,
+    Future<SearchIndex>? index,
     double textScale = 1,
   }) {
-    final index = buildSearchIndex(records ?? documents);
+    final source = index ?? buildSearchIndex(records ?? documents);
     return MaterialApp(
       theme: easyTheme(),
       builder: (context, child) => MediaQuery(
@@ -40,7 +43,7 @@ void main() {
               opened = await showDialog<SearchDocument>(
                 context: context,
                 builder: (_) => WorkspaceSearchDialog(
-                  index: index,
+                  index: source,
                   preferences: preferences,
                   onPreferencesChanged: (value) => preferences = value,
                 ),
@@ -56,6 +59,38 @@ void main() {
   setUp(() {
     preferences = SearchPreferences();
     opened = null;
+  });
+
+  testWidgets('keeps the query and keyboard focus while indexing', (
+    tester,
+  ) async {
+    final trigger = FocusNode();
+    addTearDown(trigger.dispose);
+    final index = Completer<SearchIndex>();
+    await tester.pumpWidget(host(trigger: trigger, index: index.future));
+    await tester.tap(find.text('Open search'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final field = find.byType(TextField);
+    final input = tester.widget<TextField>(field).focusNode!;
+    final filters = find.widgetWithIcon(IconButton, Icons.tune_rounded);
+    expect(filters, findsOneWidget);
+    expect(tester.widget<IconButton>(filters).onPressed, isNull);
+    expect(input.hasPrimaryFocus, isTrue);
+    final record = documents[10];
+    await tester.enterText(field, record.title);
+    await tester.pump(const Duration(milliseconds: 100));
+    index.complete(SearchIndex.build([record]));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<IconButton>(filters).onPressed, isNotNull);
+    expect(tester.widget<TextField>(field).focusNode, same(input));
+    expect(tester.widget<TextField>(field).controller!.text, record.title);
+    expect(input.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(opened?.key, record.key);
   });
 
   testWidgets('search floats high and opens the highlighted keyboard result', (
