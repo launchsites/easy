@@ -61,6 +61,7 @@ jobs:
         run: flutter build ios --simulator --debug --no-codesign --no-pub
 
       - name: Build unsigned macOS release
+        if: ${{ inputs.macos_app_smoke || !inputs.ios_eventkit_smoke }}
         env:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
           FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'NO'

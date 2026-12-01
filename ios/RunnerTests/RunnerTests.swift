@@ -43,6 +43,11 @@ final class EventKitSimulatorReadTests: XCTestCase {
     }
 
     let store = EKEventStore()
+    let fixtureSourceTypes: [EKSourceType] = [.local, .birthdays, .subscribed]
+    guard store.sources.allSatisfy({ fixtureSourceTypes.contains($0.sourceType) }) else {
+      XCTFail("The disposable simulator has a configured calendar account.")
+      return
+    }
     guard let local = store.sources.first(where: { $0.sourceType == .local }) else {
       let failure = "The fresh simulator exposes no local EventKit calendar source."
       try report(["permission": "full", "localCalendars": 0, "failure": failure])
@@ -149,6 +154,11 @@ final class EventKitSimulatorReadTests: XCTestCase {
     XCTAssertEqual(after, before)
     XCTAssertEqual(store.calendar(withIdentifier: calendarIDs[0])?.title, "\(label) A")
     XCTAssertEqual(store.calendar(withIdentifier: calendarIDs[1])?.title, "\(label) B")
+    let destination = try XCTUnwrap(rows.first { $0["calendarId"] as? String == calendarIDs[0] })
+    try await verifyReviewedWrites(
+      bridge, store: store, destination: destination, ids: calendarIDs,
+      label: label, day: start, from: marginStart, to: marginEnd, original: before
+    )
     try report([
       "permission": "full",
       "localCalendars": keys.count,
@@ -157,7 +167,125 @@ final class EventKitSimulatorReadTests: XCTestCase {
       "recurringOccurrences": weekly.count,
       "freeAvailabilitySupported": supportsFree,
       "fixtureUnchanged": after == before,
+      "configuredCalendarAccounts": 0,
+      "reviewedCreateVerified": true,
+      "reviewedUpdateVerified": true,
+      "writeReplayVerified": true,
+      "otherFixtureEventsUnchanged": true,
     ])
+  }
+
+  @MainActor
+  private func verifyReviewedWrites(
+    _ bridge: EventKitCalendarBridge, store: EKEventStore, destination: [String: Any],
+    ids: [String], label: String, day: Date, from: Date, to: Date,
+    original: [FixtureEvent]
+  ) async throws {
+    let calendarID = try XCTUnwrap(destination["calendarId"] as? String)
+    let accountID = try XCTUnwrap(destination["accountId"] as? String)
+    guard let calendar = store.calendar(withIdentifier: calendarID),
+          ids.contains(calendarID), calendar.title == "\(label) A",
+          calendar.source?.sourceType == .local,
+          calendar.source?.sourceIdentifier == accountID else {
+      XCTFail("The reviewed write destination is outside the disposable local fixture.")
+      return
+    }
+
+    let title = "\(label) reviewed copy"
+    let updatedTitle = "\(label) reviewed update"
+    let location = "Fixture studio"
+    let updatedLocation = "Fixture annex"
+    let notes = "Preserve this synthetic note through the scoped update."
+    let copyStart = day + 10_800
+    let copyEnd = copyStart + 1_800
+    let updateStart = day + 14_400
+    let updateEnd = updateStart + 2_700
+    func draft(_ title: String, _ start: Date, _ end: Date) -> [String: Any] {
+      ["title": title, "allDay": false, "wallTime": false,
+       "startMilliseconds": milliseconds(start), "endMilliseconds": milliseconds(end)]
+    }
+    @MainActor
+    func fields(_ method: String, _ arguments: [String: Any]) async throws -> [String: Any] {
+      let response = try await invoke(bridge, method, arguments: arguments)
+      return try XCTUnwrap(response as? [String: Any])
+    }
+    @MainActor
+    func reject(_ method: String, _ arguments: [String: Any], _ code: String) async throws {
+      do {
+        _ = try await invoke(bridge, method, arguments: arguments)
+        XCTFail("\(method) accepted an invalid review.")
+      } catch {
+        XCTAssertEqual(error.localizedDescription, code)
+      }
+    }
+
+    var createDraft = draft(title, copyStart, copyEnd)
+    createDraft["location"] = location
+    createDraft["notes"] = notes
+    let createReview = try await fields("prepareCreate", [
+      "destination": destination, "draft": createDraft,
+    ])
+    XCTAssertEqual(createReview["calendarId"] as? String, calendarID)
+    let createToken = try XCTUnwrap(createReview["reviewToken"] as? String)
+    try await reject("createReviewedEvent", ["reviewToken": createToken, "confirmed": false],
+                     "calendar_review_required")
+    XCTAssertEqual(try readFixture(store, ids, from: from, to: to), original)
+    let createArguments: [String: Any] = ["reviewToken": createToken, "confirmed": true]
+    let created = try await fields("createReviewedEvent", createArguments)
+    let eventID = try XCTUnwrap(created["eventId"] as? String)
+    let revision = try XCTUnwrap(created["revision"] as? String)
+    XCTAssertEqual(created["calendarId"] as? String, calendarID)
+    XCTAssertEqual(created["accountId"] as? String, accountID)
+    let createReplay = try await fields("createReviewedEvent", createArguments)
+    XCTAssertEqual(createReplay["eventId"] as? String, eventID)
+    XCTAssertEqual(createReplay["revision"] as? String, revision)
+
+    store.reset()
+    let copyEvents = try readFixture(store, ids, from: from, to: to)
+    XCTAssertEqual(copyEvents.count, original.count + 1)
+    let copy = try XCTUnwrap(copyEvents.first { $0.event == eventID })
+    XCTAssertEqual(copy.calendar, calendarID)
+    XCTAssertEqual(copy.title, title)
+    XCTAssertEqual(copy.start, copyStart)
+    XCTAssertEqual(copy.end, copyEnd)
+    XCTAssertEqual(copy.location, location)
+    XCTAssertEqual(copy.notes, notes)
+    XCTAssertEqual(copyEvents.filter { $0.event != eventID }, original)
+
+    var updateDraft = draft(updatedTitle, updateStart, updateEnd)
+    updateDraft["location"] = updatedLocation
+    let updateArguments: [String: Any] = [
+      "target": ["accountId": accountID, "calendarId": calendarID, "eventId": eventID],
+      "expectedRevision": revision, "draft": updateDraft,
+      "scope": ["location": true, "notes": false],
+    ]
+    let updateReview = try await fields("prepareUpdate", updateArguments)
+    let updateToken = try XCTUnwrap(updateReview["reviewToken"] as? String)
+    try await reject("updateReviewedEvent", ["reviewToken": updateToken, "confirmed": false],
+                     "calendar_review_required")
+    XCTAssertEqual(try readFixture(store, ids, from: from, to: to), copyEvents)
+    let confirmUpdate: [String: Any] = ["reviewToken": updateToken, "confirmed": true]
+    let updated = try await fields("updateReviewedEvent", confirmUpdate)
+    XCTAssertEqual(updated["eventId"] as? String, eventID)
+    XCTAssertEqual(updated["calendarId"] as? String, calendarID)
+    let updatedRevision = try XCTUnwrap(updated["revision"] as? String)
+    XCTAssertNotEqual(updatedRevision, revision)
+    let updateReplay = try await fields("updateReviewedEvent", confirmUpdate)
+    XCTAssertEqual(updateReplay["eventId"] as? String, eventID)
+    XCTAssertEqual(updateReplay["revision"] as? String, updatedRevision)
+    try await reject("prepareUpdate", updateArguments, "calendar_copy_changed")
+
+    store.reset()
+    let finalEvents = try readFixture(store, ids, from: from, to: to)
+    XCTAssertEqual(finalEvents.count, original.count + 1)
+    let saved = try XCTUnwrap(finalEvents.first { $0.event == eventID })
+    XCTAssertEqual(saved.calendar, calendarID)
+    XCTAssertEqual(saved.title, updatedTitle)
+    XCTAssertEqual(saved.start, updateStart)
+    XCTAssertEqual(saved.end, updateEnd)
+    XCTAssertEqual(saved.location, updatedLocation)
+    XCTAssertEqual(saved.notes, notes)
+    XCTAssertEqual(finalEvents.filter { $0.event != eventID }, original)
   }
 
   private func report(_ results: [String: Any]) throws {
