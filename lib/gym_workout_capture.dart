@@ -155,6 +155,7 @@ GymWorkoutCaptureReview reviewGymWorkoutCapture({
   required GymSession session,
   required String originalText,
   required DateTime recordedAt,
+  bool voiceTranscript = false,
 }) {
   GymWorkoutCaptureReview reject(GymWorkoutCaptureIssue issue) =>
       GymWorkoutCaptureReview._(issue: issue);
@@ -263,7 +264,12 @@ GymWorkoutCaptureReview reviewGymWorkoutCapture({
     );
   }
 
-  final strength = _workoutStrength.firstMatch(values);
+  final spokenTime = voiceTranscript && explicitCompletion
+      ? _spokenStrengthTime.firstMatch(values)
+      : null;
+  final strength = _workoutStrength.firstMatch(
+    spokenTime == null ? values : '${spokenTime[1]} × ${spokenTime[2]}',
+  );
   if (strength == null) return reject(GymWorkoutCaptureIssue.unsupportedValues);
   final numbers = _workoutInteger
       .allMatches(strength.group(4)!)
@@ -339,6 +345,11 @@ final _workoutStrength = RegExp(
   r'^(?:sets?\s+(\d{1,3})\s*[: ]+\s*)?'
   r'(?:(\d{1,7}(?:[.,]\d{1,4})?)\s*(kg|kilograms?|lb|lbs|pounds?)\s*)?'
   r'(?:[×x]|times)\s*(\d{1,4}(?:(?:\s*[,/]\s*(?:and\s+)?|\s+and\s+)\d{1,4}){0,31})\s*(?:reps?)?\s*[.!]?$',
+  caseSensitive: false,
+);
+final _spokenStrengthTime = RegExp(
+  r'^([1-9]\d{0,2}(?:[.,]\d{1,3})?\s*(?:kg|kilograms?|lb|lbs|pounds?))'
+  r'\s*,\s*time\s+([1-9]\d?(?:\s*,\s*[1-9]\d?){1,31})\s*[.!]?$',
   caseSensitive: false,
 );
 final _workoutInteger = RegExp(r'\d+');

@@ -66,6 +66,7 @@ extension _WorkspaceWorkoutCapture on _WorkspaceState {
       session: session,
       originalText: _workoutSourceText(review, proposal),
       recordedAt: recordedAt,
+      voiceTranscript: review.input.voiceTranscript,
     );
     final draft = checked.draft;
     if (draft == null) {

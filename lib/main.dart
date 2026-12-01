@@ -3842,6 +3842,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
                   session: liveWorkout,
                   originalText: entry,
                   recordedAt: source.capturedAt,
+                  voiceTranscript: source.voiceTranscript,
                 ).draft !=
                 null,
     );

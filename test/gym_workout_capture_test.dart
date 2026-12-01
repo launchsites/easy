@@ -38,12 +38,83 @@ void main() {
     ),
   );
 
-  GymWorkoutCaptureReview review(GymSession active, String text) =>
-      reviewGymWorkoutCapture(
-        session: active,
-        originalText: text,
-        recordedAt: recorded,
+  GymWorkoutCaptureReview review(
+    GymSession active,
+    String text, {
+    bool voiceTranscript = false,
+  }) => reviewGymWorkoutCapture(
+    session: active,
+    originalText: text,
+    recordedAt: recorded,
+    voiceTranscript: voiceTranscript,
+  );
+
+  test('recorded singular time can review a complete strength sequence', () {
+    final active = session();
+    const raw = 'I did bench press 60 kilograms, time 8, 8, 6.';
+    expect(review(active, raw).issue, GymWorkoutCaptureIssue.unsupportedValues);
+    final draft = review(active, raw, voiceTranscript: true).draft!;
+    expect(draft.exerciseId, 'bench');
+    expect(draft.setIds, ['first', 'second', 'third']);
+    expect(draft.originalText, raw);
+    expect(draft.canConfirmCompletion, isTrue);
+    final updated = draft.apply(active, entryId: 'voice-strength')!;
+    expect(updated.entries.single.captureText, raw);
+    expect(updated.exercises.last.sets.map((set) => set.weightKg), [
+      60,
+      60,
+      60,
+    ]);
+    expect(updated.exercises.last.sets.map((set) => set.reps), [8, 8, 6]);
+    expect(updated.plannedExercise('bench')!.sets.last.reps, 8);
+    expect(updated.progressFor('bench', setId: 'third'), GymProgress.pending);
+    final explicitlyDone = draft.apply(
+      active,
+      entryId: 'voice-done',
+      markExplicitCompletion: true,
+    )!;
+    expect(
+      explicitlyDone.progressFor('bench', setId: 'third'),
+      GymProgress.done,
+    );
+  });
+
+  test(
+    'recorded time, incomplete sets, and ambiguous names remain unbound',
+    () {
+      final active = session();
+      const variant = 'I did bench press 60 kilograms, time 8, 8, 6';
+      expect(
+        review(session(duplicate: true), variant, voiceTranscript: true).issue,
+        GymWorkoutCaptureIssue.ambiguousExercise,
       );
+      expect(
+        review(
+          active,
+          'I did bench press 60 kg, time 8, 6',
+          voiceTranscript: true,
+        ).issue,
+        GymWorkoutCaptureIssue.ambiguousSets,
+      );
+      for (final text in [
+        'Bench press 60 kg, time 8, 8, 6',
+        'I did bench press 60 kg, time 8 minutes',
+        'I did bench press 60 kg, time 08:08:06',
+        'I did bench press 60 kg, time 8, 8, 6 seconds',
+        'I did bench press 60 kg, time 8, 0, 6',
+        'I did bench press 60 kg, time 8, 800, 6',
+        'I did not do bench press 60 kg, time 8, 8, 6',
+      ]) {
+        expect(
+          review(active, text, voiceTranscript: true).draft,
+          isNull,
+          reason: text,
+        );
+      }
+      expect(active.entries, isEmpty);
+      expect(active.exercises.last.sets.last.weightKg, 50);
+    },
+  );
 
   test(
     'a complete strength sequence keeps the source and original targets',
