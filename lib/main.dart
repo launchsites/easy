@@ -367,6 +367,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
   Object? _todayFitSource;
   _TodayFitResult? _todayFit;
   var _todayFitVerification = 0;
+  var _todayFitRefreshOnArrival = false;
   var _todayFitChecking = false;
   var _todayFitQueued = false;
   var _planningDay = false;
@@ -626,7 +627,10 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadRevision(WorkspaceRevision revision) async {
+  Future<void> _loadRevision(
+    WorkspaceRevision revision, {
+    bool Function()? canInstall,
+  }) async {
     final snapshot = revision.snapshot;
     final large =
         snapshot.workspaceJson.length > 256 * 1024 ||
@@ -635,7 +639,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     final (:data, :sessions, :plans) = large
         ? await compute(_decodeWorkspaceSnapshot, snapshot)
         : _decodeWorkspaceSnapshot(snapshot);
-    if (!mounted) return;
+    if (!mounted || canInstall?.call() == false) return;
     setState(() {
       _persistedRevision = revision.revision;
       _data = data;
@@ -3103,7 +3107,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       _inspected = null;
       _inspectedReturnDestination = null;
     });
-    _recheckTodayFit();
+    _recheckTodayFit(refreshOnArrival: destination == _Destination.today);
     return true;
   }
 

@@ -228,7 +228,8 @@ extension _WorkspaceTodayFit on _WorkspaceState {
     if (_todayFit != null) _changeWorkspaceView(() => _todayFit = null);
   }
 
-  void _recheckTodayFit() {
+  void _recheckTodayFit({bool refreshOnArrival = false}) {
+    _todayFitRefreshOnArrival = refreshOnArrival && _maySuggestTodayFit;
     if (_destination == _Destination.today) {
       _todayFitVerification++;
       _withdrawTodayFit();
@@ -244,6 +245,29 @@ extension _WorkspaceTodayFit on _WorkspaceState {
     return (await store.read().timeout(const Duration(seconds: 5))).revision;
   }
 
+  Future<void> _refreshTodayWorkspace(Object source) async {
+    final pendingSave = _pendingSave;
+    bool canInstall() =>
+        _maySuggestTodayFit &&
+        source == _todayFitRevision &&
+        ModalRoute.isCurrentOf(context) == true &&
+        _inspected == null &&
+        _activeNoteDraft == null &&
+        _unsavedAppleCopies.isEmpty &&
+        (_desktopNoteEdits?.pendingRecovery.isEmpty ?? true) &&
+        identical(_gymSessions, _savedGymSessions) &&
+        identical(_workoutPlans, _savedWorkoutPlans) &&
+        identical(_pendingSave, pendingSave);
+
+    if (!canInstall()) return;
+    await pendingSave;
+    if (!canInstall()) return;
+    final saved = await _store!.read().timeout(const Duration(seconds: 5));
+    if (canInstall() && saved.revision > (_persistedRevision ?? -1)) {
+      await _loadRevision(saved, canInstall: canInstall);
+    }
+  }
+
   Future<void> _updateTodayFit() async {
     if (!_maySuggestTodayFit) return;
     if (_todayFitChecking) {
@@ -251,6 +275,8 @@ extension _WorkspaceTodayFit on _WorkspaceState {
       return;
     }
     final source = _todayFitRevision;
+    final refreshOnArrival = _todayFitRefreshOnArrival;
+    _todayFitRefreshOnArrival = false;
     _todayFitChecking = true;
     try {
       final settings = _planningPreferences(expandCategories: true);
@@ -311,11 +337,14 @@ extension _WorkspaceTodayFit on _WorkspaceState {
           ? await compute(_projectTodayFit, input)
           : _projectTodayFit(input);
       if (!_maySuggestTodayFit || source != _todayFitRevision) return;
-      if (next.id != null) {
+      if (next.id != null || refreshOnArrival) {
         final savedRevision = await _readTodayFitRevision();
         if (!_maySuggestTodayFit || source != _todayFitRevision) return;
         if (savedRevision == null || savedRevision != _persistedRevision) {
           _withdrawTodayFit();
+          if (refreshOnArrival && savedRevision != null) {
+            await _refreshTodayWorkspace(source);
+          }
           return;
         }
       }
