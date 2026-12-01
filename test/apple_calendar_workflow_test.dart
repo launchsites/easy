@@ -126,8 +126,8 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       final previous = SharedPreferencesAsyncPlatform.instance;
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
+      final platform = _AppleLinkPreferences();
+      SharedPreferencesAsyncPlatform.instance = platform;
       addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
 
       const title = 'Calendar handoff';
@@ -184,8 +184,17 @@ void main() {
       final stoppingBeforeCreate =
           peer == _PeerCalendarLink.movedSource ||
           peer == _PeerCalendarLink.alreadyLinked;
+      final storageFailure =
+          focusRefresh && peer == _PeerCalendarLink.unrelated;
+      final rejectsReceipt =
+          peer == _PeerCalendarLink.conflicting ||
+          peer == _PeerCalendarLink.movedDuringCreate ||
+          peer == _PeerCalendarLink.deletedDuringCreate;
       final peerLink = switch (peer) {
-        _PeerCalendarLink.unrelated || _PeerCalendarLink.movedSource => null,
+        _PeerCalendarLink.unrelated ||
+        _PeerCalendarLink.movedSource ||
+        _PeerCalendarLink.movedDuringCreate ||
+        _PeerCalendarLink.deletedDuringCreate => null,
         _PeerCalendarLink.sameReceipt => receipt,
         _PeerCalendarLink.conflicting || _PeerCalendarLink.alreadyLinked => {
           ...receipt,
@@ -219,6 +228,7 @@ void main() {
             });
             creates++;
             await saveDuringCreate?.call();
+            if (storageFailure) platform.rejectNextWrite = true;
             return {...source, ...receipt};
           default:
             fail('Unexpected mock method ${call.method}');
@@ -266,7 +276,8 @@ void main() {
           .copyWith(
             notes: [note],
             events: [
-              if (peer == _PeerCalendarLink.movedSource)
+              if (peer == _PeerCalendarLink.movedSource ||
+                  peer == _PeerCalendarLink.movedDuringCreate)
                 CalendarEvent(
                   id: eventId,
                   title: 'Updated appointment',
@@ -274,7 +285,7 @@ void main() {
                   start: now.add(const Duration(hours: 2)),
                   end: now.add(const Duration(hours: 3)),
                 )
-              else
+              else if (peer != _PeerCalendarLink.deletedDuringCreate)
                 workspace.events.single,
             ],
           )
@@ -283,17 +294,21 @@ void main() {
             peerLink == null ? null : {eventId: peerLink},
           );
       late WorkspaceRevision peerHead;
+      final remoteDocument =
+          jsonDecode(remote.encode()) as Map<String, Object?>;
+      if (peer == _PeerCalendarLink.unrelated && !focusRefresh) {
+        (remoteDocument['notes'] as List).single['futureNoteField'] = {'x': 1};
+      }
       Future<void> savePeer() async {
         peerHead = await other.save(
-          WorkspaceMutation.workspace(remote.encode()),
+          WorkspaceMutation.workspace(jsonEncode(remoteDocument)),
           expectedRevision: initial.revision,
         );
       }
 
-      if (peer == _PeerCalendarLink.sameReceipt ||
-          peer == _PeerCalendarLink.conflicting) {
+      if (peer == _PeerCalendarLink.sameReceipt || rejectsReceipt) {
         saveDuringCreate = savePeer;
-      } else {
+      } else if (!storageFailure) {
         await savePeer();
       }
 
@@ -315,6 +330,23 @@ void main() {
       }
       expect(creates, 1);
       if (mobile) await openEvent();
+      if (!focusRefresh && !rejectsReceipt) {
+        final saved = await other.read();
+        final current = jsonDecode(saved.snapshot.workspaceJson) as Map;
+        final added = peer == _PeerCalendarLink.unrelated ? 1 : 0;
+        expect(saved.revision, peerHead.revision + added);
+        expect(current[copiesKey], {eventId: receipt});
+        expect(current['notes'], remoteDocument['notes']);
+        expect(find.text('Save calendar link'), findsNothing);
+        expect(find.text('Copy to Apple Calendar'), findsNothing);
+        await other.close();
+        await tester.pumpWidget(const SizedBox());
+        return;
+      }
+      if (storageFailure) {
+        expect((await other.read()).revision, initial.revision);
+        await savePeer();
+      }
       expect(find.text('Save calendar link'), findsOneWidget);
       expect((await other.read()).revision, peerHead.revision);
 
@@ -332,7 +364,7 @@ void main() {
         expect(find.text('Copy to Apple Calendar'), findsNothing);
       }
 
-      final attempts = peer == _PeerCalendarLink.conflicting ? 2 : 1;
+      final attempts = rejectsReceipt ? 2 : 1;
       for (var attempt = 0; attempt < attempts; attempt++) {
         await tester.pump(const Duration(seconds: 5));
         await tester.pumpAndSettle();
@@ -346,7 +378,7 @@ void main() {
         if (mobile) await openEvent();
         expect(find.text('Copy to Apple Calendar'), findsNothing);
         expect(find.text('Edit').hitTestable(), findsOneWidget);
-        if (peer == _PeerCalendarLink.conflicting) {
+        if (rejectsReceipt) {
           expect(saved.revision, baseline.revision);
           expect(saved.snapshot.workspaceJson, baseline.snapshot.workspaceJson);
           expect(find.text('Save calendar link'), findsOneWidget);
@@ -399,4 +431,25 @@ enum _PeerCalendarLink {
   conflicting,
   movedSource,
   alreadyLinked,
+  movedDuringCreate,
+  deletedDuringCreate,
+}
+
+final class _AppleLinkPreferences extends InMemorySharedPreferencesAsync {
+  _AppleLinkPreferences() : super.empty();
+
+  bool rejectNextWrite = false;
+
+  @override
+  Future<bool> setString(
+    String key,
+    String value,
+    SharedPreferencesOptions options,
+  ) {
+    if (key == 'easy.storage.v2' && rejectNextWrite) {
+      rejectNextWrite = false;
+      return Future.error(StateError('Synthetic link persistence failure'));
+    }
+    return super.setString(key, value, options);
+  }
 }

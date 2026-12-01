@@ -2690,6 +2690,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
     WorkspaceData previous,
     WorkspaceData updated, {
     String? operationId,
+    String? workspaceJson,
     List<GymSession>? sessions,
     List<WorkoutPlan>? plans,
   }) {
@@ -2708,7 +2709,7 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
             (plans != null && !identical(_workoutPlans, previousPlans))) {
           throw StateError('The workspace changed after review.');
         }
-        final workspace = updated.encode();
+        final workspace = workspaceJson ?? updated.encode();
         final WorkspaceMutation mutation;
         if (sessions == null && plans == null) {
           mutation = WorkspaceMutation.workspace(workspace);
@@ -4633,9 +4634,9 @@ class _WorkspaceState extends State<_Workspace> with WidgetsBindingObserver {
       );
       copied = true;
       if (!mounted) return;
-      await _persistAppleReceipt(
-        event.id,
-        _PendingAppleReceipt(result, previousLink),
+      await _persistApprovedAppleCopy(
+        event,
+        _PendingAppleReceipt(result, previousLink, event),
       );
       if (!mounted) return;
       _inform('Added to ${destination.name}.');
